@@ -9,6 +9,7 @@ import {
   CalendarRange,
   Package,
   Radar,
+  TrendingDown,
   Wallet,
 } from 'lucide-react'
 import {
@@ -46,6 +47,7 @@ function severityStyles(severity) {
 function ActionIcon({ kind }) {
   if (kind === 'collect') return <ArrowUpRight className="h-4 w-4 text-success" />
   if (kind === 'pay') return <ArrowDownRight className="h-4 w-4 text-destructive" />
+  if (kind === 'trend') return <TrendingDown className="h-4 w-4 text-warning" />
   if (kind === 'stock') return <Package className="h-4 w-4 text-muted-foreground" />
   return <AlertTriangle className="h-4 w-4 text-destructive" />
 }
@@ -108,6 +110,11 @@ export function CashRadar({ isElite = false }) {
                   Proyección con tu saldo, recurrentes y cuentas por cobrar/pagar.
                   Sin costos externos: solo los datos de tu negocio.
                 </span>
+                {radar?.convertedCurrencies?.length > 0 && (
+                  <span className="block text-xs">
+                    Los movimientos en {radar.convertedCurrencies.join(', ')} entran convertidos a {baseCurrency} con la tasa de hoy.
+                  </span>
+                )}
                 {payrollQuery.data ? (
                   <span className="block text-xs">
                     Nómina este mes:{' '}
@@ -278,6 +285,10 @@ export function CashRadar({ isElite = false }) {
                     <YAxis
                       tick={{ fontSize: 11 }}
                       width={56}
+                      domain={[
+                        (dataMin) => Math.max(0, Math.floor(Number(dataMin) * 0.97)),
+                        (dataMax) => Math.ceil(Number(dataMax) * 1.01),
+                      ]}
                       tickFormatter={(v) => {
                         const n = Number(v)
                         if (Math.abs(n) >= 1000) return `${(n / 1000).toFixed(1)}k`
@@ -355,9 +366,9 @@ export function CashRadar({ isElite = false }) {
               </div>
 
               <p className="text-[11px] text-muted-foreground leading-relaxed">
-                Modelo orientativo: usa saldo actual, plantillas recurrentes activas y saldos abiertos
-                de CxC/CxP según fecha de vencimiento ({radar.eventCount} movimientos programados).
-                No sustituye un presupuesto formal ni asesora fiscalmente.
+                Gráfica en {baseCurrency}, tu moneda principal. Si hay pagos en otra moneda, entran
+                convertidos con la tasa de hoy ({radar.eventCount} movimientos programados).
+                Sirve para orientarte; no es un presupuesto ni un consejo fiscal.
               </p>
             </>
           )}

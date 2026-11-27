@@ -91,6 +91,39 @@ describe('cashRadar', () => {
     expect(radar.series).toHaveLength(31)
   })
 
+  it('15 y 90 días dejan de coincidir cuando el gasto recurrente está en CUP', () => {
+    const today = new Date(2026, 10, 27)
+    const recurring = [{
+      id: 5,
+      is_active: true,
+      type: 'expense',
+      amount: 1500,
+      currency: 'CUP',
+      description: 'Pago de custodio',
+      frequency: 'daily',
+      next_run: '2026-11-28',
+    }]
+    const rates = { CUP: { units_per_base: 980 } }
+    const shared = {
+      today,
+      baseCurrency: 'USD',
+      balances: { USD: 2004.6 },
+      recurring,
+      rates,
+      receivables: [],
+      payables: [],
+    }
+    const short = buildCashRadar({ ...shared, horizonDays: 15 })
+    const long = buildCashRadar({ ...shared, horizonDays: 90 })
+    expect(short.convertedCurrencies).toEqual(['CUP'])
+    expect(short.totalOut).toBeGreaterThan(0)
+    expect(long.totalOut).toBeGreaterThan(short.totalOut)
+    expect(long.endBalance).toBeLessThan(short.endBalance)
+    expect(short.startBalance).toBe(2004.6)
+    expect(short.actions.some((a) => a.id === 'cash-down')).toBe(true)
+    expect(short.firstNegativeDay).toBeNull()
+  })
+
   it('no cuenta dos veces CxC pendiente ya metida en el ledger', () => {
     // Ledger 1000 incluye CxC pendiente 800; caja usable = 200
     const radar = buildCashRadar({

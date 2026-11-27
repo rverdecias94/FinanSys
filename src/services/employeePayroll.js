@@ -4,6 +4,7 @@ import { listRecurringTransactions } from '@/services/recurringTransactions'
 import { filterNominaTransactions, sumPaidInRange } from '@/utils/employeePayroll'
 import { isNominaCategory } from '@/utils/payrollCategory'
 import { monthlySalaryProjection } from '@/utils/salaryProjection'
+import { convertToBase, getExchangeRates } from '@/services/exchangeRates'
 import { format, startOfMonth, endOfMonth, startOfYear, endOfYear } from 'date-fns'
 
 export async function getEmployeePayrollSummary({ contactId, userId, businessId }) {
@@ -74,14 +75,20 @@ export async function getPayrollMonthSnapshot({ userId, businessId, currency } =
   if (error) throw error
 
   const nominaRecurring = (recurring || []).filter((r) => r.is_active !== false && isNominaCategory(r.category, r.notes))
-  const slice = code ? nominaRecurring.filter((i) => String(i.currency).toUpperCase() === code) : nominaRecurring
-  const projected = monthlySalaryProjection(slice)
+  const rates = code ? await getExchangeRates(userId, businessId).catch(() => ({})) : {}
+  const asCode = (amount, currency) => {
+    const n = Math.abs(Number(amount) || 0)
+    if (!code) return n
+    const c = String(currency || code).toUpperCase()
+    if (c === code) return n
+    const converted = convertToBase(n, c, code, rates)
+    return converted == null ? 0 : converted
+  }
+  const projected = monthlySalaryProjection(
+    nominaRecurring.map((item) => ({ ...item, amount: asCode(item.amount, item.currency) })),
+  )
   const paidRows = (txs || []).filter((t) => isNominaCategory(t.category))
-  const paidTotal = paidRows.reduce((acc, t) => {
-    const c = String(t.currency || 'USD').toUpperCase()
-    if (code && c !== code) return acc
-    return acc + Math.abs(Number(t.amount) || 0)
-  }, 0)
+  const paidTotal = paidRows.reduce((acc, t) => acc + asCode(t.amount, t.currency), 0)
 
   return {
     projected,

@@ -1,4 +1,5 @@
 import { getDashboardStats, listOpenAccounts } from '@/services/finanzas'
+import { getExchangeRates } from '@/services/exchangeRates'
 import { listRecurringTransactions } from '@/services/recurringTransactions'
 import { supabase } from '@/config/supabase'
 import { getEffectiveUserId } from '@/services/team'
@@ -50,18 +51,20 @@ export async function getCashRadar({
 } = {}) {
   if (!userId) throw new Error('Se requiere sesión')
 
-  const [stats, recurring, receivables, payables, lowStock] = await Promise.all([
+  const [stats, recurring, receivables, payables, lowStock, rates] = await Promise.all([
     getDashboardStats(userId, businessId),
     listRecurringTransactions({ userId, businessId }).catch(() => []),
     listAllOpenAccounts('receivable', userId, businessId).catch(() => []),
     listAllOpenAccounts('payable', userId, businessId).catch(() => []),
     listLowStockProducts(userId, businessId).catch(() => []),
+    getExchangeRates(userId, businessId).catch(() => ({})),
   ])
 
   return buildCashRadar({
     balances: stats?.balance || {},
     baseCurrency,
     horizonDays,
+    rates: rates || {},
     recurring: (recurring || []).filter((r) => r.is_active !== false),
     receivables,
     payables,
