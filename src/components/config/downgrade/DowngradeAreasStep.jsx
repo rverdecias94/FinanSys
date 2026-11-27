@@ -1,6 +1,5 @@
 import { Badge } from '@/components/ui/badge'
 import { Checkbox } from '@/components/ui/checkbox'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { Check } from 'lucide-react'
 
 export function DowngradeAreasStep({ sortedAreas, areasLimit, keepAreaIds, toggleArea }) {
@@ -17,7 +16,7 @@ export function DowngradeAreasStep({ sortedAreas, areasLimit, keepAreaIds, toggl
         </Badge>
       </div>
 
-      <ScrollArea className="h-[260px] rounded-md border">
+      <div className="max-h-[260px] overflow-y-auto overscroll-contain rounded-md border">
         <div className="divide-y">
           {sortedAreas.map((a) => {
             const checked = keepAreaIds.includes(Number(a.id))
@@ -40,7 +39,7 @@ export function DowngradeAreasStep({ sortedAreas, areasLimit, keepAreaIds, toggl
             )
           })}
         </div>
-      </ScrollArea>
+      </div>
 
       <div className="rounded-md border bg-muted/20 p-3 text-sm">
         Las áreas no seleccionadas serán visibles, pero quedarán en solo lectura y no permitirán nuevos registros.

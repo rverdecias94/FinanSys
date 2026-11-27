@@ -55,7 +55,7 @@ export function useDowngradeWizard({
   const steps = useMemo(() => {
     const s = [{ key: 'summary', title: 'Resumen' }]
     if (needsCurrencyChoice) s.push({ key: 'currency', title: 'Moneda principal' })
-    if (needsTeamInfo) s.push({ key: 'team', title: 'Equipo' })
+    if (needsTeamInfo) s.push({ key: 'team', title: 'Roles y acceso' })
     if (needsAreaChoice) s.push({ key: 'areas', title: 'Áreas editables' })
     s.push({ key: 'final', title: 'Confirmación' })
     return s

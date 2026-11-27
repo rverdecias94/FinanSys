@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient, onlineManager } from '@tanstack/react-query'
-import { Users, Plus, Pencil, Trash2, Phone, Mail, Search } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Users, Plus, Pencil, Trash2, Phone, Mail, Search, Briefcase } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -35,7 +36,11 @@ import {
   restoreContactRow,
 } from '@/offline/optimisticContacts'
 
-const KIND_LABEL = { cliente: 'Cliente', proveedor: 'Proveedor', ambos: 'Ambos' }
+const KIND_LABEL = {
+  cliente: 'Cliente',
+  proveedor: 'Proveedor',
+  ambos: 'Ambos',
+}
 
 export default function Contactos() {
   const { session } = useSession()
@@ -165,6 +170,10 @@ export default function Contactos() {
 
   const handleCreate = () => { setSelected(null); setModalOpen(true) }
   const handleEdit = (contact) => {
+    if (contact?.kind === 'empleado') {
+      notify.info('Los empleados se gestionan en Cuenta → Personal.')
+      return
+    }
     if (contact?._pending) {
       notify.info('Este contacto aún no se ha subido. Espera a que se sincronice para editarlo.')
       return
@@ -238,6 +247,18 @@ export default function Contactos() {
         </Select>
       </div>
 
+      <Card className="border-primary/15 bg-muted/20">
+        <CardContent className="flex flex-col gap-2 pt-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
+          <span className="flex items-center gap-2">
+            <Briefcase className="h-4 w-4 shrink-0 text-primary" aria-hidden />
+            Quien cobra sueldo va en <strong className="font-medium text-foreground">Personal</strong>, no aquí.
+          </span>
+          <Link to="/cuenta/personal" className="font-medium text-primary underline-offset-2 hover:underline">
+            Abrir Personal
+          </Link>
+        </CardContent>
+      </Card>
+
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center justify-between">
@@ -248,7 +269,9 @@ export default function Contactos() {
         <CardContent>
           <ResponsiveListing
             queryKey={['contacts', { businessId: businessId || userId, search, kind }]}
-            queryFn={({ page, pageSize }) => listContacts({ page, pageSize, search, kind, userId, businessId })}
+            queryFn={({ page, pageSize }) => listContacts({
+              page, pageSize, search, kind, userId, businessId, excludeEmpleados: kind === 'all',
+            })}
             enabled={enabled}
             onMeta={({ count }) => setTotalCount(count)}
             getItemKey={(c) => c.id}

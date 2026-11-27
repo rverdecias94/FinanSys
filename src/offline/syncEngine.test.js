@@ -30,6 +30,17 @@ describe('syncEngine', () => {
     expect(isMutationQueued(m)).toBe(true)
   })
 
+  it('isMutationQueued ignora mutaciones en vuelo (no pausadas)', () => {
+    const m = queryClient.getMutationCache().build(queryClient, {
+      mutationKey: ['recurring_transactions', 'update'],
+      mutationFn: vi.fn(),
+    })
+    m.state.isPaused = false
+    m.state.status = 'pending'
+    expect(isMutationQueued(m)).toBe(false)
+    expect(countQueuedMutations(queryClient)).toBe(0)
+  })
+
   it('setupSyncEngine llama resumePausedMutations al estar online', () => {
     const resume = vi.spyOn(queryClient, 'resumePausedMutations').mockResolvedValue(undefined)
     vi.spyOn(onlineManager, 'isOnline').mockReturnValue(true)

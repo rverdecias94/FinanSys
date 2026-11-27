@@ -116,7 +116,7 @@ const FAQS = [
   },
   {
     q: '¿Mis datos se comparten con otros negocios?',
-    a: 'No. Todo lo que anotas es de tu negocio. Solo lo ven tú y las personas de tu equipo (si tienes plan con equipo).'
+    a: 'No. Todo lo que anotas es de tu negocio. Solo lo ves tú y los usuarios con acceso que invites (planes de pago).'
   },
   {
     q: '¿Se puede romper algo si experimento?',

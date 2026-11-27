@@ -25,6 +25,7 @@ import {
   fxCupLabel,
   fxCupPromptCurrencies,
   fxCupStoredFromDisplay,
+  fxCupHistoryFromStored,
 } from '@/utils/fxPrompt'
 import { CheckCircle2, Globe2, Lock, ArrowLeftRight, TrendingUp, Bell } from 'lucide-react'
 import { format, parseISO } from 'date-fns'
@@ -49,7 +50,20 @@ function RateHistoryChart({ data }) {
       <LineChart data={points} margin={{ left: 4, right: 8, top: 6, bottom: 0 }}>
         <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
         <XAxis dataKey="label" stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} />
-        <YAxis stroke="hsl(var(--muted-foreground))" fontSize={11} tickLine={false} axisLine={false} width={48} domain={['auto', 'auto']} />
+        <YAxis
+          stroke="hsl(var(--muted-foreground))"
+          fontSize={11}
+          tickLine={false}
+          axisLine={false}
+          width={52}
+          domain={['auto', 'auto']}
+          tickFormatter={(v) => {
+            const n = Number(v)
+            if (!Number.isFinite(n)) return ''
+            if (Math.abs(n) >= 100) return String(Math.round(n))
+            return String(Math.round(n * 100) / 100)
+          }}
+        />
         <Tooltip
           contentStyle={{
             borderRadius: '5px',
@@ -58,8 +72,14 @@ function RateHistoryChart({ data }) {
             border: '1px solid hsl(var(--border))',
           }}
           labelStyle={{ color: 'hsl(var(--card-foreground))' }}
+          formatter={(value) => {
+            const n = Number(value)
+            if (!Number.isFinite(n)) return [value, 'CUP']
+            const text = n >= 100 ? String(Math.round(n * 100) / 100) : String(Math.round(n * 10000) / 10000)
+            return [text, 'CUP']
+          }}
         />
-        <Line type="monotone" dataKey="rate" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 2 }} />
+        <Line type="monotone" dataKey="rate" name="CUP" stroke="hsl(var(--primary))" strokeWidth={2} dot={{ r: 2 }} />
       </LineChart>
     </ResponsiveContainer>
   )
@@ -338,14 +358,12 @@ export function CurrenciesPanel() {
               const value = drafts[code] ?? ''
               const valid = fxCupStoredFromDisplay(code, defaultCode, value, rates) != null
               const lastDisplay = fxCupDisplayFromRates(code, defaultCode, rates) || null
-              const chartRows = (history[storageCode] || []).map((row) => {
-                // Historial en BD = units_per_base; UI = CUP por 1 foreign.
-                if (String(storageCode).toUpperCase() === FX_ANCHOR) {
-                  return { ...row, rate: row.rate }
-                }
-                const n = Number(row.rate)
-                return { ...row, rate: Number.isFinite(n) && n > 0 ? 1 / n : null }
-              })
+              const chartRows = fxCupHistoryFromStored(
+                code,
+                defaultCode,
+                history[storageCode] || [],
+                history[FX_ANCHOR] || [],
+              )
               return (
                 <div key={code} className="flex flex-col gap-3 rounded-md border p-3">
                   <div className="flex flex-wrap items-end gap-3">

@@ -4,7 +4,6 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Checkbox } from '@/components/ui/checkbox'
-import { ScrollArea } from '@/components/ui/scroll-area'
 import { createRole, updateRole } from '@/services/team'
 import { useBusiness } from '@/context/BusinessContext'
 import { toast } from 'sonner'
@@ -23,13 +22,6 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
     if (role) {
       setName(role.name)
       setDescription(role.description || '')
-      // role.permissions is array of codes, but we need IDs for update logic usually, 
-      // but the service handles ID mapping if we pass IDs.
-      // Wait, getRoles returns permissions as codes (strings). 
-      // But updateRole expects permission IDs.
-      // We need to map codes back to IDs or adjust how we pass data.
-
-      // Let's assume we need to map back from codes to IDs using the permissions catalog
       const rolePermCodes = role.permissions || []
       const rolePermIds = permissions
         .filter(p => rolePermCodes.includes(p.code))
@@ -58,10 +50,8 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
     const allSelected = modulePermIds.every(id => selectedPermissions.includes(id))
 
     if (allSelected) {
-      // Deselect all
       setSelectedPermissions(prev => prev.filter(id => !modulePermIds.includes(id)))
     } else {
-      // Select all
       const toAdd = modulePermIds.filter(id => !selectedPermissions.includes(id))
       setSelectedPermissions(prev => [...prev, ...toAdd])
     }
@@ -108,7 +98,6 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
     }
   }
 
-  // Group permissions by module
   const permissionsByModule = permissions.reduce((acc, perm) => {
     if (!acc[perm.module]) acc[perm.module] = []
     acc[perm.module].push(perm)
@@ -117,8 +106,8 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[600px] max-h-[90vh] flex flex-col">
-        <DialogHeader>
+      <DialogContent className="flex w-[calc(100%-1.5rem)] max-h-[min(90dvh,900px)] max-w-[calc(100%-1.5rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-[600px] sm:w-full">
+        <DialogHeader className="shrink-0 space-y-1.5 px-5 pb-3 pt-5 text-left sm:px-6 sm:pt-6">
           <DialogTitle>{role ? (readOnly ? 'Permisos del Rol' : 'Editar Rol') : 'Crear Nuevo Rol'}</DialogTitle>
           <DialogDescription>
             {readOnly
@@ -127,42 +116,42 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
           </DialogDescription>
         </DialogHeader>
 
-        <form id="role-form" onSubmit={handleSubmit} className="space-y-4 flex-1 overflow-hidden flex flex-col">
-          <div className="grid gap-2">
-            <Label htmlFor="name">Nombre del Rol</Label>
-            <Input
-              id="name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Ej. Contador, Auxiliar de Almacén"
-              disabled={loading || readOnly}
-              aria-invalid={!!errors.name}
-            />
-            {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-          </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 sm:px-6">
+          <form id="role-form" onSubmit={handleSubmit} className="space-y-4 pb-4">
+            <div className="grid gap-2">
+              <Label htmlFor="name">Nombre del Rol</Label>
+              <Input
+                id="name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Ej. Contador, Auxiliar de Almacén"
+                disabled={loading || readOnly}
+                aria-invalid={!!errors.name}
+              />
+              {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+            </div>
 
-          <div className="grid gap-2">
-            <Label htmlFor="description">Descripción</Label>
-            <Input
-              id="description"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Breve descripción de las responsabilidades"
-              disabled={loading || readOnly}
-              aria-invalid={!!errors.description}
-            />
-            {errors.description && <p className="text-xs text-destructive">{errors.description}</p>}
-          </div>
+            <div className="grid gap-2">
+              <Label htmlFor="description">Descripción</Label>
+              <Input
+                id="description"
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Breve descripción de las responsabilidades"
+                disabled={loading || readOnly}
+                aria-invalid={!!errors.description}
+              />
+              {errors.description && <p className="text-xs text-destructive">{errors.description}</p>}
+            </div>
 
-          <div className="flex-1 overflow-hidden flex flex-col">
-            <Label className="mb-2 block">Permisos</Label>
-            <div className="border rounded-md flex-1 bg-muted/10">
-              <ScrollArea className="h-[300px] p-4">
+            <div className="space-y-2">
+              <Label>Permisos</Label>
+              <div className="rounded-md border bg-muted/10 p-4">
                 <div className="space-y-6">
                   {Object.entries(permissionsByModule).map(([module, perms]) => (
                     <div key={module} className="space-y-3">
                       <div className="flex items-center gap-2">
-                        <h4 className="font-semibold text-sm uppercase tracking-wider text-muted-foreground flex-1">
+                        <h4 className="flex-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
                           {module}
                         </h4>
                         {!readOnly && (
@@ -178,11 +167,11 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
                         )}
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {perms.map((perm) => (
                           <div
                             key={perm.id}
-                            className={`flex items-start space-x-2 p-2 rounded-md border transition-colors ${selectedPermissions.includes(perm.id) ? 'bg-primary/5 border-primary/20' : 'bg-card'}`}
+                            className={`flex items-start space-x-2 rounded-md border p-2 transition-colors ${selectedPermissions.includes(perm.id) ? 'border-primary/20 bg-primary/5' : 'bg-card'}`}
                           >
                             <Checkbox
                               id={perm.id}
@@ -193,12 +182,10 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
                             <div className="grid gap-1.5 leading-none">
                               <label
                                 htmlFor={perm.id}
-                                className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 cursor-pointer"
+                                className="cursor-pointer text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                               >
                                 {perm.description}
                               </label>
-                              {/* Optional: Show code in tooltip or very small if needed for debugging, otherwise hide it as per user request */}
-                              {/* <p className="text-xs text-muted-foreground">{perm.code}</p> */}
                             </div>
                           </div>
                         ))}
@@ -206,12 +193,12 @@ export function RoleModal({ open, onOpenChange, role, permissions, onSuccess, re
                     </div>
                   ))}
                 </div>
-              </ScrollArea>
+              </div>
             </div>
-          </div>
-        </form>
+          </form>
+        </div>
 
-        <DialogFooter className="mt-4">
+        <DialogFooter className="mt-0 shrink-0 gap-2 border-t bg-background px-5 py-3 sm:px-6">
           {readOnly ? (
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cerrar

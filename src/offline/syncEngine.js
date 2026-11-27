@@ -5,12 +5,14 @@
 
 import { onlineManager } from '@tanstack/react-query'
 
-/** ¿La mutación está en cola offline (paused) o ejecutándose ahora? */
+/**
+ * ¿La mutación está en cola offline (pausada), no en vuelo con red?
+ * Contar solo isPaused evita el toast «sincronizados» en cada guardado online.
+ */
 export function isMutationQueued(mutation) {
   if (!mutation) return false
-  // Solo status pending (paused o en vuelo). Success/error NO cuentan.
   if (mutation.state?.status !== 'pending') return false
-  return true
+  return Boolean(mutation.state?.isPaused)
 }
 
 /** Cuenta mutaciones en cola. Si se pasa `mutationKeyPrefix`, filtra por prefijo. */

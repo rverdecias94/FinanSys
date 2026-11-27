@@ -32,7 +32,8 @@ function addDays(date, n) {
 
 function advanceRecurring(date, frequency) {
   const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  if (frequency === 'weekly') d.setDate(d.getDate() + 7)
+  if (frequency === 'daily') d.setDate(d.getDate() + 1)
+  else if (frequency === 'weekly') d.setDate(d.getDate() + 7)
   else if (frequency === 'biweekly') d.setDate(d.getDate() + 14)
   else if (frequency === 'monthly') d.setMonth(d.getMonth() + 1)
   else if (frequency === 'yearly') d.setFullYear(d.getFullYear() + 1)

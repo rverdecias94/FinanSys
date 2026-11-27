@@ -126,8 +126,9 @@ export async function createTransaction(payload, userId, businessId) {
 
   const {
     date, amount, currency, category, description, type,
-    payment_method, bank_account_id, reference_number, notes, attachments,
-    contact_id, status, due_date, paid_amount, client_uuid
+    payment_method, bank_account_id, account_id, reference_number, notes, attachments,
+    contact_id, status, due_date, paid_amount, client_uuid,
+    tax_rate, tax_amount, document_type, external_ref,
   } = payload
 
   // Offline outbox: nunca subir File/Blob aquí; solo URLs string ya existentes.
@@ -142,6 +143,7 @@ export async function createTransaction(payload, userId, businessId) {
 
   // CxC/CxP (Fase 1): por defecto 'paid' (efectivo, realidad cubana). Si queda
   // pendiente, paid_amount arranca en 0 (o el abono parcial recibido).
+  // amount ya incluye impuesto (total); tax_* es desglose.
   const finalStatus = status || 'paid'
   const finalPaid = finalStatus === 'paid' ? Number(amount) : Number(paid_amount || 0)
 
@@ -159,6 +161,11 @@ export async function createTransaction(payload, userId, businessId) {
     type,
     user_id: effectiveUserId, // Usar ID efectivo
     contact_id: contact_id || null,
+    account_id: account_id ? Number(account_id) : null,
+    tax_rate: Number(tax_rate) || 0,
+    tax_amount: Number(tax_amount) || 0,
+    document_type: document_type || null,
+    external_ref: external_ref || null,
     fx_units_per_base: fxUnitsPerBase,
     status: finalStatus,
     due_date: finalStatus === 'paid' ? null : (due_date || null),
@@ -167,6 +174,7 @@ export async function createTransaction(payload, userId, businessId) {
     client_uuid: client_uuid || null,
     details: {
       payment_method: payment_method || null,
+      // Legacy: bank_account_id en details ya no es fuente de verdad (usar account_id).
       bank_account_id: bank_account_id || null,
       reference_number: reference_number || null,
       notes: notes || null,
@@ -200,8 +208,9 @@ export async function updateTransaction(transactionId, payload, userId, business
 
   const {
     date, amount, currency, category, description, type,
-    payment_method, bank_account_id, reference_number, notes, attachments, deleted_attachments,
-    contact_id, status, due_date, paid_amount
+    payment_method, bank_account_id, account_id, reference_number, notes, attachments, deleted_attachments,
+    contact_id, status, due_date, paid_amount,
+    tax_rate, tax_amount, document_type, external_ref,
   } = payload
 
   if (deleted_attachments && deleted_attachments.length > 0) {
@@ -244,6 +253,11 @@ export async function updateTransaction(transactionId, payload, userId, business
     description,
     type,
     contact_id: contact_id || null,
+    account_id: account_id ? Number(account_id) : null,
+    tax_rate: Number(tax_rate) || 0,
+    tax_amount: Number(tax_amount) || 0,
+    document_type: document_type || null,
+    external_ref: external_ref || null,
     fx_units_per_base: fxUnitsPerBase,
     status: finalStatus,
     due_date: finalStatus === 'paid' ? null : (due_date || null),
@@ -268,7 +282,9 @@ export async function updateTransaction(transactionId, payload, userId, business
   })
 }
 
-export async function listTransactions({ from, to, category, type, currency, userId, businessId, limit, page, pageSize }) {
+export async function listTransactions({
+  from, to, category, type, currency, contactId, userId, businessId, limit, page, pageSize,
+}) {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
   let q = supabase
@@ -293,6 +309,7 @@ export async function listTransactions({ from, to, category, type, currency, use
   if (category) q = q.eq('category', category)
   if (type) q = q.eq('type', type)
   if (currency) q = q.eq('currency', currency)
+  if (contactId) q = q.eq('contact_id', contactId)
 
   const { data, error, count } = await q
   if (error) throw error
@@ -423,9 +440,13 @@ export async function setPeriodLock(through, userId) {
   return data
 }
 
-export async function fetchTransactionsForExport({ from, to, category, type, currency, userId, businessId }) {
+export async function fetchTransactionsForExport({
+  from, to, category, type, currency, contactId, userId, businessId,
+}) {
   const pageSize = 1000
-  const first = await listTransactions({ from, to, category, type, currency, userId, businessId, page: 1, pageSize })
+  const first = await listTransactions({
+    from, to, category, type, currency, contactId, userId, businessId, page: 1, pageSize,
+  })
   const initialRows = first?.data || []
   const count = Number(first?.count || 0)
 
@@ -436,29 +457,42 @@ export async function fetchTransactionsForExport({ from, to, category, type, cur
 
   const rows = [...initialRows]
   for (let page = 2; page <= totalPages; page++) {
-    const res = await listTransactions({ from, to, category, type, currency, userId, businessId, page, pageSize })
+    const res = await listTransactions({
+      from, to, category, type, currency, contactId, userId, businessId, page, pageSize,
+    })
     rows.push(...(res?.data || []))
   }
 
   return rows
 }
 
-export async function exportTransactions({ from, to, category, type, currency, userId, businessId, format = 'xlsx' }) {
+export async function exportTransactions({
+  from, to, category, type, currency, contactId, userId, businessId, format = 'xlsx',
+}) {
   const { exportToExcel, exportToPDF } = await import('@/utils/exportUtils')
-  const rows = await fetchTransactionsForExport({ from, to, category, type, currency, userId, businessId })
+  const rows = await fetchTransactionsForExport({
+    from, to, category, type, currency, contactId, userId, businessId,
+  })
 
   const filename = `finanzas_${new Date().toISOString().slice(0, 10)}`
 
+  const hasTax = rows.some((r) => Number(r.tax_amount) > 0 || Number(r.tax_rate) > 0)
+
   if (format === 'pdf') {
-    const headers = ['Fecha', 'Tipo', 'Categoría', 'Monto', 'Moneda', 'Descripción']
-    const body = rows.map(r => [
-      r.date ? new Date(r.date).toLocaleString() : '',
-      r.type === 'income' ? 'Ingreso' : r.type === 'expense' ? 'Gasto' : (r.type || ''),
-      r.category || '',
-      r.amount ?? '',
-      r.currency || '',
-      r.description || ''
-    ])
+    const headers = hasTax
+      ? ['Fecha', 'Tipo', 'Categoría', 'Monto', 'Impuesto', 'Moneda', 'Descripción']
+      : ['Fecha', 'Tipo', 'Categoría', 'Monto', 'Moneda', 'Descripción']
+    const body = rows.map(r => {
+      const base = [
+        r.date ? new Date(r.date).toLocaleString() : '',
+        r.type === 'income' ? 'Ingreso' : r.type === 'expense' ? 'Gasto' : (r.type || ''),
+        r.category || '',
+        r.amount ?? '',
+      ]
+      if (hasTax) base.push(r.tax_amount ?? 0)
+      base.push(r.currency || '', r.description || '')
+      return base
+    })
     exportToPDF('Finanzas (Filtrado)', headers, body, filename)
     return { count: rows.length }
   }
@@ -468,6 +502,7 @@ export async function exportTransactions({ from, to, category, type, currency, u
     Tipo: r.type === 'income' ? 'Ingreso' : r.type === 'expense' ? 'Gasto' : (r.type || ''),
     Categoría: r.category || '',
     Monto: r.amount ?? '',
+    ...(hasTax ? { Impuesto: r.tax_amount ?? 0, 'Tasa %': r.tax_rate ?? 0 } : {}),
     Moneda: r.currency || '',
     Descripción: r.description || '',
     'Método de Pago': r.details?.payment_method || '',
@@ -479,7 +514,7 @@ export async function exportTransactions({ from, to, category, type, currency, u
   return { count: rows.length }
 }
 
-export async function getFilteredTotals({ from, to, category, type, currency, userId, businessId }) {
+export async function getFilteredTotals({ from, to, category, type, currency, contactId, userId, businessId }) {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
   let q = supabase
@@ -492,6 +527,7 @@ export async function getFilteredTotals({ from, to, category, type, currency, us
   if (category) q = q.eq('category', category)
   if (type) q = q.eq('type', type)
   if (currency) q = q.eq('currency', currency)
+  if (contactId) q = q.eq('contact_id', contactId)
 
   const { data, error } = await q
   if (error) throw error

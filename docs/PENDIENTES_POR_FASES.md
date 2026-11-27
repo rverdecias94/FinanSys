@@ -3,7 +3,8 @@
 > **Qué es esto:** una vista única de **todo lo que falta** en el proyecto, reuniendo lo
 > que quedó abierto en los 9 `docs/PLAN_*.md` y las banderas de `CLAUDE.md`. Pensado para
 > tener un único sitio donde mirar "¿qué sigue?" sin perderse entre planes que se solapan.
-> **Fecha de consolidación:** 2026-11-10 (actualizado oleada P0). **Fuente entre paréntesis** en cada ítem.
+> **Fecha de consolidación:** 2026-11-10 (actualizado oleada P0). **Revalidado 2026-11-16** (código +
+> SQL prod): ver plan vigente `docs/PLAN_SIGUIENTE_VALOR.md`.
 > Prioridad: 🔴 alta · 🟠 media · ⚪ baja/opcional. Esfuerzo: S (pequeño) · M (medio) · L (grande).
 
 ## Lo que YA está cerrado (para que no lo busques)
@@ -19,15 +20,23 @@ de efectivo y posición. **Auditoría P0 (2026-11)** aplicada en prod + deploy: 
 lock en almacén, conteo físico bajo `FOR UPDATE`, UI WMS engañosa oculta. Canvas:
 `canvases/gestia-p0-security-audit.canvas.tsx`.
 
+**También ya hecho (revalidado 2026-11-16, no rehacer):** Contactos + CxC/CxP; SKU/barcode + búsqueda
+en Almacén; `exchange_rates` + consolidación + FX diario CUP; transacciones recurrentes
+(`RecurringPanel`); offline C1–C5 (salvo adjuntos/E2E opcionales).
+
 ---
 
-## 🧭 Siguiente rumbo recomendado (2026-11-10)
+## 🧭 Siguiente rumbo recomendado (2026-11-16)
 
-1. **🟠 Cerrar Pagos Premium** — completar checklist manual en `docs/PLAN_PAGOS_F8_QA.md` (deploy previo).
-2. Tras eso: **Etapa 4 WMS** o **roadmap contable** (SKU, cuentas banco) según prioridad producto.
-2. **🟠 Etapa 4 almacén (decisión):** cablear `stock_balances` y reactivar FEFO/ubicaciones,
-   *o* mantener stock oficial solo en `products.stock` + documentos (estado actual).
-3. **⚪ Ops P0-010–014:** orden migraciones (P4.1), CI en PR, grants mínimos — sin urgencia.
+> Detalle y criterios de hecho: **`docs/PLAN_SIGUIENTE_VALOR.md`**.
+
+1. **🟠 Fase A — QA Pagos Premium F8** — checklist manual `docs/PLAN_PAGOS_F8_QA.md` (Roberto).
+2. ✅ **Fase B — Cuentas de efectivo/caja** (2026-11-16) — `accounts` + saldos + selector.
+3. ✅ **Fase C — Nómina lite** (2026-11-16) — `empleado` + «Sueldo de empleado».
+4. ✅ **Fase E1 — WMS** (2026-11-16) — stock oficial = `products.stock`; no cablear.
+5. ✅ **Fase D — Impuesto + PDF/folio** (2026-11-16).
+6. **⚪ Fases F–G** — escáner, drill-down, FX realizada, reverse_sale; transferencias entre cuentas.
+7. **⚪ Fase H** — nómina/RRHH completa: solo bajo demanda.
 
 Smoke opcional post-deploy: adjuntos, abono → caja, período cerrado → movimiento bloqueado, conteo
 con stock cambiado en pantalla (`stale_snapshot`).
@@ -63,27 +72,18 @@ Las Fases 1–5 están hechas. Fase 6 en código (2026-11-10); siguiente: Fase 7
   fijar fecha de pago, registrar pago) quedó **sin probar en vivo** (el preview perdió la sesión
   admin). Hacer con sesión iniciada. (PLAN_PAGOS_PREMIUM Fase 5, nota ⚠️)
 
-## FASE 2 — Contabilidad: features de valor aún no implementados · 🟠
-> ⚠️ **Antes de empezar:** decidir qué del `PLAN_CONTABLE_ROADMAP.md` sigue vigente. Varias de sus
-> fases **ya las hizo el cashbook** (WAC/COGS/venta = ya hecho; flujo+posición = ya hecho; antigüedad
-> y abonos = ya hecho; cierre de período = ya hecho). Lo que sigue es **lo que NO cubrió el cashbook**,
-> ordenado de lo más simple a lo más complejo:
-- 🟠 **SKU / código de barras en Almacén.** (S-M) `products.sku`, `products.barcode` + índice único,
-  generador de SKU, UI en alta/listado de productos, búsqueda. (PLAN_CONTABLE_ROADMAP Fase 2)
-- 🟠 **Cuentas de efectivo/banco.** (M) Tabla `accounts`, `transactions.account_id` (sustituye el
-  `bank_account_id` huérfano), seed "Efectivo" por moneda; saber en qué cuenta entra/sale el dinero.
-  (PLAN_CONTABLE_ROADMAP Fase 3)
-- 🟠 **Impuesto opcional + comprobante PDF.** (M) `transactions.tax_rate`/`tax_amount`,
-  `business_settings.region` con `taxLabel`/`defaultTaxRate`, comprobante PDF con **folio correlativo**,
-  base para e-factura (`document_type`, `external_ref`). (PLAN_CONTABLE_ROADMAP Fase 4)
-- 🟠 **Multimoneda con moneda base + tipos de cambio + consolidación.** (M) Tabla `exchange_rates`
-  (carga manual), `business_settings.region.baseCurrency`, informes consolidados a la moneda base.
-  (PLAN_CONTABLE_ROADMAP Fase 6)
-- 🟠 **Transacciones recurrentes.** (M) Tabla `recurring_transactions` (plantilla + `frequency` +
-  `next_run`) para gastos/ingresos fijos. (PLAN_CONTABLE_ROADMAP Fase 7)
-- ⚪ **Resumen de impuestos exportable** (depende del impuesto de la Fase 4). (PLAN_CONTABLE_ROADMAP Fase 8)
-- ⚪ **Opcionales:** escáner QR/código de barras (tras SKU); **modo discreción** (ocultar montos /
-  bloqueo por PIN) — mejora de UX útil por el contexto de uso. (PLAN_CONTABLE_ROADMAP, opcionales)
+## FASE 2 — Contabilidad: features de valor · revalidado 2026-11-16
+> Varias fases del `PLAN_CONTABLE_ROADMAP.md` **ya están en prod**. Lo pendiente real está en
+> `PLAN_SIGUIENTE_VALOR.md` (Fases B–D). Resumen:
+- ✅ **SKU / código de barras en Almacén** — columnas + UI + búsqueda por nombre/SKU/barcode. (antes
+  listado como pendiente; hecho)
+- ✅ **Multimoneda + tipos de cambio + consolidación + FX diario CUP.** (antes pendiente; hecho)
+- ✅ **Transacciones recurrentes** — `recurring_transactions` + `RecurringPanel`. (antes pendiente; hecho)
+- ✅ **Contactos + CxC/CxP + abonos + cierre de período + WAC/COGS.** (cashbook)
+- ✅ **Cuentas de efectivo/banco.** (2026-11-16) Tabla `accounts` + UI. Transferencias internas = follow-up.
+- ✅ **Impuesto opcional + comprobante PDF.** (2026-11-16) `tax_*` + folio + PDF.
+- ✅ **Nómina lite (empleados + plantillas recurrentes).** (2026-11-16)
+- ⚪ **Resumen de impuestos más rico** · Escáner barcode · modo discreción · transferencias entre cajas.
 
 ## FASE 3 — Offline real: escritura sin conexión (Capa C) · ✅
 > **Actualizado 2026-11:** `PLAN_OFFLINE_PWA.md` marca C1–C5 y B4+ como implementados (2026-11-05/06).

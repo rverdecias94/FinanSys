@@ -9,7 +9,11 @@ export function RegionFormatsSection({
   dateFormat,
   timeZone,
   numberFormat,
-  onNumberFormat
+  onNumberFormat,
+  taxLabel = 'Impuesto',
+  defaultTaxRate = '0',
+  onTaxLabel,
+  onDefaultTaxRate,
 }) {
   return (
     <Card>
@@ -19,7 +23,8 @@ export function RegionFormatsSection({
           Formatos y Región
         </CardTitle>
         <CardDescription>
-          Zona horaria y formato de fecha se toman automáticamente de tu equipo. El formato numérico sí puedes elegirlo.
+          Zona horaria y formato de fecha se toman automáticamente de tu dispositivo. El formato numérico sí puedes elegirlo.
+          En Cuba deja la tasa de impuesto en 0: los campos quedan ocultos al registrar movimientos.
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4 lg:grid-cols-3">
@@ -38,7 +43,7 @@ export function RegionFormatsSection({
         <div className="space-y-2">
           <Label>Formato Numérico y Decimales</Label>
           <Select value={numberFormat} onValueChange={onNumberFormat} disabled={!isOwner}>
-            <SelectTrigger>
+            <SelectTrigger className="h-11">
               <SelectValue placeholder="Selecciona" />
             </SelectTrigger>
             <SelectContent>
@@ -48,9 +53,34 @@ export function RegionFormatsSection({
           </Select>
         </div>
 
+        <div className="space-y-2">
+          <Label>Nombre del impuesto</Label>
+          <Input
+            className="h-11"
+            value={taxLabel}
+            disabled={!isOwner}
+            onChange={(e) => onTaxLabel?.(e.target.value)}
+            placeholder="Impuesto"
+          />
+          <p className="text-xs text-muted-foreground">Ej.: Impuesto, IVA, ITBIS.</p>
+        </div>
+
+        <div className="space-y-2">
+          <Label>Tasa por defecto (%)</Label>
+          <Input
+            className="h-11"
+            inputMode="decimal"
+            value={defaultTaxRate}
+            disabled={!isOwner}
+            onChange={(e) => onDefaultTaxRate?.(e.target.value)}
+            placeholder="0"
+          />
+          <p className="text-xs text-muted-foreground">0 = oculto al crear movimientos (recomendado en Cuba).</p>
+        </div>
+
         {!isOwner && (
           <p className="text-xs text-muted-foreground lg:col-span-3">
-            Solo el propietario puede modificar el formato numérico.
+            Solo el propietario puede modificar el formato numérico y el impuesto.
           </p>
         )}
       </CardContent>

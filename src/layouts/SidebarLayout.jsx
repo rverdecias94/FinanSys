@@ -24,7 +24,9 @@ import { FxGateProvider } from '@/context/FxGateContext'
 import { cn } from '@/lib/utils'
 import BrandLogo from '@/components/BrandLogo'
 import { MobileBottomNav } from '@/components/navigation/MobileBottomNav'
-import { NAV_GROUPS, pathMatches, groupContainsPath } from '@/navigation/navConfig'
+import { NAV_GROUPS, groupContainsPath, visibleGroupItems } from '@/navigation/navConfig'
+import { usePermissions } from '@/context/PermissionContext'
+import { useRepairRecurringPostings } from '@/hooks/useRepairRecurringPostings'
 import { useEnsureMonthlyPeriodLock } from '@/hooks/useEnsureMonthlyPeriodLock'
 
 const SIDEBAR_COLLAPSED_KEY = 'gestia.sidebarCollapsed'
@@ -151,6 +153,9 @@ export default function SidebarLayout() {
   const { subscription } = useSubscription()
   const { session } = useSession()
   const { isOwner, roleName } = useBusiness()
+  const { hasPermission, loading: permissionsLoading } = usePermissions()
+  const navCtx = { isOwner, hasPermission, permissionsLoading }
+  useRepairRecurringPostings()
   const email = session?.user?.email || 'Usuario Local'
   const mainRef = useRef(null)
   useEnsureMonthlyPeriodLock()
@@ -286,6 +291,8 @@ export default function SidebarLayout() {
   const renderNavItems = (mode) => (
     <>
       {NAV_GROUPS.map((group) => {
+        const visible = visibleGroupItems(group, navCtx)
+        if (visible.length === 0) return null
         const isOpen = !group.label || !!openGroups[group.id]
 
         if (mode === 'icon') {
@@ -294,7 +301,7 @@ export default function SidebarLayout() {
               {group.label && (
                 <div className="my-0.5 h-px w-6 bg-border" aria-hidden="true" />
               )}
-              {group.items.map((item) => renderItem(item, mode))}
+              {visible.map((item) => renderItem(item, mode))}
             </div>
           )
         }
@@ -303,7 +310,7 @@ export default function SidebarLayout() {
         if (!group.label) {
           return (
             <div key={group.id} className="space-y-0.5 pb-1">
-              {group.items.map((item) => renderItem(item, mode))}
+              {visible.map((item) => renderItem(item, mode))}
             </div>
           )
         }
@@ -335,7 +342,7 @@ export default function SidebarLayout() {
             >
               <div className="overflow-hidden">
                 <div className="mt-0.5 space-y-0.5 border-l-2 border-border/80 ml-2 pl-1.5">
-                  {group.items.map((item) => renderItem(item, mode))}
+                  {visible.map((item) => renderItem(item, mode))}
                 </div>
               </div>
             </div>

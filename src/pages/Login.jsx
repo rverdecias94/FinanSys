@@ -216,7 +216,7 @@ export default function Login() {
       }
 
       toast.success(
-        isTeamMember ? 'Bienvenido al equipo' : 'Bienvenido de nuevo',
+        isTeamMember ? 'Bienvenido al negocio' : 'Bienvenido de nuevo',
         {
           description: isTeamMember
             ? 'Has accedido a la cuenta del negocio con tu rol asignado.'

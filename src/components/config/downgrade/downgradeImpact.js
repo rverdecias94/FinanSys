@@ -60,14 +60,14 @@ export function buildDowngradeImpact({
   if (partners > partnersLimit) {
     items.push({
       id: 'partners',
-      title: 'Equipo',
+      title: 'Roles y acceso',
       severity: 'loss',
       detail: `${partners} miembro${partners === 1 ? '' : 's'} de equipo perderán acceso al negocio. Inicial no permite miembros adicionales.`,
     })
   } else {
     items.push({
       id: 'partners',
-      title: 'Equipo',
+      title: 'Roles y acceso',
       severity: 'ok',
       detail: 'No hay miembros adicionales afectados.',
     })

@@ -27,6 +27,7 @@ import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { getCashRadar } from '@/services/cashRadar'
+import { getPayrollMonthSnapshot } from '@/services/employeePayroll'
 import { cn } from '@/lib/utils'
 
 const HORIZONS = [
@@ -74,6 +75,13 @@ export function CashRadar({ isElite = false }) {
     staleTime: 60_000,
   })
 
+  const payrollQuery = useQuery({
+    queryKey: ['payroll-month-snapshot', userId, businessId, baseCurrency],
+    queryFn: () => getPayrollMonthSnapshot({ userId, businessId, currency: baseCurrency }),
+    enabled: !!userId && !!baseCurrency,
+    staleTime: 60_000,
+  })
+
   const radar = radarQuery.data
   const chartData = radar?.series || []
   const dip = Boolean(radar?.firstNegativeDay)
@@ -95,9 +103,27 @@ export function CashRadar({ isElite = false }) {
                 <Radar className="h-4 w-4 shrink-0" />
                 Radar de caja
               </CardTitle>
-              <CardDescription>
-                Proyección con tu saldo, recurrentes y cuentas por cobrar/pagar.
-                Sin costos externos: solo los datos de tu negocio.
+              <CardDescription className="space-y-1">
+                <span className="block">
+                  Proyección con tu saldo, recurrentes y cuentas por cobrar/pagar.
+                  Sin costos externos: solo los datos de tu negocio.
+                </span>
+                {payrollQuery.data ? (
+                  <span className="block text-xs">
+                    Nómina este mes:{' '}
+                    <span className="font-medium text-destructive tabular-nums">
+                      − {formatCurrency(payrollQuery.data.projected || 0, baseCurrency)} proyectado
+                    </span>
+                    {' · '}
+                    <span className="font-medium text-destructive tabular-nums">
+                      − {formatCurrency(payrollQuery.data.paidTotal || 0, baseCurrency)} pagado
+                    </span>
+                    .{' '}
+                    <Link to="/cuenta/personal" className="text-primary underline-offset-2 hover:underline">
+                      Personal
+                    </Link>
+                  </span>
+                ) : null}
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1.5" role="group" aria-label="Horizonte">

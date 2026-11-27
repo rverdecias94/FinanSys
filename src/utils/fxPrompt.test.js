@@ -6,6 +6,7 @@ import {
   fxCupNeedsBaseCupRate,
   fxCupPromptCurrencies,
   fxCupStorageCodesForCheck,
+  fxCupHistoryFromStored,
 } from './fxPrompt'
 
 describe('fx CUP-centric', () => {
@@ -52,6 +53,41 @@ describe('fx CUP-centric', () => {
     expect(fxCupNeedsBaseCupRate('EUR', 'USD', {})).toBe(true)
     expect(fxCupNeedsBaseCupRate('EUR', 'USD', { CUP: { units_per_base: 400 } })).toBe(false)
     expect(fxCupNeedsBaseCupRate('USD', 'USD', {})).toBe(false)
+  })
+
+  it('historial MLC con base USD usa la escala CUP del formulario, no 0–1', () => {
+    const cup = [
+      { date: '2026-11-12', rate: 900 },
+      { date: '2026-11-27', rate: 980 },
+    ]
+    // Guardado: MLC por 1 USD = CUP/USD ÷ CUP/MLC
+    const stored = [
+      { date: '2026-11-12', rate: 900 / 805.22 },
+      { date: '2026-11-27', rate: 980 / 802 },
+    ]
+    const points = fxCupHistoryFromStored('MLC', 'USD', stored, cup)
+    expect(points.map((p) => p.date)).toEqual(['2026-11-12', '2026-11-27'])
+    expect(points[0].rate).toBeCloseTo(805.22, 4)
+    expect(points[1].rate).toBeCloseTo(802, 4)
+    expect(points.every((p) => p.rate > 1)).toBe(true)
+  })
+
+  it('historial USD con base USD deja la tasa CUP tal cual', () => {
+    const stored = [
+      { date: '2026-11-23', rate: 695 },
+      { date: '2026-11-27', rate: 980 },
+    ]
+    expect(fxCupHistoryFromStored('USD', 'USD', stored, stored)).toEqual([
+      { date: '2026-11-23', rate: 695 },
+      { date: '2026-11-27', rate: 980 },
+    ])
+  })
+
+  it('historial con base CUP invierte units_per_base', () => {
+    const points = fxCupHistoryFromStored('USD', 'CUP', [
+      { date: '2026-11-27', rate: 1 / 980 },
+    ])
+    expect(points[0].rate).toBeCloseTo(980, 4)
   })
 
   it('códigos de BD a verificar hoy', () => {

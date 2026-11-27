@@ -48,6 +48,7 @@ import {
 import { useChartAnimation } from '@/hooks/useChartAnimation'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { deriveDashboardView } from '@/utils/dashboardView'
+import { PayrollMonthCard } from '@/components/dashboard/PayrollMonthCard'
 import { DashboardBodySkeleton } from '@/components/common/pageSkeletons'
 import { MobileSafePieLegend } from '@/components/charts/MobileSafePieLegend'
 
@@ -433,6 +434,8 @@ export default function Dashboard() {
               </div>
             </Link>
           )}
+
+          <PayrollMonthCard userId={userId} businessId={businessId} currency={panelCurrency} />
 
           {/* Tres tarjetas de apoyo: entró, salió, resultado del mes */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">

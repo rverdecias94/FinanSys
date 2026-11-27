@@ -13,7 +13,7 @@ import EquipoPage from './EquipoPage'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { usePermissionCheck } from '@/components/common/PermissionGuard'
 
-describe('EquipoPage · Miembros/Roles', () => {
+describe('EquipoPage · Roles y acceso', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     usePermissionCheck.mockReturnValue({
@@ -37,11 +37,11 @@ describe('EquipoPage · Miembros/Roles', () => {
     })
   })
 
-  it('cuenta free: las secciones Miembros y Roles son visibles', () => {
+  it('cuenta free: las secciones Roles y acceso y Plantillas de rol son visibles', () => {
     useSubscription.mockReturnValue({ subscription: { plan_id: 'free' } })
     render(<EquipoPage />)
-    expect(screen.getByRole('tab', { name: /Miembros/i })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: /Roles/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Roles y acceso/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Plantillas de rol/i })).toBeInTheDocument()
   })
 
   it('con 2 secciones usa grid de una fila (sin wrap)', () => {
@@ -50,29 +50,29 @@ describe('EquipoPage · Miembros/Roles', () => {
     const tablist = screen.getByRole('tablist')
     expect(tablist.className).toMatch(/\bgrid\b/)
     expect(tablist.className).not.toMatch(/flex-wrap/)
-    expect(screen.getByRole('tab', { name: /Miembros/i })).toBeInTheDocument()
-    expect(screen.getByRole('tab', { name: /Roles/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Roles y acceso/i })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: /Plantillas de rol/i })).toBeInTheDocument()
   })
 
-  it('cuenta free: Miembros muestra pantalla de mejora (no la gestión real)', () => {
+  it('cuenta free: Roles y acceso muestra pantalla de mejora (no la gestión real)', () => {
     useSubscription.mockReturnValue({ subscription: { plan_id: 'free' } })
     render(<EquipoPage />)
-    expect(screen.getByText('La gestión de equipo está en Negocio y Élite')).toBeInTheDocument()
+    expect(screen.getByText('Invitar usuarios está en Negocio y Élite')).toBeInTheDocument()
     expect(screen.queryByText('TEAM_MGMT')).toBeNull()
   })
 
-  it('cuenta Negocio: Miembros muestra la gestión real', () => {
+  it('cuenta Negocio: Roles y acceso muestra la gestión real', () => {
     useSubscription.mockReturnValue({ subscription: { plan_id: 'premium' } })
     render(<EquipoPage />)
     expect(screen.getByText('TEAM_MGMT')).toBeInTheDocument()
-    expect(screen.queryByText('La gestión de equipo está en Negocio y Élite')).toBeNull()
+    expect(screen.queryByText('Invitar usuarios está en Negocio y Élite')).toBeNull()
   })
 
-  it('cuenta Negocio: Roles muestra la gestión real al cambiar de sección', async () => {
+  it('cuenta Negocio: Plantillas de rol muestra la gestión real al cambiar de sección', async () => {
     const user = userEvent.setup()
     useSubscription.mockReturnValue({ subscription: { plan_id: 'premium' } })
     render(<EquipoPage />)
-    await user.click(screen.getByRole('tab', { name: /Roles/i }))
+    await user.click(screen.getByRole('tab', { name: /Plantillas de rol/i }))
     expect(screen.getByText('ROLE_MGMT')).toBeInTheDocument()
   })
 })

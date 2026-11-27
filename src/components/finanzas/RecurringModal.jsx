@@ -37,6 +37,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Calendar } from '@/components/ui/calendar'
 import { FREQUENCY_LABELS } from '@/services/recurringTransactions'
+import { pickDefaultAccount } from '@/services/accounts'
 
 const AMOUNT_RE = /^\d{1,12}(\.\d{1,2})?$/
 
@@ -48,10 +49,11 @@ const formSchema = z.object({
   }),
   currency: z.string().min(1, 'Elige una moneda'),
   category: z.string().min(1, 'Elige una categoría'),
-  frequency: z.enum(['weekly', 'biweekly', 'monthly', 'yearly']),
+  frequency: z.enum(['daily', 'weekly', 'biweekly', 'monthly', 'yearly']),
   next_run: z.date({ required_error: 'Indica desde cuándo' }),
   payment_method: z.string().optional(),
   contact_id: z.string().optional(),
+  account_id: z.string().optional(),
   status: z.enum(['paid', 'pending']),
   end_date: z.date().nullable().optional(),
   notes: z.string().optional(),
@@ -83,11 +85,16 @@ export function RecurringModal({
   paymentMethods = [],
   currencies = [],
   contacts = [],
+  accounts = [],
   submitting = false,
   closedThrough = null,
+  payrollPreset = false,
+  payrollContactId = null,
+  payrollContact = null,
 }) {
   const defaultCurrency =
     currencies.find((c) => c.is_default)?.code || currencies[0]?.code || 'USD'
+  const defaultAcc = pickDefaultAccount(accounts, defaultCurrency)
 
   const form = useForm({
     resolver: zodResolver(formSchema),
@@ -101,6 +108,7 @@ export function RecurringModal({
       next_run: new Date(),
       payment_method: '',
       contact_id: '',
+      account_id: defaultAcc?.id != null ? String(defaultAcc.id) : '',
       status: 'paid',
       end_date: null,
       notes: '',
@@ -109,12 +117,26 @@ export function RecurringModal({
   })
 
   const type = form.watch('type')
+  const currency = form.watch('currency')
   const nextRun = form.watch('next_run')
   const nextRunLocked = isDateInClosedPeriod(nextRun, closedThrough)
   const categoryOptions = useMemo(() => {
     const list = categories?.[type] || []
     return Array.isArray(list) ? list : []
   }, [categories, type])
+
+  const accountsForCurrency = useMemo(() => {
+    const code = String(currency || defaultCurrency).toUpperCase()
+    return (accounts || []).filter(
+      (a) => a.is_active !== false && String(a.currency_code).toUpperCase() === code,
+    )
+  }, [accounts, currency, defaultCurrency])
+
+  const employeeContacts = useMemo(
+    () => (contacts || []).filter((c) => c.kind === 'empleado'),
+    [contacts],
+  )
+  const contactOptions = payrollPreset ? employeeContacts : contacts
 
   useEffect(() => {
     if (!open) return
@@ -129,29 +151,54 @@ export function RecurringModal({
         next_run: parseLocalDate(item.next_run) || new Date(),
         payment_method: item.payment_method || '',
         contact_id: item.contact_id != null ? String(item.contact_id) : '',
+        account_id: item.account_id != null
+          ? String(item.account_id)
+          : (() => {
+              const d = pickDefaultAccount(accounts, item.currency || defaultCurrency)
+              return d?.id != null ? String(d.id) : ''
+            })(),
         status: item.status === 'pending' ? 'pending' : 'paid',
         end_date: parseLocalDate(item.end_date),
         notes: item.notes || '',
         is_active: item.is_active !== false,
       })
     } else {
+      const d = pickDefaultAccount(accounts, defaultCurrency)
+      const salRef = payrollContact?.profile?.base_salary
+      const preAmount = salRef != null && Number(salRef) > 0 ? String(salRef) : ''
+      const preContact = payrollContactId || ''
+      const preDesc = payrollContact?.name
+        ? `Sueldo ${payrollContact.name.split(' ')[0]}`
+        : 'Sueldo'
       form.reset({
         type: 'expense',
-        description: '',
-        amount: '',
+        description: payrollPreset ? preDesc : '',
+        amount: payrollPreset ? preAmount : '',
         currency: defaultCurrency,
-        category: '',
-        frequency: 'monthly',
+        category: payrollPreset ? 'Nómina' : '',
+        frequency: payrollPreset ? 'biweekly' : 'monthly',
         next_run: new Date(),
         payment_method: '',
-        contact_id: '',
+        contact_id: payrollPreset ? preContact : '',
+        account_id: d?.id != null ? String(d.id) : '',
         status: 'paid',
         end_date: null,
-        notes: '',
+        notes: payrollPreset
+          ? 'Pago de salario (no calcula impuestos ni aportes).'
+          : '',
         is_active: true,
       })
     }
-  }, [open, item, defaultCurrency, form])
+  }, [open, item, defaultCurrency, form, accounts, payrollPreset, payrollContactId, payrollContact])
+
+  useEffect(() => {
+    if (!open) return
+    const currentId = form.getValues('account_id')
+    const ok = accountsForCurrency.some((a) => String(a.id) === String(currentId))
+    if (ok) return
+    const d = pickDefaultAccount(accountsForCurrency, currency || defaultCurrency)
+    form.setValue('account_id', d?.id != null ? String(d.id) : '')
+  }, [open, currency, accountsForCurrency, form, defaultCurrency])
 
   const handleSubmit = (values) => {
     if (isDateInClosedPeriod(values.next_run, closedThrough)) return
@@ -166,6 +213,7 @@ export function RecurringModal({
       next_run: toIsoDate(values.next_run),
       payment_method: values.payment_method || null,
       contact_id: values.contact_id ? Number(values.contact_id) : null,
+      account_id: values.account_id ? Number(values.account_id) : null,
       status: values.status,
       end_date: toIsoDate(values.end_date),
       notes: values.notes?.trim() || null,
@@ -177,9 +225,17 @@ export function RecurringModal({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[720px]">
         <DialogHeader>
-          <DialogTitle>{item?.id ? 'Editar repetición' : 'Algo que se repite'}</DialogTitle>
+          <DialogTitle>
+            {item?.id
+              ? 'Editar repetición'
+              : payrollPreset
+                ? 'Sueldo de empleado'
+                : 'Algo que se repite'}
+          </DialogTitle>
           <DialogDescription>
-            Ejemplos: alquiler, nómina, internet. Gestia lo anotará solo cuando llegue la fecha.
+            {payrollPreset
+              ? 'Registra el pago en caja de forma periódica. No calcula impuestos ni aportes.'
+              : 'Ejemplos: alquiler, nómina, internet. Gestia lo anotará solo cuando llegue la fecha.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -415,24 +471,58 @@ export function RecurringModal({
               />
             )}
 
-            {contacts?.length > 0 && (
+            {(payrollPreset || contacts?.length > 0) && (
               <FormField
                 control={form.control}
                 name="contact_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Contacto (opcional)</FormLabel>
+                    <FormLabel>
+                      {payrollPreset ? 'Empleado' : 'Contacto (opcional)'}
+                    </FormLabel>
                     <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
                       <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Opcional" />
+                        <SelectTrigger className="h-11">
+                          <SelectValue placeholder={payrollPreset ? 'Elige empleado' : 'Opcional'} />
                         </SelectTrigger>
                       </FormControl>
                       <SelectContent>
-                        <SelectItem value="__none">Sin contacto</SelectItem>
-                        {contacts.map((c) => (
+                        {!payrollPreset && <SelectItem value="__none">Sin contacto</SelectItem>}
+                        {contactOptions.map((c) => (
                           <SelectItem key={c.id} value={String(c.id)}>
                             {c.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {payrollPreset && contactOptions.length === 0 && (
+                      <FormDescription>
+                        No se encontró el empleado. Vuelve a Personal y recarga la lista.
+                      </FormDescription>
+                    )}
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
+
+            {accountsForCurrency.length > 0 && (
+              <FormField
+                control={form.control}
+                name="account_id"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Cuenta / caja</FormLabel>
+                    <Select value={field.value || ''} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger className="h-11">
+                          <SelectValue placeholder="Elige la caja" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {accountsForCurrency.map((a) => (
+                          <SelectItem key={a.id} value={String(a.id)}>
+                            {a.name}
                           </SelectItem>
                         ))}
                       </SelectContent>

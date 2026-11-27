@@ -2,7 +2,7 @@
 
 > Este archivo es la **memoria viva del proyecto**. Lo leo automáticamente al iniciar cada sesión.
 > Mantenerlo actualizado y **basado solo en hechos verificados en el código** (no suposiciones).
-> Última verificación de los hechos de abajo: **2026-11-10** (oleada P0 + FX margen).
+> Última verificación de los hechos de abajo: **2026-11-16** (cuentas caja + nómina lite + tax/PDF; E1 WMS).
 
 ## 1. Qué es
 - **Nombre interno:** GESTIA / "NexGest ERP / ContaSync" (en `README.md`). Título del navegador: "Gestia".
@@ -53,6 +53,10 @@
 - **Clasificación "cuenta independiente" (NO destruir su auth):** se basa en **CONTENIDO REAL** — `EXISTS` en `transactions`/`products`/`movements` con `user_id = member`, **o** posee su propio equipo (`team_members.owner_id = member`), **o** es miembro activo de OTRO negocio. **NUNCA** contar una fila de `subscriptions` (una suscripción free residual NO implica independencia). Alinea con `check_email_availability`. ⚠️ Regresión histórica: incluir `subscriptions` en el guard hacía que miembros con suscripción free residual (creada por el bug de identidad) no se eliminaran y volvieran a entrar como titular free (`supabase/migrations/20260623_fix_owner_delete_member_independence.sql`).
 - En el hard-delete se limpia el "cascarón" del miembro (incluida `subscriptions`) y se borra `auth.users`; las cuentas **independientes** solo se desligan (se conserva su auth).
 
+### 4.3 Menú por rol (verificado 2026-11-26)
+- Sidebar y bottom nav usan `visibleGroupItems` (`src/navigation/navConfig.js`). Un grupo sin ningún ítem visible **no se pinta**.
+- El rol de sistema Editor no tiene `config.view`, `team.manage` ni `logs.view`: no ve las categorías Cuenta ni Acceso.
+
 ## 5. Tema y semántica de color (verificado en `src/index.css` + `tailwind.config.js`)
 - **Modo claro/oscuro** vía clase `.dark` (`darkMode: ["class"]`) y variables HSL en `:root` / `.dark`.
 - Variables clave ya existen: `--success` (verde), `--destructive` (rojo), `--warning` (ámbar), `--chart-1..5`.
@@ -73,12 +77,15 @@
 - **Unidad de trabajo:** `stock_unit` (`unit`|`box`) + `units_per_box` opcional. Stock, costo de entrada y precio de venta hablan de la misma unidad; reposición se etiqueta «por unidad/caja».
 - Guía E2E playwright-cli: `e2e/fx/README.md`.
 
-## 5.2 Caja cobrada + integridad almacén (verificado 2026-11-10, prod)
+## 5.2 Caja cobrada + integridad almacén (verificado 2026-11-16, prod)
 - **`business_balances.current_balance`** = caja **cobrada** (trigger en `paid_amount` / abonos); UI «Caja cobrada» en Dashboard, Reportes, `PositionPanel`, `buildPosition` (`src/utils/financials.js`). CxC/CxP solo informativos.
+- **Cuentas de caja (2026-11-16):** tabla `accounts` + `transactions.account_id`; saldos por cuenta = `opening_balance` + paid firmado; **no** cambia `business_balances`.
+- **Panel vs sueldos (2026-11-26):** las gráficas del inicio leen `transactions` (por la moneda elegida en el panel) y las queries llevan `staleTime: Infinity`. La plantilla `recurring_transactions` no entra en el donut. Al guardar la plantilla, `alignRecurringPostings` reescribe monto y moneda de los pagos ya generados en período abierto (`details.recurring_id`) e invalida `['dashboard']`. Al entrar, `useRepairRecurringPostings` solo corrige la moneda cuando el monto sigue igual.
 - **Cierre de período en almacén:** `assert_period_open_for_date` en `register_stock_movement`, `post_warehouse_document`, `create_and_post_quick_movement`, `reverse_warehouse_document`, `create_count_adjustment` (migraciones `20261109_p0_006*`).
-- **WMS avanzado:** FEFO/ubicaciones/caducidad/reservas **ocultos** en UI hasta cablear `stock_balances` (P0-002/008 mitigado). Stock oficial: `products.stock` + documentos/comprobantes.
+- **WMS — decisión E1 (2026-11-16):** stock oficial = **`products.stock` + documentos/comprobantes**. FEFO/ubicaciones/`LocationsPanel`/reservas siguen **ocultos** hasta demanda; no cablear `stock_balances` ahora.
+- **Impuesto + PDF (2026-11-16):** `tax_rate`/`tax_amount`/`document_folio`; RPC `allocate_receipt_folio`; tasa 0 (Cuba) oculta campos.
 - **Conteo físico:** `create_count_adjustment` bloquea fila (`FOR UPDATE`); diff desde stock real; `stale_snapshot` si el cliente traía stock viejo (`20261110_p0_007`).
-- Auditoría y estado: `canvases/gestia-p0-security-audit.canvas.tsx`, `docs/PENDIENTES_POR_FASES.md`.
+- Auditoría y estado: `canvases/gestia-p0-security-audit.canvas.tsx`, `docs/PENDIENTES_POR_FASES.md`, `docs/PLAN_SIGUIENTE_VALOR.md`.
 
 ## 5.3 Pagos Premium (F1–F8, verificado 2026-11-10)
 - **Estado del ciclo:** `get_effective_plan_state` (ok / due_soon / grace / blocked / free); banner en `SidebarLayout`; `AccountGate` + `/pago-atrasado`.

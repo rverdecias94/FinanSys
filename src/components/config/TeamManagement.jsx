@@ -90,7 +90,7 @@ export function TeamManagement() {
   const handleInvite = async () => {
     const limit = PLAN_LIMITS?.[subscription?.plan_id || 'free']?.partners ?? 0
     if (memberCount >= limit) {
-      toast.error('Has alcanzado el límite de miembros de equipo para tu plan.')
+      toast.error('Has alcanzado el límite de usuarios invitados de tu plan.')
       return
     }
 
@@ -109,18 +109,18 @@ export function TeamManagement() {
       })
 
       setInviteEmail('')
-      toast.success(`Socio agregado: ${inviteEmail}`, {
-        description: 'Cuando el usuario se registre con este correo, se unirá automáticamente a tu equipo.'
+      toast.success(`Invitación registrada: ${inviteEmail}`, {
+        description: 'Al registrarse con este correo, entra al negocio con el rol elegido.',
       })
       refreshMembers()
     } catch (err) {
       const msg = getSupabaseErrorMessage(err)
       if (msg.includes('check_email_availability')) {
         toast.error('No se puede agregar a este usuario.', {
-          description: 'El email ya está registrado como dueño de otro negocio o miembro de otro equipo.'
+          description: 'Ese correo ya es titular de otro negocio o tiene acceso a otro.'
         })
       } else {
-        toast.error('Error al agregar socio', { description: msg })
+        toast.error('No se pudo invitar', { description: msg })
       }
     } finally {
       setInviteLoading(false)
@@ -137,17 +137,17 @@ export function TeamManagement() {
     try {
       const result = await removeMember(memberToDelete.id)
       if (result?.deleted_auth) {
-        toast.success('Miembro eliminado', {
+        toast.success('Usuario eliminado', {
           description: `La cuenta de ${memberToDelete.member_email} se eliminó por completo.`
         })
       } else {
-        toast.success('Miembro desvinculado', {
-          description: `${memberToDelete.member_email} se quitó de tu equipo.`
+        toast.success('Acceso revocado', {
+          description: `${memberToDelete.member_email} ya no puede entrar a este negocio.`,
         })
       }
       refreshMembers()
     } catch (err) {
-      toast.error('No se pudo eliminar al miembro', { description: getSupabaseErrorMessage(err) })
+      toast.error('No se pudo quitar el acceso', { description: getSupabaseErrorMessage(err) })
     } finally {
       setDeleteConfirmOpen(false)
       setMemberToDelete(null)
@@ -218,13 +218,15 @@ export function TeamManagement() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Gestión de Equipo</CardTitle>
-        <CardDescription>Agrega miembros de equipo para colaborar en tu cuenta y asigna roles específicos.</CardDescription>
+        <CardTitle>Usuarios con acceso</CardTitle>
+        <CardDescription>
+          Invita por correo a quien debe entrar a Gestia. Les asignas un rol; no sustituye a Personal (empleados de nómina).
+        </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">
         <div className="flex flex-col sm:flex-row gap-4 items-end bg-muted/20 p-4 rounded-lg border">
           <div className="space-y-2 flex-1 w-full">
-            <Label>Email del socio</Label>
+            <Label>Correo del usuario</Label>
             <div className="relative">
               <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
@@ -264,8 +266,8 @@ export function TeamManagement() {
           onMeta={({ count }) => setMemberCount(count)}
           getItemKey={(m) => m.id}
           renderItem={renderMember}
-          emptyMessage="No hay miembros de equipo en el equipo."
-          loadingMessage="Cargando equipo..."
+          emptyMessage="Aún no hay usuarios invitados."
+          loadingMessage="Cargando usuarios…"
         />
       </CardContent>
 
@@ -275,7 +277,7 @@ export function TeamManagement() {
           setDeleteConfirmOpen(o)
           if (!o) setMemberToDelete(null)
         }}
-        title="Eliminar miembro del equipo"
+        title="Quitar acceso a este usuario"
         description={`Esto eliminará por completo la cuenta de ${memberToDelete?.member_email} y su acceso al sistema. Los registros de auditoría del negocio se conservarán. Esta acción no se puede deshacer.`}
         confirmText="Eliminar cuenta"
         cancelText="Cancelar"

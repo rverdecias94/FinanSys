@@ -1,8 +1,18 @@
 import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { getEffectiveUserId } from '@/services/team'
+import { listAccounts } from '@/services/accounts'
+import { getRateForDate } from '@/services/exchangeRates'
+import { notify } from '@/services/notifications'
+import { isDateInClosedPeriod } from '@/utils/periodLock'
+import {
+  alignResultMessage,
+  planRecurringPostingAlign,
+  recurringIdOf,
+} from '@/utils/recurringPostingAlign'
 
 export const FREQUENCY_LABELS = {
+  daily: 'Cada día',
   weekly: 'Cada semana',
   biweekly: 'Cada 2 semanas',
   monthly: 'Cada mes',
@@ -35,6 +45,7 @@ export async function createRecurringTransaction(payload, userId, businessId) {
     description: payload.description,
     payment_method: payload.payment_method || null,
     contact_id: payload.contact_id || null,
+    account_id: payload.account_id ? Number(payload.account_id) : null,
     status: payload.status || 'paid',
     frequency: payload.frequency,
     next_run: payload.next_run,
@@ -44,7 +55,7 @@ export async function createRecurringTransaction(payload, userId, businessId) {
     client_uuid: clientUuid,
   }
 
-  return await withCrud({ action: 'create', table: 'recurring_transactions' }, async () => {
+  const row = await withCrud({ action: 'create', table: 'recurring_transactions' }, async () => {
     const { data, error } = await supabase
       .from('recurring_transactions')
       .insert(dbPayload)
@@ -66,6 +77,26 @@ export async function createRecurringTransaction(payload, userId, businessId) {
     }
     return data
   })
+
+  // Alta con «desde hoy»: materializar vencidas y avanzar next_run (p. ej. mensual → próximo mes).
+  if (row?.id && !row.idempotent && typeof navigator !== 'undefined' && navigator.onLine) {
+    const start = String(row.next_run || '').slice(0, 10)
+    const today = new Date().toISOString().slice(0, 10)
+    if (start && start <= today) {
+      try {
+        await generateDueRecurring()
+      } catch {
+        /* no bloquear el alta */
+      }
+      const { data: refreshed } = await supabase
+        .from('recurring_transactions')
+        .select('*')
+        .eq('id', row.id)
+        .single()
+      return refreshed || row
+    }
+  }
+  return row
 }
 
 export async function updateRecurringTransaction(id, payload, userId, businessId) {
@@ -78,6 +109,7 @@ export async function updateRecurringTransaction(id, payload, userId, businessId
     description: payload.description,
     payment_method: payload.payment_method || null,
     contact_id: payload.contact_id || null,
+    account_id: payload.account_id ? Number(payload.account_id) : null,
     status: payload.status || 'paid',
     frequency: payload.frequency,
     next_run: payload.next_run,
@@ -87,8 +119,8 @@ export async function updateRecurringTransaction(id, payload, userId, businessId
     updated_at: new Date().toISOString(),
   }
 
-  return await withCrud({ action: 'update', table: 'recurring_transactions' }, async () => {
-    const { data, error } = await supabase
+  const data = await withCrud({ action: 'update', table: 'recurring_transactions' }, async () => {
+    const { data: row, error } = await supabase
       .from('recurring_transactions')
       .update(dbPayload)
       .eq('id', id)
@@ -96,8 +128,99 @@ export async function updateRecurringTransaction(id, payload, userId, businessId
       .select()
       .single()
     if (error) throw error
-    return data
+    return row
   })
+
+  // El panel suma los pagos ya generados. Corregir la plantilla (USD → CUP)
+  // no los cambia solo: hay que alinear los del período abierto.
+  try {
+    if (typeof navigator === 'undefined' || navigator.onLine !== false) {
+      const aligned = await alignRecurringPostings({
+        userId,
+        businessId,
+        templates: [data],
+      })
+      const message = alignResultMessage(aligned)
+      if (message) notify.info(message)
+    }
+  } catch {
+    notify.warning('La plantilla se guardó, pero los pagos ya registrados no se pudieron corregir.')
+  }
+
+  return data
+}
+
+/**
+ * Iguala monto y moneda de los pagos generados por una plantilla
+ * (details.recurring_id) cuando el período sigue abierto.
+ * @returns {Promise<{ updated: number, locked: number, currencies: string[] }>}
+ */
+export async function alignRecurringPostings({ userId, businessId, templates, currencyOnly = false } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const rows = templates || await listRecurringTransactions({ userId, businessId })
+  if (!rows?.length) return { updated: 0, locked: 0, currencies: [] }
+
+  const { data: lockRow, error: lockErr } = await supabase
+    .from('period_locks')
+    .select('closed_through')
+    .eq('user_id', effectiveUserId)
+    .maybeSingle()
+  if (lockErr) throw lockErr
+
+  const accounts = await listAccounts({ userId, businessId, activeOnly: true })
+  const { data: txs, error } = await supabase
+    .from('transactions')
+    .select('id, date, amount, currency, paid_amount, status, account_id, details')
+    .eq('user_id', effectiveUserId)
+    .not('details->>recurring_id', 'is', null)
+  if (error) throw error
+
+  const wanted = new Set(rows.map((row) => String(row.id)))
+  const byTemplate = new Map(rows.map((row) => [String(row.id), row]))
+  let updated = 0
+  let locked = 0
+  const currencies = new Set()
+
+  for (const tx of txs || []) {
+    const recurringId = recurringIdOf(tx)
+    if (!wanted.has(recurringId)) continue
+    const template = byTemplate.get(recurringId)
+    const plan = planRecurringPostingAlign(template, tx, {
+      closedThrough: lockRow?.closed_through || null,
+      accounts,
+      isDateLocked: isDateInClosedPeriod,
+      currencyOnly,
+    })
+    if (plan.action === 'locked') {
+      locked += 1
+      continue
+    }
+    if (plan.action !== 'update') continue
+
+    let fxUnitsPerBase = null
+    try {
+      fxUnitsPerBase = await getRateForDate(plan.patch.currency, tx.date, userId, businessId)
+    } catch {
+      fxUnitsPerBase = null
+    }
+
+    const { error: upErr } = await supabase
+      .from('transactions')
+      .update({ ...plan.patch, fx_units_per_base: fxUnitsPerBase })
+      .eq('id', tx.id)
+      .eq('user_id', effectiveUserId)
+    if (upErr) {
+      if (upErr.code === 'P0010') {
+        locked += 1
+        continue
+      }
+      throw upErr
+    }
+    updated += 1
+    if (plan.patch.currency) currencies.add(plan.patch.currency)
+  }
+
+  return { updated, locked, currencies: [...currencies] }
 }
 
 export async function setRecurringActive(id, isActive, userId, businessId) {

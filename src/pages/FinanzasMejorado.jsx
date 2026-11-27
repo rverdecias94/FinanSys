@@ -1,8 +1,12 @@
-import { useEffect, useMemo, useState, useRef } from 'react'
+import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, onlineManager, useIsRestoring } from '@tanstack/react-query'
 import { listTransactions, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions } from '@/services/finanzas'
 import { listProductsForSelection } from '@/services/almacen'
 import { listContacts } from '@/services/contacts'
+import { listAccounts } from '@/services/accounts'
+import { getBusinessSettings } from '@/services/businessSettings'
+import { AccountBalancesCard } from '@/components/finanzas/AccountBalancesCard'
 import { Button } from '@/components/ui/button'
 import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye } from 'lucide-react'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
@@ -73,6 +77,12 @@ import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { ListingRowsSkeleton } from '@/components/common/pageSkeletons'
 
 export default function FinanzasMejorado() {
+  const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const payrollEmpleadoId = searchParams.get('empleado')
+  const payrollDeepLink = searchParams.get('payroll') === '1' && payrollEmpleadoId
+  const historialEmpleado = searchParams.get('historial') === '1' && payrollEmpleadoId
+
   const { session } = useSession()
   const { businessId, loading: businessLoading } = useBusiness()
   const { checkLimit, recordUsage, getRemainingUsage } = useSubscription()
@@ -89,10 +99,30 @@ export default function FinanzasMejorado() {
   const [selectedTransaction, setSelectedTransaction] = useState(null)
   const [currencyFilter, setCurrencyFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
+  const [contactFilter, setContactFilter] = useState('all')
   const [dateFilter, setDateFilter] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
 
   const userId = session?.user?.id
+  const clearPayrollDeepLink = useCallback(() => {
+    if (!searchParams.get('payroll') && !searchParams.get('empleado')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('payroll')
+    next.delete('empleado')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
+
+  useEffect(() => {
+    if (!payrollDeepLink || !payrollEmpleadoId) return
+    navigate(`/cuenta/personal?configurar-sueldo=${encodeURIComponent(payrollEmpleadoId)}`, { replace: true })
+  }, [payrollDeepLink, payrollEmpleadoId, navigate])
+
+  useEffect(() => {
+    if (!historialEmpleado) return
+    setCategoryFilter('Nómina')
+    setContactFilter(String(payrollEmpleadoId))
+  }, [historialEmpleado, payrollEmpleadoId])
+
   // Clave estable (sin label): misma mes → mismo hit de caché offline tras recargar.
   const dateKey = buildFinanceDateKey(dateFilter)
 
@@ -132,9 +162,42 @@ export default function FinanzasMejorado() {
   // Contactos para el selector del modal (clientes/proveedores).
   const { data: contactsData } = useQuery({
     queryKey: ['contacts', 'select', businessId || userId],
-    queryFn: () => listContacts({ userId, businessId, pageSize: 1000 }),
+    queryFn: () => listContacts({ userId, businessId, pageSize: 1000, excludeEmpleados: true }),
     enabled: !!userId && !!businessId && !businessLoading,
   })
+
+  const { data: employeeContactsData } = useQuery({
+    queryKey: ['contacts', 'empleados-select', businessId || userId],
+    queryFn: () => listContacts({ userId, businessId, pageSize: 500, kind: 'empleado' }),
+    enabled: !!userId && !!businessId && !businessLoading,
+  })
+  const employeeContacts = employeeContactsData?.data || []
+
+  const contactsForRecurring = useMemo(() => {
+    const map = new Map()
+    for (const c of [...employeeContacts, ...(contactsData?.data || [])]) {
+      if (c?.id != null) map.set(c.id, c)
+    }
+    return [...map.values()]
+  }, [employeeContacts, contactsData])
+
+  const { data: accounts = [] } = useQuery({
+    queryKey: ['accounts', businessId || userId, 'active'],
+    queryFn: () => listAccounts({ userId, businessId, activeOnly: true }),
+    enabled: !!userId && !!businessId && !businessLoading,
+  })
+
+  const { data: businessSettings } = useQuery({
+    queryKey: ['configuracion', 'general-settings', businessId || userId],
+    queryFn: () => getBusinessSettings(userId, businessId),
+    enabled: !!userId && !!businessId && !businessLoading,
+    staleTime: 30_000,
+  })
+
+  const taxSettings = useMemo(() => ({
+    taxLabel: businessSettings?.region?.taxLabel || 'Impuesto',
+    defaultTaxRate: Number(businessSettings?.region?.defaultTaxRate) || 0,
+  }), [businessSettings])
 
   // Productos para el modo "venta de producto" del modal (S7). Comparte caché con
   // Almacén (mismo queryKey) y se refresca al invalidar ['warehouse'] tras una venta.
@@ -147,12 +210,15 @@ export default function FinanzasMejorado() {
   const financeQueriesReady = !!userId && !!businessId && !businessLoading && !permissionLoading && !!dateKey
 
   const { data: filteredTotals, isLoading: totalsLoading } = useQuery({
-    queryKey: ['filteredTotals', { userId: businessId || userId, currency: currencyFilter, category: categoryFilter, dateKey }],
+    queryKey: ['filteredTotals', {
+      userId: businessId || userId, currency: currencyFilter, category: categoryFilter, contactFilter, dateKey,
+    }],
     queryFn: () => getFilteredTotals({
       userId,
       businessId,
       currency: currencyFilter !== 'all' ? currencyFilter : undefined,
       category: categoryFilter !== 'all' ? categoryFilter : undefined,
+      contactId: contactFilter !== 'all' ? Number(contactFilter) : undefined,
       from: dateFilter?.startDate || undefined,
       to: dateFilter?.endDate || undefined,
     }),
@@ -246,6 +312,7 @@ export default function FinanzasMejorado() {
       const uuid = ctx?.clientUuid || vars?.payload?.client_uuid
       if (uuid) requeueGuardRef.current.delete(uuid)
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['filteredTotals'] })
       queryClient.invalidateQueries({ queryKey: ['warehouse'] })
@@ -321,6 +388,7 @@ export default function FinanzasMejorado() {
     onSuccess: (_data, vars, ctx) => {
       if (ctx?.id) requeueGuardRef.current.delete(`upd-${ctx.id}`)
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['filteredTotals'] })
       queryClient.invalidateQueries({ queryKey: ['aging'] })
@@ -413,6 +481,7 @@ export default function FinanzasMejorado() {
         businessId,
         currency: currencyFilter !== 'all' ? currencyFilter : undefined,
         category: categoryFilter !== 'all' ? categoryFilter : undefined,
+        contactId: contactFilter !== 'all' ? Number(contactFilter) : undefined,
         from: dateFilter?.startDate || undefined,
         to: dateFilter?.endDate || undefined,
         format: 'xlsx'
@@ -552,6 +621,23 @@ export default function FinanzasMejorado() {
               </SelectContent>
             </Select>
           </div>
+
+          <div className="w-full space-y-2 sm:w-auto">
+            <Label>Empleado (nómina)</Label>
+            <Select value={contactFilter} onValueChange={setContactFilter}>
+              <SelectTrigger className="w-full sm:w-[220px]">
+                <SelectValue placeholder="Todos" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Todos los empleados</SelectItem>
+                {employeeContacts.map((emp) => (
+                  <SelectItem key={emp.id} value={String(emp.id)}>
+                    {emp.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </DateRangeFilter>
 
@@ -637,6 +723,12 @@ export default function FinanzasMejorado() {
         </Card>
       </div>
 
+      <AccountBalancesCard
+        userId={userId}
+        businessId={businessId}
+        enabled={financeQueriesReady && canView('finanzas')}
+      />
+
       <RecurringPanel
         userId={userId}
         businessId={businessId}
@@ -644,7 +736,8 @@ export default function FinanzasMejorado() {
         categories={categories}
         paymentMethods={paymentMethods}
         currencies={businessCurrencies}
-        contacts={contactsData?.data || []}
+        contacts={contactsForRecurring}
+        accounts={accounts}
         formatCurrency={formatCurrency}
         canCreate={canCreate('finanzas')}
       />
@@ -659,7 +752,9 @@ export default function FinanzasMejorado() {
             <ListingRowsSkeleton rows={5} />
           ) : (
           <ResponsiveListing
-            queryKey={['transactions', { userId, businessId, currencyFilter, categoryFilter, dateKey }]}
+            queryKey={['transactions', {
+              userId, businessId, currencyFilter, categoryFilter, contactFilter, dateKey,
+            }]}
             queryFn={({ page, pageSize }) => listTransactions({
               userId,
               businessId,
@@ -667,6 +762,7 @@ export default function FinanzasMejorado() {
               pageSize,
               currency: currencyFilter !== 'all' ? currencyFilter : undefined,
               category: categoryFilter !== 'all' ? categoryFilter : undefined,
+              contactId: contactFilter !== 'all' ? Number(contactFilter) : undefined,
               from: dateFilter?.startDate || undefined,
               to: dateFilter?.endDate || undefined,
             })}
@@ -754,9 +850,14 @@ export default function FinanzasMejorado() {
         currencies={businessCurrencies}
         contacts={contactsData?.data || []}
         products={productsData || []}
+        accounts={accounts}
         submitting={false}
         closedThrough={closedThrough}
         readonly={selectedTransaction?.readonly || !canEdit('finanzas')}
+        taxSettings={taxSettings}
+        company={businessSettings?.company || null}
+        userId={userId}
+        businessId={businessId}
       />
     </div>
   )

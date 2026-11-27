@@ -79,6 +79,7 @@ export function buildPendingContactRow(payload, { userId, businessId }) {
     phone: payload.phone || null,
     email: payload.email || null,
     notes: payload.notes || null,
+    profile: payload.profile && typeof payload.profile === 'object' ? payload.profile : {},
     is_active: true,
     user_id: businessId || userId,
     _pending: true,
@@ -106,11 +107,36 @@ export function applyOptimisticContactCreate(queryClient, row) {
   queryClient.setQueriesData({ predicate: isContactsQuery }, (old) => prepend(old, row))
 }
 
+function mergeContactPatch(c, patchFields) {
+  return {
+    ...c,
+    ...patchFields,
+    profile:
+      patchFields?.profile != null
+        ? { ...(c.profile || {}), ...patchFields.profile }
+        : c.profile,
+    _pending: true,
+  }
+}
+
 export function applyOptimisticContactUpdate(queryClient, id, patchFields) {
-  queryClient.setQueriesData(
-    { predicate: isContactsQuery },
-    (old) => patch(old, (c) => c.id === id, { ...patchFields, _pending: true }),
-  )
+  queryClient.setQueriesData({ predicate: isContactsQuery }, (old) => {
+    if (!old) return old
+    const matcher = (c) => c.id === id
+    if (Array.isArray(old.data)) {
+      return { ...old, data: old.data.map((c) => (matcher(c) ? mergeContactPatch(c, patchFields) : c)) }
+    }
+    if (Array.isArray(old.pages)) {
+      return {
+        ...old,
+        pages: old.pages.map((p) => ({
+          ...p,
+          data: (p?.data || []).map((c) => (matcher(c) ? mergeContactPatch(c, patchFields) : c)),
+        })),
+      }
+    }
+    return old
+  })
 }
 
 export function restoreContactRow(queryClient, id, row) {

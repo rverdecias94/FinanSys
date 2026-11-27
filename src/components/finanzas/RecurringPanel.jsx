@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import { format, parseISO, isValid } from 'date-fns'
 import { es } from 'date-fns/locale'
+import { effectiveNextRunForDisplay } from '@/utils/recurringSchedule'
 
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -51,6 +52,7 @@ import {
   restoreRecurringRow,
   serializeRecurringPayload,
 } from '@/offline/optimisticRecurring'
+import { monthlySalaryProjection } from '@/utils/salaryProjection'
 
 function formatNextRun(value) {
   if (!value) return '—'
@@ -69,8 +71,12 @@ export function RecurringPanel({
   paymentMethods,
   currencies,
   contacts,
+  accounts = [],
   formatCurrency,
   canCreate,
+  /** Abre modal «Sueldo de empleado» con contacto preseleccionado (deep link /cuenta/personal). */
+  initialPayrollContactId = null,
+  onPayrollDeepLinkHandled = null,
 }) {
   const queryClient = useQueryClient()
   const { closedThrough } = usePeriodLock()
@@ -78,7 +84,11 @@ export function RecurringPanel({
   const [modalOpen, setModalOpen] = useState(false)
   const [selected, setSelected] = useState(null)
   const [deleteId, setDeleteId] = useState(null)
+  const [payrollPreset, setPayrollPreset] = useState(false)
+  const [payrollContactId, setPayrollContactId] = useState(null)
+  const [salaryOnly, setSalaryOnly] = useState(false)
   const generatedRef = useRef(false)
+  const deepLinkHandledRef = useRef(false)
 
   const queryKey = ['recurring-transactions', businessId || userId]
 
@@ -97,7 +107,19 @@ export function RecurringPanel({
     queryClient.invalidateQueries({ queryKey: ['open-accounts-count'] })
     queryClient.invalidateQueries({ queryKey: ['aging'] })
     queryClient.invalidateQueries({ queryKey: ['balanceConfig'] })
+    queryClient.invalidateQueries({ queryKey: ['accounts'] })
   }
+
+  useEffect(() => {
+    if (!initialPayrollContactId || deepLinkHandledRef.current || businessLoading) return
+    if (!canCreate) return
+    deepLinkHandledRef.current = true
+    setSelected(null)
+    setPayrollContactId(String(initialPayrollContactId))
+    setPayrollPreset(true)
+    setModalOpen(true)
+    onPayrollDeepLinkHandled?.()
+  }, [initialPayrollContactId, businessLoading, canCreate, onPayrollDeepLinkHandled])
 
   // Al abrir Finanzas: materializa vencidos una vez por montaje (solo online).
   useEffect(() => {
@@ -141,10 +163,10 @@ export function RecurringPanel({
       if (!onlineManager.isOnline()) notifyOfflineQueued('Repetición')
       return { clientUuid }
     },
-    onSuccess: (_d, _v, ctx) => {
+    onSuccess: async (_d, _v, ctx) => {
       if (ctx?.clientUuid) requeueGuardRef.current.delete(ctx.clientUuid)
-      if (onlineManager.isOnline()) notify.success('Repetición creada')
       invalidateFinance()
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions'] })
     },
     onError: (error, vars, ctx) => {
       const uuid = ctx?.clientUuid || vars?.payload?.client_uuid
@@ -178,7 +200,6 @@ export function RecurringPanel({
     },
     onSuccess: (_d, _v, ctx) => {
       if (ctx?.id != null) requeueGuardRef.current.delete(`rec-upd-${ctx.id}`)
-      if (onlineManager.isOnline()) notify.success('Repetición actualizada')
       invalidateFinance()
     },
     onError: (error, vars, ctx) => {
@@ -249,7 +270,6 @@ export function RecurringPanel({
     },
     onSuccess: (_d, _v, ctx) => {
       if (ctx?.id != null) requeueGuardRef.current.delete(`rec-del-${ctx.id}`)
-      if (onlineManager.isOnline()) notify.success('Repetición eliminada')
       invalidateFinance()
     },
     onError: (error, vars, ctx) => {
@@ -285,12 +305,15 @@ export function RecurringPanel({
     onError: (error) => notify.error(getSupabaseErrorMessage(error)),
   })
 
-  const openCreate = () => {
+  const openCreate = (asPayroll = false, contactId = null) => {
     setSelected(null)
+    setPayrollPreset(Boolean(asPayroll))
+    setPayrollContactId(contactId != null ? String(contactId) : null)
     setModalOpen(true)
   }
 
   const openEdit = (item) => {
+    setPayrollPreset(false)
     if (item?._pending || String(item?.id).startsWith('pending-')) {
       notify.info('Esta repetición aún no se ha subido. Espera a que se sincronice para editarla.')
       return
@@ -330,9 +353,15 @@ export function RecurringPanel({
 
   const submitting = createMutation.isPending || updateMutation.isPending
 
+  const salaryItems = items.filter(
+    (i) => i.is_active !== false && String(i.category || '').toLowerCase() === 'nómina',
+  )
+  const visibleItems = salaryOnly ? salaryItems : items
+  const salaryMonthlyHint = monthlySalaryProjection(items)
+
   return (
     <>
-      <Card>
+      <Card id="repeticiones-finanzas">
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
@@ -343,14 +372,52 @@ export function RecurringPanel({
               <CardDescription className="mt-1">
                 Alquiler, nómina, internet… Gestia los anota cuando toca, sin que te acuerdes.
               </CardDescription>
+              {salaryItems.length > 0 && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Salarios activos ≈ {formatCurrency(salaryMonthlyHint, salaryItems[0]?.currency)} / mes
+                  (orientativo; no incluye aportes).
+                </p>
+              )}
             </div>
-            <PermissionGuard permission="finanzas.create">
-              <Button type="button" className="w-full shrink-0 sm:w-auto" onClick={openCreate}>
-                <Plus className="mr-2 h-4 w-4" />
-                Nueva repetición
-              </Button>
-            </PermissionGuard>
+            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+              <PermissionGuard permission="finanzas.create">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 w-full shrink-0 sm:w-auto"
+                  onClick={() => openCreate(true)}
+                >
+                  Sueldo de empleado
+                </Button>
+                <Button type="button" className="h-11 w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Nueva repetición
+                </Button>
+              </PermissionGuard>
+            </div>
           </div>
+          {items.some((i) => String(i.category || '').toLowerCase() === 'nómina') && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant={!salaryOnly ? 'secondary' : 'ghost'}
+                className="h-9"
+                onClick={() => setSalaryOnly(false)}
+              >
+                Todas
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant={salaryOnly ? 'secondary' : 'ghost'}
+                className="h-9"
+                onClick={() => setSalaryOnly(true)}
+              >
+                Solo salarios
+              </Button>
+            </div>
+          )}
         </CardHeader>
         <CardContent>
           {isLoading ? (
@@ -363,17 +430,20 @@ export function RecurringPanel({
                 </div>
               ))}
             </div>
-          ) : items.length === 0 ? (
+          ) : visibleItems.length === 0 ? (
             <div className="rounded-lg border border-dashed p-4 text-center sm:p-6">
               <p className="text-sm text-muted-foreground">
-                Aún no tienes nada que se repita. Crea uno (por ejemplo “Alquiler”) y elige cada mes.
+                {salaryOnly
+                  ? 'No hay sueldos recurrentes. Usa «Sueldo de empleado» para crear uno.'
+                  : 'Aún no tienes nada que se repita. Crea uno (por ejemplo “Alquiler”) y elige cada mes.'}
               </p>
             </div>
           ) : (
             <div className="space-y-3">
-              {items.map((item) => {
+              {visibleItems.map((item) => {
                 const isIncome = item.type === 'income'
                 const pending = Boolean(item._pending) || String(item.id).startsWith('pending-')
+                const isSalary = String(item.category || '').toLowerCase() === 'nómina'
                 return (
                   <PendingSyncRow key={item.id} pending={pending} className={!item.is_active && !pending ? 'opacity-70' : undefined}>
                     <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between w-full">
@@ -388,11 +458,12 @@ export function RecurringPanel({
                           <div className="flex flex-wrap items-center gap-1.5">
                             <Badge variant="outline">{FREQUENCY_LABELS[item.frequency] || item.frequency}</Badge>
                             <Badge variant="secondary">{item.category}</Badge>
+                            {isSalary && <Badge variant="outline">Salario</Badge>}
                             {!item.is_active && <Badge variant="outline">Pausada</Badge>}
                             {item.status === 'pending' && <Badge variant="outline">Queda pendiente</Badge>}
                           </div>
                           <p className="text-xs text-muted-foreground">
-                            Próxima: {formatNextRun(item.next_run)}
+                            Próxima: {formatNextRun(effectiveNextRunForDisplay(item) || item.next_run)}
                             {item.contact?.name ? ` · ${item.contact.name}` : ''}
                           </p>
                         </div>
@@ -469,7 +540,11 @@ export function RecurringPanel({
         open={modalOpen}
         onOpenChange={(o) => {
           setModalOpen(o)
-          if (!o) setSelected(null)
+          if (!o) {
+            setSelected(null)
+            setPayrollPreset(false)
+            setPayrollContactId(null)
+          }
         }}
         onSubmit={handleSubmit}
         item={selected}
@@ -477,6 +552,12 @@ export function RecurringPanel({
         paymentMethods={paymentMethods}
         currencies={currencies}
         contacts={contacts}
+        accounts={accounts}
+        payrollPreset={payrollPreset && !selected?.id}
+        payrollContactId={payrollContactId}
+        payrollContact={payrollContactId
+          ? (contacts || []).find((c) => String(c.id) === String(payrollContactId))
+          : null}
         submitting={submitting}
         closedThrough={closedThrough}
       />

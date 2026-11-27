@@ -19,7 +19,7 @@ export function DowngradeFinalStep({ preview, selectedCurrencyCode, selectedArea
           </div>
 
           <div>
-            <div className="text-xs text-muted-foreground">Miembros de equipo</div>
+            <div className="text-xs text-muted-foreground">Usuarios con acceso</div>
             <div className="text-sm">{partnersCount} Usuarios perderán acceso</div>
           </div>
 

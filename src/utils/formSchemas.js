@@ -60,13 +60,36 @@ const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 // --- Contacto (cliente/proveedor) ---
 export const contactSchema = z.object({
   name: requiredName,
-  kind: z.enum(['cliente', 'proveedor', 'ambos']),
+  kind: z.enum(['cliente', 'proveedor', 'ambos', 'empleado']),
   phone: z.string().trim().max(30, 'Máximo 30 caracteres')
     .refine((v) => v === '' || /^[0-9+()\-\s]{6,30}$/.test(v), 'Teléfono inválido (solo dígitos, espacios y + ( ) -)')
     .optional(),
   email: z.string().trim()
     .refine((v) => v === '' || emailRegex.test(v), 'Correo electrónico inválido')
     .optional(),
+  notes: z.string().trim().max(500, 'Máximo 500 caracteres').optional(),
+})
+
+// --- Empleado (Personal / nómina lite; inspirado en fichas Versat) ---
+export const employeeSchema = z.object({
+  name: requiredName,
+  documentId: z.string().trim().max(20, 'Máximo 20 caracteres').optional(),
+  jobTitle: z.string().trim().max(80, 'Máximo 80 caracteres').optional(),
+  department: z.string().trim().max(80, 'Máximo 80 caracteres').optional(),
+  hireDate: z.string().trim()
+    .refine((v) => v === '' || /^\d{4}-\d{2}-\d{2}$/.test(v), 'Usa formato AAAA-MM-DD')
+    .optional(),
+  baseSalary: z.string().trim()
+    .refine((v) => v === '' || (/^\d{1,12}(\.\d{1,2})?$/.test(v) && Number(v) >= 0), 'Salario inválido')
+    .optional(),
+  phone: z.string().trim().max(30, 'Máximo 30 caracteres')
+    .refine((v) => v === '' || /^[0-9+()\-\s]{6,30}$/.test(v), 'Teléfono inválido')
+    .optional(),
+  email: z.string().trim()
+    .refine((v) => v === '' || emailRegex.test(v), 'Correo electrónico inválido')
+    .optional(),
+  address: z.string().trim().max(200, 'Máximo 200 caracteres').optional(),
+  bankAccount: z.string().trim().max(60, 'Máximo 60 caracteres').optional(),
   notes: z.string().trim().max(500, 'Máximo 500 caracteres').optional(),
 })
 

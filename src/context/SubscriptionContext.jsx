@@ -337,7 +337,7 @@ export const SubscriptionProvider = ({ children }) => {
       monthly_transactions: 'transacciones',
       products: 'productos',
       areas: 'áreas de inventario',
-      partners: 'miembros de equipo',
+      partners: 'usuarios con acceso',
       currencies: 'monedas',
       ai_doc_pages: 'páginas OCR',
       ai_calc_queries: 'consultas al Copiloto',

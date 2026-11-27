@@ -161,6 +161,61 @@ export function fxCupNeedsBaseCupRate(foreignCode, baseCode, ratesMap) {
   return !(Number.isFinite(v) && v > 0)
 }
 
+function asDay(value) {
+  return String(value || '').slice(0, 10)
+}
+
+/**
+ * Serie histórica en la escala del formulario: CUP por 1 unidad de `foreign`.
+ * La BD guarda units_per_base (unidades de esa moneda por 1 de la base).
+ * Si la base no es CUP ni la moneda del gráfico, se cruza con la tasa CUP
+ * vigente ese día (la última con fecha ≤ al punto).
+ *
+ * @param {string} foreignCode
+ * @param {string} baseCode
+ * @param {Array<{ date: string, rate: number }>} storedSeries
+ * @param {Array<{ date: string, rate: number }>} [cupSeries]
+ * @returns {Array<{ date: string, rate: number }>}
+ */
+export function fxCupHistoryFromStored(foreignCode, baseCode, storedSeries, cupSeries = []) {
+  const foreign = code(foreignCode)
+  const base = code(baseCode)
+  if (!foreign || foreign === FX_ANCHOR) return []
+
+  const cupSorted = [...(cupSeries || [])]
+    .filter((row) => asDay(row?.date) && Number(row?.rate) > 0)
+    .sort((a, b) => asDay(a.date).localeCompare(asDay(b.date)))
+
+  const cupOnOrBefore = (day) => {
+    let found = null
+    for (const row of cupSorted) {
+      if (asDay(row.date) <= day) found = Number(row.rate)
+      else break
+    }
+    return found
+  }
+
+  const points = []
+  for (const row of storedSeries || []) {
+    const day = asDay(row?.date)
+    const stored = Number(row?.rate)
+    if (!day || !(stored > 0)) continue
+
+    let display = null
+    if (base === FX_ANCHOR) display = 1 / stored
+    else if (base === foreign) display = stored
+    else {
+      const cupPerBase = cupOnOrBefore(day)
+      if (cupPerBase != null) display = cupPerBase / stored
+    }
+
+    if (display != null && Number.isFinite(display) && display > 0) {
+      points.push({ date: day, rate: display })
+    }
+  }
+  return points
+}
+
 /** @deprecated usar API CUP; se mantiene por compat tests antiguos */
 export function fxPromptForPair(baseCode, quoteCode) {
   const base = code(baseCode)

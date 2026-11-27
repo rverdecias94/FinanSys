@@ -152,7 +152,7 @@ export function OnboardingWizard() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-card shadow-lg">
+      <div className="flex max-h-[92vh] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-card shadow-lg">
         {/* Cabecera */}
         <div className="border-b p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-foreground">Configura tu negocio</h2>
@@ -188,7 +188,7 @@ export function OnboardingWizard() {
         </div>
 
         {/* Contenido del paso */}
-        <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-5 sm:p-6">
           {step === 1 && (
             <div className="space-y-4">
               <div className="space-y-2">
@@ -244,7 +244,7 @@ export function OnboardingWizard() {
                   </SelectContent>
                 </Select>
               </div>
-              <p className="text-xs text-muted-foreground">Este paso es opcional. Zona y fecha ya vienen de tu equipo.</p>
+              <p className="text-xs text-muted-foreground">Este paso es opcional. Zona y fecha ya vienen de tu dispositivo.</p>
             </div>
           )}
 

@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette,
+  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase,
 } from 'lucide-react'
 
 /**
@@ -45,11 +45,22 @@ export const NAV_GROUPS = [
     mobileTo: '/reportes',
     mobileLabel: 'Análisis',
     mobileIcon: FileText,
-    mobileDescription: 'Reportes, copiloto y actividad',
+    mobileDescription: 'Reportes y copiloto',
     items: [
       { to: '/reportes', label: 'Reportes', icon: FileText, permission: 'reports.view', hint: 'Resúmenes del negocio' },
       { to: '/herramientas', label: 'Copiloto', icon: Sparkles, permission: 'finanzas.view', hint: 'Ayuda inteligente' },
-      { to: '/logs', label: 'Auditoría', icon: ShieldAlert, permission: 'logs.view', hint: 'Quién hizo qué' },
+    ],
+  },
+  {
+    id: 'acceso',
+    label: 'Acceso',
+    mobileTo: '/cuenta/equipo',
+    mobileLabel: 'Acceso',
+    mobileIcon: ShieldAlert,
+    mobileDescription: 'Usuarios, permisos y actividad',
+    items: [
+      { to: '/cuenta/equipo', label: 'Roles y acceso', icon: Users, permission: 'team.manage', hint: 'Invitar usuarios y asignar permisos' },
+      { to: '/logs', label: 'Actividad', icon: ShieldAlert, permission: 'logs.view', hint: 'Quién hizo qué en el negocio' },
     ],
   },
   {
@@ -58,13 +69,13 @@ export const NAV_GROUPS = [
     mobileTo: '/cuenta/negocio',
     mobileLabel: 'Cuenta',
     mobileIcon: Building2,
-    mobileDescription: 'Plan, negocio y equipo',
+    mobileDescription: 'Plan, negocio y preferencias',
     items: [
       { to: '/cuenta/plan', label: 'Mi plan', icon: Crown, permission: 'config.view', ownerOnly: true, hint: 'Suscripción y límites' },
       { to: '/cuenta/negocio', label: 'Negocio', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
       { to: '/cuenta/monedas', label: 'Monedas', icon: Coins, permission: 'config.view', hint: 'Tasas y monedas activas' },
       { to: '/cuenta/apariencia', label: 'Apariencia', icon: Palette, permission: 'config.view', hint: 'Tema y formato' },
-      { to: '/cuenta/equipo', label: 'Equipo', icon: Users, permission: 'team.manage', hint: 'Invitar y permisos' },
+      { to: '/cuenta/personal', label: 'Personal', icon: Briefcase, permission: 'config.view', hint: 'Plantilla y nómina (no es acceso al sistema)' },
     ],
   },
 ]
@@ -80,6 +91,27 @@ export function groupContainsPath(group, pathname) {
 
 export function findGroupForPath(pathname) {
   return NAV_GROUPS.find((g) => g.label && groupContainsPath(g, pathname)) || null
+}
+
+/**
+ * Ítem visible para el rol actual.
+ * Mientras cargan los permisos se muestran todos, para no vaciar el menú un instante.
+ */
+export function isNavItemVisible(item, {
+  isOwner = false,
+  hasPermission = () => false,
+  permissionsLoading = false,
+} = {}) {
+  if (!item) return false
+  if (permissionsLoading) return true
+  if (item.ownerOnly && !isOwner) return false
+  if (!item.permission) return true
+  if (isOwner) return true
+  return Boolean(hasPermission(item.permission))
+}
+
+export function visibleGroupItems(group, ctx) {
+  return (group?.items || []).filter((item) => isNavItemVisible(item, ctx))
 }
 
 /** Tabs del bottom nav móvil: Inicio + 4 categorías (sin «Más»). */

@@ -124,7 +124,7 @@ export function RoleManagement() {
         <div>
           <h3 className="text-lg font-medium">Roles y Permisos</h3>
           <p className="text-sm text-muted-foreground">
-            Gestiona los roles disponibles para tu equipo y sus permisos específicos.
+            Plantillas de rol para usuarios invitados y los permisos de cada una.
           </p>
         </div>
         <Button onClick={handleCreate}>

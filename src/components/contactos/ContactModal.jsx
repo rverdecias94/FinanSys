@@ -56,7 +56,9 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
       <DialogContent className="max-w-[480px]">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Clientes y proveedores de tu negocio.</DialogDescription>
+          <DialogDescription>
+            Clientes y proveedores. Para sueldos usa la sección Personal en tu cuenta.
+          </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-3">
@@ -82,7 +84,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
               <SelectContent>
                 <SelectItem value="cliente">Cliente</SelectItem>
                 <SelectItem value="proveedor">Proveedor</SelectItem>
-                <SelectItem value="ambos">Ambos</SelectItem>
+                <SelectItem value="ambos">Cliente y proveedor</SelectItem>
               </SelectContent>
             </Select>
           </div>

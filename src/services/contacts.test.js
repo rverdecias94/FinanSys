@@ -11,7 +11,12 @@ vi.mock('@/services/notifications', () => ({
   getSupabaseErrorMessage: (e) => (e && e.message) || 'error'
 }))
 
-const mockState = vi.hoisted(() => ({ eqCalls: [], updatePayload: null, usedDelete: false }))
+const mockState = vi.hoisted(() => ({
+  eqCalls: [],
+  orCalls: [],
+  updatePayload: null,
+  usedDelete: false,
+}))
 
 vi.mock('@/config/supabase', () => {
   const makeQuery = () => {
@@ -20,7 +25,7 @@ vi.mock('@/config/supabase', () => {
       eq: vi.fn((col, val) => { mockState.eqCalls.push([col, val]); return q }),
       order: vi.fn(() => q),
       ilike: vi.fn(() => q),
-      or: vi.fn(() => q),
+      or: vi.fn((expr) => { mockState.orCalls.push(expr); return q }),
       range: vi.fn(() => q),
       update: vi.fn((payload) => { mockState.updatePayload = payload; return q }),
       delete: vi.fn(() => { mockState.usedDelete = true; return q }),
@@ -40,6 +45,7 @@ import { listContacts, deleteContact } from '@/services/contacts'
 describe('contacts service — baja lógica (S1)', () => {
   beforeEach(() => {
     mockState.eqCalls = []
+    mockState.orCalls = []
     mockState.updatePayload = null
     mockState.usedDelete = false
     vi.clearAllMocks()
@@ -57,5 +63,16 @@ describe('contacts service — baja lógica (S1)', () => {
   it('listContacts solo devuelve activos (filtra is_active=true)', async () => {
     await listContacts({ userId: 'u1', businessId: 'b1' })
     expect(mockState.eqCalls).toContainEqual(['is_active', true])
+  })
+
+  it('listContacts con kind=empleado filtra exacto (no mezcla con ambos)', async () => {
+    await listContacts({ userId: 'u1', businessId: 'b1', kind: 'empleado' })
+    expect(mockState.eqCalls).toContainEqual(['kind', 'empleado'])
+    expect(mockState.orCalls).toHaveLength(0)
+  })
+
+  it('listContacts con kind=cliente incluye ambos vía or', async () => {
+    await listContacts({ userId: 'u1', businessId: 'b1', kind: 'cliente' })
+    expect(mockState.orCalls.some((expr) => String(expr).includes('ambos'))).toBe(true)
   })
 })

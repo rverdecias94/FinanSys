@@ -511,7 +511,7 @@ export default function LogsMejorado() {
                   <SelectItem value="Finanzas">Finanzas</SelectItem>
                   <SelectItem value="Almacén">Almacén</SelectItem>
                   <SelectItem value="Inventario">Inventario</SelectItem>
-                  <SelectItem value="Equipo">Equipo</SelectItem>
+                  <SelectItem value="Equipo">Acceso (equipo)</SelectItem>
                   <SelectItem value="Configuración">Configuración</SelectItem>
                   <SelectItem value="Sistema">Sistema</SelectItem>
                 </SelectContent>

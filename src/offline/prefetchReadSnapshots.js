@@ -2,8 +2,12 @@ import { onlineManager } from '@tanstack/react-query'
 import { listOpenAccounts, getAgingReport, getDashboardStats, getRecentActivity } from '@/services/finanzas'
 import { listProducts, listProductsForSelection, getAlmacenStats, listMovements } from '@/services/almacen'
 import { getInventoryAreas } from '@/services/dynamicInventory'
+import { listContacts } from '@/services/contacts'
+import { listRecurringTransactions } from '@/services/recurringTransactions'
 import { LISTING_PAGE_SIZE } from '@/components/common/ResponsiveListing'
 import { prefetchFinanceSnapshot } from '@/offline/prefetchFinanceSnapshot'
+
+const PERSONAL_PAGE_SIZE = 10
 
 export { prefetchFinanceSnapshot }
 
@@ -92,6 +96,31 @@ export async function prefetchDashboardSnapshot(queryClient, { userId, businessI
   ])
 }
 
+/** Personal (empleados + plantillas de sueldo). */
+export async function prefetchPersonalSnapshot(queryClient, { userId, businessId } = {}) {
+  if (!queryClient || !userId || !businessId) return
+  if (!onlineManager.isOnline()) return
+  const scope = businessId || userId
+  await Promise.allSettled([
+    queryClient.prefetchQuery({
+      queryKey: ['contacts', 'empleados', { businessId: scope, search: '' }, 'rl-page', 1, PERSONAL_PAGE_SIZE],
+      queryFn: () =>
+        listContacts({
+          page: 1,
+          pageSize: PERSONAL_PAGE_SIZE,
+          search: '',
+          kind: 'empleado',
+          userId,
+          businessId,
+        }),
+    }),
+    queryClient.prefetchQuery({
+      queryKey: ['recurring-transactions', scope],
+      queryFn: () => listRecurringTransactions({ userId, businessId }),
+    }),
+  ])
+}
+
 /** Warm-up amplio al tener sesión+negocio online (Sidebar / AppInitializer). */
 export async function prefetchCriticalReadSnapshots(queryClient, ctx) {
   if (!onlineManager.isOnline()) return
@@ -101,5 +130,6 @@ export async function prefetchCriticalReadSnapshots(queryClient, ctx) {
     prefetchAccountsSnapshot(queryClient, ctx),
     prefetchInventorySnapshot(queryClient, ctx),
     prefetchDashboardSnapshot(queryClient, ctx),
+    prefetchPersonalSnapshot(queryClient, ctx),
   ])
 }

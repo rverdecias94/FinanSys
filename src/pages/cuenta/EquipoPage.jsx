@@ -19,12 +19,12 @@ export default function EquipoPage() {
 
   const sections = useMemo(
     () => [
-      { value: 'miembros', label: 'Miembros', icon: Users },
-      { value: 'roles', label: 'Roles', icon: Shield },
+      { value: 'acceso', label: 'Roles y acceso', icon: Users },
+      { value: 'roles', label: 'Plantillas de rol', icon: Shield },
     ],
     [],
   )
-  const [section, setSection] = useState('miembros')
+  const [section, setSection] = useState('acceso')
 
   if (!canView('config') || !canManageTeam) {
     return (
@@ -37,7 +37,7 @@ export default function EquipoPage() {
             <div>
               <h3 className="mb-2 text-lg font-semibold">Acceso restringido</h3>
               <p className="text-muted-foreground">
-                No tienes permisos para gestionar el equipo.
+                No tienes permiso para gestionar usuarios y roles.
               </p>
             </div>
           </CardContent>
@@ -49,12 +49,17 @@ export default function EquipoPage() {
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
-          <div className="rounded-lg bg-primary/10 p-2">
-            <Users className="h-8 w-8 text-primary" />
-          </div>
-          Equipo
-        </h1>
+        <div className="min-w-0">
+          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
+            <div className="rounded-lg bg-primary/10 p-2">
+              <Users className="h-8 w-8 text-primary" />
+            </div>
+            Roles y acceso
+          </h1>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Usuarios que entran a Gestia con su correo (no confundir con Personal › nómina).
+          </p>
+        </div>
         <PlanRoleSummary className="sm:justify-end" />
       </div>
 
@@ -68,7 +73,7 @@ export default function EquipoPage() {
           </CardHeader>
           <CardContent>
             <p className="text-muted-foreground">
-              Estás viendo el equipo en modo de solo lectura. Contacta al propietario si necesitas cambios.
+              Solo puedes consultar. Contacta al propietario si necesitas cambiar invitaciones o permisos.
             </p>
           </CardContent>
         </Card>
@@ -82,15 +87,15 @@ export default function EquipoPage() {
           label="Sección"
         />
 
-        <TabsContent value="miembros" className="space-y-4">
+        <TabsContent value="acceso" className="space-y-4">
           {isPaid ? (
             <TeamManagement />
           ) : (
             <PremiumFeatureScreen
               icon={Users}
-              title="La gestión de equipo está en Negocio y Élite"
-              description="Invita colaboradores a tu negocio, asígnales roles y trabajen juntos con permisos controlados y registro de auditoría."
-              ctaHint="Pasa a Negocio o Élite para activar tu equipo."
+              title="Invitar usuarios está en Negocio y Élite"
+              description="Añade colaboradores con su correo, asígnales un rol y controla qué módulos ven. Queda registrado en Actividad."
+              ctaHint="Pasa a Negocio o Élite para activar acceso multiusuario."
             />
           )}
         </TabsContent>
@@ -102,7 +107,7 @@ export default function EquipoPage() {
             <PremiumFeatureScreen
               icon={Shield}
               title="Los roles personalizados están en Negocio y Élite"
-              description="Crea roles a la medida (Editor, Consultor o los tuyos) y define con precisión qué puede ver y hacer cada miembro."
+              description="Crea plantillas (Editor, Consultor, etc.) y define qué puede ver y hacer cada usuario invitado."
               ctaHint="Disponible al pasar a Negocio o Élite."
             />
           )}

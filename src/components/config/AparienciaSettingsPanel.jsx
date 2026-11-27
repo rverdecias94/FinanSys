@@ -31,6 +31,8 @@ export function AparienciaSettingsPanel() {
   const [dateFormat, setDateFormat] = useState(() => getClientDateFormat())
   const [timeZone, setTimeZone] = useState(() => getClientTimeZone())
   const [numberFormat, setNumberFormat] = useState('es-ES')
+  const [taxLabel, setTaxLabel] = useState('Impuesto')
+  const [defaultTaxRate, setDefaultTaxRate] = useState('0')
   const [hasEdits, setHasEdits] = useState(false)
   const [savedRegion, setSavedRegion] = useState(null)
 
@@ -56,10 +58,16 @@ export function AparienciaSettingsPanel() {
     setDateFormat(clientDateFormat)
     setTimeZone(clientTimeZone)
     if (s.region?.numberFormat) setNumberFormat(s.region.numberFormat)
+    const nextTaxLabel = s.region?.taxLabel || 'Impuesto'
+    const nextTaxRate = s.region?.defaultTaxRate != null ? String(s.region.defaultTaxRate) : '0'
+    setTaxLabel(nextTaxLabel)
+    setDefaultTaxRate(nextTaxRate)
     setSavedRegion({
       dateFormat: s.region?.dateFormat || clientDateFormat,
       timeZone: s.region?.timeZone || clientTimeZone,
       numberFormat: s.region?.numberFormat || 'es-ES',
+      taxLabel: nextTaxLabel,
+      defaultTaxRate: Number(nextTaxRate) || 0,
     })
   }, [hasEdits, settingsQuery.data])
 
@@ -76,8 +84,14 @@ export function AparienciaSettingsPanel() {
   }, [fontSize])
 
   const regionPayload = useMemo(
-    () => ({ dateFormat, timeZone, numberFormat }),
-    [dateFormat, numberFormat, timeZone],
+    () => ({
+      dateFormat,
+      timeZone,
+      numberFormat,
+      taxLabel: (taxLabel || 'Impuesto').trim() || 'Impuesto',
+      defaultTaxRate: Math.max(0, Number(defaultTaxRate) || 0),
+    }),
+    [dateFormat, numberFormat, timeZone, taxLabel, defaultTaxRate],
   )
 
   const isDirty = useMemo(() => {
@@ -130,6 +144,16 @@ export function AparienciaSettingsPanel() {
         onNumberFormat={(v) => {
           setHasEdits(true)
           setNumberFormat(v)
+        }}
+        taxLabel={taxLabel}
+        defaultTaxRate={defaultTaxRate}
+        onTaxLabel={(v) => {
+          setHasEdits(true)
+          setTaxLabel(v)
+        }}
+        onDefaultTaxRate={(v) => {
+          setHasEdits(true)
+          setDefaultTaxRate(v)
         }}
       />
 

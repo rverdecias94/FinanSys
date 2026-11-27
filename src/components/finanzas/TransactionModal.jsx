@@ -1,14 +1,21 @@
 /* eslint-disable react/prop-types */
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
+import { pickDefaultAccount } from '@/services/accounts'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { Upload, Check, X, Eye } from 'lucide-react'
+import { Upload, Check, X, Eye, FileDown } from 'lucide-react'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { genClientUuid } from '@/offline/clientUuid'
 import { notify } from '@/services/notifications'
+import { ensureReceiptFolio } from '@/services/receipts'
+import {
+  baseAmountFromTransaction,
+  buildTaxPersist,
+  taxBreakdownFromForm,
+} from '@/utils/transactionTax'
 
 import { Button } from '@/components/ui/button'
 import {
@@ -77,11 +84,13 @@ const formSchema = z.object({
   description: z.string().min(3, "La descripción debe tener al menos 3 caracteres"),
   payment_method: z.string().optional(),
   bank_account_id: z.string().optional(),
+  account_id: z.string().optional(),
   notes: z.string().optional(),
   // CxC/CxP (Fase 1): contacto + estado de cobro/pago + vencimiento (opcionales).
   contact_id: z.string().optional(),
   status: z.enum(['paid', 'pending']).optional(),
   due_date: z.date().nullable().optional(),
+  tax_rate: z.string().optional(),
   files: z.any().optional(), // For mock attachment
   // Venta de producto (S7): un producto por venta.
   isSale: z.boolean().optional(),
@@ -104,15 +113,38 @@ const formSchema = z.object({
   }
 })
 
-export function TransactionModal({ open, onOpenChange, onSubmit, categories, paymentMethods, transaction, currencies = [], contacts = [], products = [], submitting = false, readonly = false, closedThrough = null }) {
+export function TransactionModal({
+  open,
+  onOpenChange,
+  onSubmit,
+  categories,
+  paymentMethods,
+  transaction,
+  currencies = [],
+  contacts = [],
+  products = [],
+  accounts = [],
+  submitting = false,
+  readonly = false,
+  closedThrough = null,
+  taxSettings = null,
+  company = null,
+  userId = null,
+  businessId = null,
+}) {
   const { ensureTodayFx } = useFxGate()
   const [isPreview, setIsPreview] = useState(false)
   const [files, setFiles] = useState([])
   const [existingAttachments, setExistingAttachments] = useState([])
   const [deletedAttachments, setDeletedAttachments] = useState([])
+  const [showTax, setShowTax] = useState(false)
+  const [pdfBusy, setPdfBusy] = useState(false)
   const online = useOnlineStatus()
 
   const defaultCurrency = currencies.find(c => c.is_default)?.code || (currencies.length > 0 ? currencies[0].code : 'USD')
+  const defaultAccountId = pickDefaultAccount(accounts, defaultCurrency)?.id
+  const defaultTaxRate = Number(taxSettings?.defaultTaxRate) || 0
+  const taxLabel = taxSettings?.taxLabel || 'Impuesto'
 
   const form = useForm({
     resolver: zodResolver(formSchema),
@@ -125,10 +157,12 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
       description: '',
       payment_method: '',
       bank_account_id: '',
+      account_id: defaultAccountId != null ? String(defaultAccountId) : '',
       notes: '',
       contact_id: '',
       status: 'paid',
       due_date: null,
+      tax_rate: defaultTaxRate > 0 ? String(defaultTaxRate) : '0',
       isSale: false,
       sale_product_id: '',
       sale_qty: '',
@@ -149,29 +183,39 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
     if (open) {
       if (isEditing) {
         const details = transaction?.details || {}
+        const storedRate = Number(transaction?.tax_rate) || 0
+        const base = baseAmountFromTransaction(transaction)
         form.reset({
           type: transaction?.type || 'expense',
           date: transaction?.date ? new Date(transaction.date) : new Date(),
-          amount: transaction?.amount != null ? String(transaction.amount) : '',
+          amount: base != null ? String(base) : '',
           currency: transaction?.currency || defaultCurrency,
           category: transaction?.category || '',
           description: transaction?.description || '',
           payment_method: details.payment_method || '',
           bank_account_id: details.bank_account_id ? String(details.bank_account_id) : '',
+          account_id: (() => {
+            if (transaction?.account_id != null) return String(transaction.account_id)
+            const def = pickDefaultAccount(accounts, transaction?.currency || defaultCurrency)
+            return def?.id != null ? String(def.id) : ''
+          })(),
           notes: details.notes || '',
           contact_id: transaction?.contact_id != null ? String(transaction.contact_id) : '',
           status: transaction?.status === 'paid' ? 'paid' : 'pending',
           due_date: transaction?.due_date ? new Date(transaction.due_date) : null,
+          tax_rate: String(storedRate || (defaultTaxRate > 0 ? defaultTaxRate : 0)),
           isSale: false,
           sale_product_id: '',
           sale_qty: '',
           sale_unit_price: '',
         })
+        setShowTax(storedRate > 0 || Number(transaction?.tax_amount) > 0 || defaultTaxRate > 0)
 
         const attachments = Array.isArray(details.attachments) ? details.attachments.filter(a => typeof a === 'string' && a.trim() !== '') : []
         setExistingAttachments(attachments)
         setDeletedAttachments([])
       } else {
+        const accId = pickDefaultAccount(accounts, defaultCurrency)?.id
         form.reset({
           type: 'expense',
           date: new Date(),
@@ -181,22 +225,25 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
           description: '',
           payment_method: '',
           bank_account_id: '',
+          account_id: accId != null ? String(accId) : '',
           notes: '',
           contact_id: '',
           status: 'paid',
           due_date: null,
+          tax_rate: defaultTaxRate > 0 ? String(defaultTaxRate) : '0',
           isSale: false,
           sale_product_id: '',
           sale_qty: '',
           sale_unit_price: '',
         })
+        setShowTax(defaultTaxRate > 0)
         setExistingAttachments([])
         setDeletedAttachments([])
       }
       setIsPreview(false)
       setFiles([])
     }
-  }, [open, form, isEditing, transaction, defaultCurrency])
+  }, [open, form, isEditing, transaction, defaultCurrency, defaultTaxRate, accounts])
 
   const watchedValues = form.watch()
 
@@ -236,6 +283,25 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
     new Set([watchedValues.payment_method, ...(availablePaymentMethods || [])].filter(Boolean))
   )
 
+  const accountsForCurrency = useMemo(() => {
+    const code = String(watchedValues.currency || defaultCurrency).toUpperCase()
+    return (accounts || []).filter(
+      (a) => a.is_active !== false && String(a.currency_code).toUpperCase() === code,
+    )
+  }, [accounts, watchedValues.currency, defaultCurrency])
+
+  // Si cambia la moneda, alinear la cuenta a una de esa moneda.
+  useEffect(() => {
+    if (!open) return
+    const cur = watchedValues.currency
+    if (!cur) return
+    const currentId = watchedValues.account_id
+    const stillValid = accountsForCurrency.some((a) => String(a.id) === String(currentId))
+    if (stillValid) return
+    const def = pickDefaultAccount(accountsForCurrency, cur)
+    form.setValue('account_id', def?.id != null ? String(def.id) : '')
+  }, [open, watchedValues.currency, accountsForCurrency, watchedValues.account_id, form, accounts])
+
   const handleFileChange = (e) => {
     if (!online) {
       notify.info('Sin conexión no se pueden adjuntar archivos. Guarda la operación y añade el comprobante cuando vuelvas a estar en línea.')
@@ -266,11 +332,21 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
     const mergedAttachments = online
       ? [...existingAttachments, ...files]
       : [...existingAttachments]
+    const baseForTax = data.isSale
+      ? Number(data.sale_qty) * Number(data.sale_unit_price)
+      : Number(data.amount)
+    const taxPersist = buildTaxPersist({
+      baseAmount: baseForTax,
+      taxRate: showTax ? Number(data.tax_rate) || 0 : 0,
+    })
     const payload = {
       ...data,
       id: transaction?.id,
-      amount: Number(data.amount),
+      amount: taxPersist.amount,
+      tax_rate: taxPersist.tax_rate,
+      tax_amount: taxPersist.tax_amount,
       contact_id: data.contact_id ? Number(data.contact_id) : null,
+      account_id: data.account_id ? Number(data.account_id) : null,
       // Conservar abonos previos al editar (el servicio recalcula 'partial'/'paid').
       paid_amount: transaction?.paid_amount,
       attachments: mergedAttachments,
@@ -282,6 +358,8 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
       payload.product_id = Number(data.sale_product_id)
       payload.qty = Number(data.sale_qty)
       payload.unit_price = Number(data.sale_unit_price)
+      // register_sale usa unit_price*qty como amount; tax se aplica en createTransaction solo
+      // si el padre reenvía tax_* — mantener amount total coherente.
     }
     // Idempotencia outbox: mismo UUID en reintentos de este create (venta o normal).
     if (!isEditing) {
@@ -312,8 +390,50 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
 
   const calculateTotal = () => {
     // P1.13: evita mostrar "NaN" en "Total Estimado" mientras el monto es inválido.
-    const amount = Number(watchedValues.amount)
-    return Number.isFinite(amount) && amount > 0 ? amount : 0
+    const base = watchedValues.isSale
+      ? Number(watchedValues.sale_qty) * Number(watchedValues.sale_unit_price)
+      : Number(watchedValues.amount)
+    if (!(Number.isFinite(base) && base > 0)) return 0
+    if (!showTax) return base
+    return taxBreakdownFromForm({
+      baseAmount: base,
+      taxRate: Number(watchedValues.tax_rate) || 0,
+    }).total
+  }
+
+  const liveTax = (() => {
+    const base = watchedValues.isSale
+      ? Number(watchedValues.sale_qty) * Number(watchedValues.sale_unit_price)
+      : Number(watchedValues.amount)
+    if (!(Number.isFinite(base) && base > 0) || !showTax) {
+      return { base: 0, taxRate: 0, taxAmount: 0, total: 0 }
+    }
+    return taxBreakdownFromForm({
+      baseAmount: base,
+      taxRate: Number(watchedValues.tax_rate) || 0,
+    })
+  })()
+
+  const handleDownloadPdf = async () => {
+    if (!transaction?.id || String(transaction.id).startsWith('pending-')) {
+      notify.info('Guarda el movimiento antes de descargar el comprobante.')
+      return
+    }
+    setPdfBusy(true)
+    try {
+      const folio = await ensureReceiptFolio(transaction.id, userId, businessId)
+      const { downloadReceiptPdf } = await import('@/utils/receiptPdf')
+      await downloadReceiptPdf({
+        transaction: { ...transaction, document_folio: folio },
+        company,
+        taxLabel,
+        folio,
+      })
+    } catch (err) {
+      notify.error(err?.message || 'No se pudo generar el comprobante')
+    } finally {
+      setPdfBusy(false)
+    }
   }
 
   const isImageAttachment = (value) => {
@@ -599,6 +719,107 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
                   />
                 </div>
 
+                {accountsForCurrency.length > 0 && (
+                  <FormField
+                    control={form.control}
+                    name="account_id"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Cuenta / caja</FormLabel>
+                        <Select
+                          value={field.value || ''}
+                          onValueChange={field.onChange}
+                        >
+                          <FormControl>
+                            <SelectTrigger className="h-11">
+                              <SelectValue placeholder="Elige la caja" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            {accountsForCurrency.map((a) => (
+                              <SelectItem key={a.id} value={String(a.id)}>
+                                {a.name}
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>
+                          Dónde entra o sale este dinero ({watchedValues.currency}).
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
+                {!showTax ? (
+                  <div className="flex justify-start">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="h-9 px-2 text-muted-foreground"
+                      onClick={() => {
+                        setShowTax(true)
+                        if (!form.getValues('tax_rate') || form.getValues('tax_rate') === '0') {
+                          form.setValue('tax_rate', defaultTaxRate > 0 ? String(defaultTaxRate) : '')
+                        }
+                      }}
+                    >
+                      Añadir {taxLabel.toLowerCase()} (opcional)
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="rounded-lg border bg-muted/20 p-3 space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <p className="text-sm font-medium">{taxLabel}</p>
+                      {defaultTaxRate <= 0 && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8"
+                          onClick={() => {
+                            setShowTax(false)
+                            form.setValue('tax_rate', '0')
+                          }}
+                        >
+                          Ocultar
+                        </Button>
+                      )}
+                    </div>
+                    <FormField
+                      control={form.control}
+                      name="tax_rate"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Tasa %</FormLabel>
+                          <FormControl>
+                            <Input
+                              className="h-11"
+                              inputMode="decimal"
+                              placeholder="0"
+                              {...field}
+                            />
+                          </FormControl>
+                          <FormDescription>
+                            El monto de arriba es la base. El total incluye {taxLabel.toLowerCase()}.
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    {liveTax.taxAmount > 0 && (
+                      <div className="grid grid-cols-2 gap-2 text-sm">
+                        <span className="text-muted-foreground">Base</span>
+                        <span className="text-right tabular-nums">{liveTax.base.toFixed(2)} {watchedValues.currency}</span>
+                        <span className="text-muted-foreground">{taxLabel}</span>
+                        <span className="text-right tabular-nums">{liveTax.taxAmount.toFixed(2)} {watchedValues.currency}</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
@@ -823,8 +1044,15 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
                     <span className="font-medium">Categoría:</span>
                     <span>{watchedValues.category}</span>
 
-                    <span className="font-medium">Monto:</span>
-                    <span>{Number(watchedValues.amount).toFixed(2)} {watchedValues.currency}</span>
+                    <span className="font-medium">Monto{showTax && liveTax.taxAmount > 0 ? ' (base)' : ''}:</span>
+                    <span>{(Number(watchedValues.amount) || 0).toFixed(2)} {watchedValues.currency}</span>
+
+                    {showTax && liveTax.taxAmount > 0 && (
+                      <>
+                        <span className="font-medium">{taxLabel} ({liveTax.taxRate}%):</span>
+                        <span>{liveTax.taxAmount.toFixed(2)} {watchedValues.currency}</span>
+                      </>
+                    )}
 
                     <span className="font-medium">Estado:</span>
                     <span>{watchedValues.status === 'paid' ? 'Pagado' : (watchedValues.type === 'income' ? 'Por cobrar' : 'Por pagar')}</span>
@@ -889,11 +1117,25 @@ export function TransactionModal({ open, onOpenChange, onSubmit, categories, pay
             )}
             </fieldset>
 
-            <DialogFooter className="gap-2 sm:gap-0">
+            <DialogFooter className="gap-2 sm:gap-0 flex-col-reverse sm:flex-row sm:justify-end">
               {effectiveReadonly ? (
-                <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
-                  Cerrar
-                </Button>
+                <>
+                  {isEditing && (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="w-full sm:w-auto"
+                      loading={pdfBusy}
+                      onClick={handleDownloadPdf}
+                    >
+                      <FileDown className="w-4 h-4 mr-2" />
+                      Comprobante PDF
+                    </Button>
+                  )}
+                  <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
+                    Cerrar
+                  </Button>
+                </>
               ) : (
                 <>
                   {isPreview && (

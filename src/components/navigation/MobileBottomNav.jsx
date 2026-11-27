@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { NavLink, useLocation } from 'react-router-dom'
 import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
-import { mobileCategoryTabs, pathMatches, NAV_GROUPS } from '@/navigation/navConfig'
+import { mobileCategoryTabs, pathMatches, NAV_GROUPS, visibleGroupItems } from '@/navigation/navConfig'
 import { MobileCategorySheet } from '@/components/navigation/MobileCategorySheet'
 import { cn } from '@/lib/utils'
 
@@ -12,12 +12,11 @@ export function isMobilePrimaryRoute(pathname) {
   )
 }
 
-function filterTabItems(items, { owner, hasPermission }) {
-  return (items || []).filter((item) => {
-    if (item.ownerOnly && !owner) return false
-    if (!item.permission) return true
-    if (owner) return true
-    return hasPermission(item.permission)
+function filterTabItems(items, ctx) {
+  return visibleGroupItems({ items }, {
+    isOwner: ctx.owner,
+    hasPermission: ctx.hasPermission,
+    permissionsLoading: ctx.permissionsLoading,
   })
 }
 
@@ -27,26 +26,32 @@ function filterTabItems(items, { owner, hasPermission }) {
  */
 export function MobileBottomNav() {
   const { pathname } = useLocation()
-  const { hasPermission, isOwner } = usePermissions()
+  const { hasPermission, isOwner, loading: permissionsLoading } = usePermissions()
   const { isOwner: businessOwner } = useBusiness()
   const owner = isOwner || businessOwner
   const [sheetGroupId, setSheetGroupId] = useState(null)
+  const navCtx = useMemo(
+    () => ({ owner, hasPermission, permissionsLoading }),
+    [owner, hasPermission, permissionsLoading],
+  )
 
   const tabs = useMemo(() => {
-    return mobileCategoryTabs().filter((tab) => {
-      if (!tab.permission) return true
-      if (owner) return true
-      return hasPermission(tab.permission)
+    return mobileCategoryTabs().flatMap((tab) => {
+      if (!tab.siblings) return [tab]
+      const siblings = filterTabItems(tab.siblings, navCtx)
+      if (siblings.length === 0) return []
+      const to = siblings.some((item) => item.to === tab.to) ? tab.to : siblings[0].to
+      return [{ ...tab, to }]
     })
-  }, [hasPermission, owner])
+  }, [navCtx])
 
   const sheetGroup = useMemo(
     () => NAV_GROUPS.find((g) => g.id === sheetGroupId) || null,
     [sheetGroupId],
   )
   const sheetItems = useMemo(
-    () => filterTabItems(sheetGroup?.items, { owner, hasPermission }),
-    [sheetGroup, owner, hasPermission],
+    () => filterTabItems(sheetGroup?.items, navCtx),
+    [sheetGroup, navCtx],
   )
 
   const activeIndex = Math.max(
@@ -101,7 +106,7 @@ export function MobileBottomNav() {
                 {tabs.map((tab) => {
                   const Icon = tab.icon
                   const active = tab.match ? tab.match(pathname) : pathMatches(pathname, tab.to, tab.end)
-                  const siblings = filterTabItems(tab.siblings, { owner, hasPermission })
+                  const siblings = filterTabItems(tab.siblings, navCtx)
                   const opensSheet = siblings.length > 1
 
                   return (

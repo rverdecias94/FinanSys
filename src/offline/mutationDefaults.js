@@ -59,6 +59,7 @@ export function serializeContactPayload(payload = {}) {
     phone: payload.phone || null,
     email: payload.email || null,
     notes: payload.notes || null,
+    profile: payload.profile && typeof payload.profile === 'object' ? payload.profile : {},
     client_uuid: payload.client_uuid || null,
   }
 }

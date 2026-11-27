@@ -1,0 +1,237 @@
+# GESTIA — Plan de siguiente valor (auditoría 2026-11-16)
+
+> Objetivo: saber **qué ya está hecho** (código + BD prod `obsxmmwrzsaahjmlhtxd`) y qué **sí conviene
+> implementar**, en fases. Incluye **nómina de empleados como capa de acciones recurrentes**, no como
+> módulo RRHH completo.
+>
+> Fuentes verificadas: `src/**`, migraciones, SQL en prod, `PENDIENTES_POR_FASES.md`,
+> `PLAN_CONTABLE_ROADMAP.md`, `PLAN_PAGOS_F8_QA.md`, `CLAUDE.md`.
+
+---
+
+## 1. Veredicto rápido
+
+| Propuesta de valor (charla previa) | Estado real | ¿Hay que construirlo? |
+|---|---|---|
+| Contactos + CxC/CxP + abonos + caja cobrada | ✅ Hecho | No |
+| SKU / barcode en Almacén + búsqueda | ✅ Hecho | No (escáner opcional sí) |
+| Multimoneda + tasas + consolidación + FX diario CUP | ✅ Hecho | No (pulir UI si hace falta) |
+| Transacciones recurrentes | ✅ Hecho (+ nómina lite / empleado) | No |
+| Cierre de período | ✅ Hecho | No |
+| Venta → stock → WAC/COGS | ✅ Hecho | No |
+| Offline escritura (C1–C5) | ✅ Hecho | Solo E2E / adjuntos opcionales |
+| **Cuentas de efectivo/caja** (dónde está el dinero) | ✅ Hecho (2026-11-16) | No (transferencias internas = follow-up) |
+| **Impuesto opcional + comprobante PDF/folio** | ✅ Hecho (2026-11-16) | Pulir export impuestos si hace falta |
+| **WMS avanzado** (ubicaciones/FEFO/`stock_balances`) | ✅ **E1 confirmada** — stock oficial `products.stock` | No cablear hasta demanda |
+| **QA manual Pagos Premium F8** | 🔶 Código listo, checklist humano | **Sí — Roberto (manual)** |
+| Drill-down reportes / FX realizada / reverse_sale | ⬜ Pendiente / no existe | Stretch |
+| Módulo nómina/empleados RRHH | ⬜ No existe (solo categoría “Nómina” + Equipo=RBAC) | **No ahora**; puente vía recurrentes |
+
+Actualizado 2026-11-16: en prod existen `accounts`, `transactions.account_id` / `tax_rate` /
+`tax_amount` / `document_folio`, `contacts.kind` incluye `empleado`, y RPC `allocate_receipt_folio`.
+Fase A (QA F8) sigue siendo checklist manual.
+
+---
+
+## 2. Mapa de lo ya entregado (no rehacer)
+
+### Dinero
+- Contactos (`/contactos`), CxC/CxP (`/cuentas`), `paid_amount` / abonos / antigüedad.
+- Caja cobrada = `business_balances.current_balance` (trigger sobre cobrado).
+- Recurrentes: tabla + UI + generación al entrar / “correr ahora” + offline.
+- Categoría seed **“Nómina”** en gastos.
+- Cierre de período (`business_settings.period` + guards).
+- FX CUP-céntrico (modal diario + Monedas + gate).
+
+### Existencias
+- SKU/barcode en `products`, generador en UI, búsqueda por nombre/SKU/barcode.
+- Documentos de almacén, WAC/`avg_cost`, venta conectada, reposición/margen, conteo físico.
+- `stock_balances` / warehouses / locations **existen en BD** pero la UI de ubicaciones/FEFO está
+  **oculta a propósito** (stock oficial = `products.stock` + comprobantes).
+
+### Plataforma
+- Offline outbox finanzas/almacén, PWA capas A–C (salvo adjuntos offline y E2E manual).
+- Pagos Premium F1–F7 en código; F8 = checklist manual pendiente.
+
+### Equipo ≠ empleados
+- `team_members` = acceso al sistema (roles/permisos).
+- `contacts.kind = 'empleado'` = persona a pagar vía recurrente «Sueldo» (nómina lite).
+- **No** hay plantilla laboral, aportes ni liquidaciones RRHH.
+
+---
+
+## 3. Principio de diseño (nómina)
+
+**No construir un módulo de nómina cubana completa** (aportes, retenciones, reportes legales) en esta
+oleada. El mercado maduro (QuickBooks/Wave) trata la nómina como *add-on*; en Cuba Versat/LiangApp la
+tienen en suites ERP más pesadas.
+
+**Sí:** modelar el sueldo como **gasto recurrente** que genera transacciones reales, opcionalmente
+ligado a un **contacto tipo empleado**, visible en caja, reportes y radar de efectivo.
+
+Eso da métricas útiles (“cuánto pago en salarios este mes”, proyección de caja) sin RRHH.
+
+---
+
+## 4. Plan por fases
+
+Leyenda: 🔴 alto · 🟠 medio · ⚪ bajo · ⏱️ S/M/L · 🔑 BD
+
+---
+
+### Fase A — Cerrar lo comercial ya desplegado · 🔴 · ⏱️ S · sin código (o mínimos)
+
+**Qué:** checklist manual `docs/PLAN_PAGOS_F8_QA.md` + smoke admin `/admin/planes` y `/cuenta/plan`
+(móvil + desktop).
+
+**Criterio de hecho:** los 10 ítems del checklist marcados; actualizar `PENDIENTES_POR_FASES.md` y
+`CLAUDE.md` §5.3 a “F8 cerrado”.
+
+**Por qué primero:** el cobro del producto es el cuello de botella de negocio; el código ya está.
+
+---
+
+### Fase B — Cuentas de efectivo / “dónde está el dinero” · ✅ · 2026-11-16
+
+**Estado:** hecho. Tabla `accounts`, `account_id` en txs/recurrentes, seed Efectivo, selector en
+modales, `AccountsPanel` en Monedas, `AccountBalancesCard` en Finanzas. Transferencias internas =
+fuera de alcance (follow-up).
+
+**Problema (histórico):** saldo consolidado por moneda sin “Caja tienda vs Banco”.
+
+**Alcance:**
+1. Tabla `accounts` (`name`, `type` cash|bank, `currency_code`, `opening_balance`, `is_active`).
+2. `transactions.account_id` (nullable al inicio; seed cuenta **Efectivo** por moneda activa).
+3. Selector en `TransactionModal` + en plantillas recurrentes.
+4. Vista simple de saldos por cuenta (o tarjeta en Dashboard/Posición).
+5. Transferencias internas (opcional en la misma fase o B.2): salida de una cuenta + entrada de otra
+   sin alterar el resultado del negocio.
+
+**Fuera de alcance:** conciliación bancaria automática, feeds.
+
+**Criterio de hecho:** registrar un gasto en “Efectivo CUP” y otro en otra cuenta; ver saldos
+separados; consolidado del negocio intacto.
+
+---
+
+### Fase C — Nómina lite = empleados + recurrentes · ✅ · 2026-11-16
+
+**Estado:** hecho. `contacts.kind = 'empleado'`; atajo «Sueldo de empleado» en `RecurringPanel`;
+filtro Solo salarios + proyección mensual orientativa. Sin aportes/RRHH.
+
+**Problema (histórico):** recurrente “Nómina” genérico sin plantilla ni empleados.
+
+**Alcance (capa fina sobre lo existente):**
+1. Extender `contacts.kind` (o campo `tags`/`is_employee`) para **empleado** además de
+   cliente/proveedor/ambos — sin tabla RRHH nueva si se puede evitar.
+2. En `RecurringModal`: atajo **“Sueldo de empleado”** que:
+   - fuerza `type=expense`, categoría **Nómina** (o permite elegirla),
+   - pide contacto empleado + monto + moneda + frecuencia (quincenal/mensual),
+   - genera la plantilla `recurring_transactions` como hoy.
+3. Listado en Finanzas / Recurrentes: filtro o sección “Salarios”.
+4. Métrica ligera: total salarios proyectados del mes (CashRadar / tarjeta opcional) usando
+   plantillas activas categoría Nómina.
+5. Copy UX: “Esto registra el pago en caja; no calcula impuestos ni aportes.”
+
+**Fuera de alcance (futuro L):** días trabajados, deducciones, aportes patronales, liquidación,
+contratos, asistencia, reportes ONAT formales.
+
+**Criterio de hecho:** crear 2 empleados-contacto, 2 recurrentes quincenales, “correr ahora” → 2
+gastos en transacciones con contacto; se ven en CxP si se marcan pendientes o en caja si paid.
+
+---
+
+### Fase D — Impuesto opcional + comprobante PDF · ✅ · 2026-11-16
+
+**Estado:** hecho. Columnas `tax_*` + `document_type`/`external_ref`/`document_folio`; secuencia
+`document_sequences` + RPC `allocate_receipt_folio`; preferencias en `region.taxLabel` /
+`defaultTaxRate` (Apariencia); desglose en `TransactionModal`; PDF desde ver movimiento; export
+con columna Impuesto si hay tax > 0.
+
+**Criterio de hecho:** tasa 0 = UX igual; tasa >0 = desglose + PDF con folio.
+
+---
+
+### Fase E — Decisión WMS (almacén avanzado) · ✅ E1 · 2026-11-16
+
+**Decisión confirmada: E1 — Producto simple.** Stock oficial = `products.stock` + documentos /
+comprobantes de almacén. Tablas `warehouses` / `warehouse_locations` / `stock_balances` siguen en
+BD; UI de ubicaciones/FEFO/reservas **permanece oculta** hasta demanda real (multi-bodega /
+caducidad). No se cablea WMS en esta oleada.
+
+**E2 (futuro, solo bajo demanda):** sincronizar movimientos ↔ `stock_balances` y reactivar UI.
+
+---
+
+### Fase F — Pulido almacén operativo · ⚪ · ⏱️ S–M
+
+- Escáner de código de barras (cámara) en búsqueda/entrada (opcional tras SKU ya hecho).
+- Mejorar generador de SKU (secuencia por negocio vs timestamp) si hay colisiones.
+- Smoke E2E offline almacén (ya hay infra).
+
+---
+
+### Fase G — Stretch contable · ⚪ · ⏱️ M–L
+
+- Drill-down en reportes (clic en cifra → listado origen).
+- FX realizada al cobrar a otra tasa.
+- `reverse_sale` / anular venta con integridad stock+caja (hoy **no** hay símbolo en código).
+- Resumen de impuestos exportable (depende de Fase D).
+
+---
+
+### Fase H — Nómina / RRHH completa (futuro, no calendarizar aún) · ⚪ · ⏱️ L
+
+Solo si Fase C se usa de verdad y el mercado pide aportes/legal:
+- Plantilla laboral, períodos de pago, deducciones, reportes.
+- Preferible como plan **Élite** o add-on, no en Inicial/Negocio.
+
+Hasta entonces: **Equipo** sigue siendo solo acceso al sistema.
+
+---
+
+## 5. Orden de ejecución recomendado
+
+| # | Fase | Por qué ese orden |
+|---|---|---|
+| 1 | **A** QA Premium | Cierra ingreso; sin build grande |
+| 2 | **B** Cuentas de caja | Mayor hueco real de “dinero” |
+| 3 | **C** Nómina lite (recurrentes) | Valor visible reusando infraestructura |
+| 4 | **E** Decisión WMS | Evita deuda conceptual / falsa complejidad |
+| 5 | **D** Impuesto + PDF | Base fiscal / profesionalización |
+| 6 | **F** Escáner / pulido | Nice-to-have operativo |
+| 7 | **G** Stretch | Cuando el core esté estable |
+| ∞ | **H** Nómina completa | Bajo demanda |
+
+---
+
+## 6. Qué no hacer en esta oleada
+
+- Partida doble / plan de cuentas.
+- Bank feeds / conciliación automática.
+- FEFO/ubicaciones “de adorno” sin cablear saldos.
+- Confundir **Equipo (login)** con **empleados (pago)**.
+- Reimplementar SKU, CxC, FX o recurrentes “desde cero”.
+
+---
+
+## 7. Actualización de docs
+
+Tras aprobar este plan:
+1. Marcar en `PENDIENTES_POR_FASES.md` como ✅ lo ya hecho (SKU, FX, recurrentes, contactos) y apuntar
+   el “siguiente rumbo” a Fases A→C de este documento.
+2. Anotar en `CLAUDE.md` que cuentas, impuesto/PDF y E1 WMS quedaron cubiertos (2026-11-16).
+
+---
+
+## 8. Decisiones (cerradas 2026-11-16)
+
+1. ~~A vs B~~ → **B primero**; A (QA F8) queda manual de Roberto.
+2. ~~Empleados~~ → `contacts.kind = 'empleado'` (sin menú Personal).
+3. ~~WMS~~ → **E1 confirmada** (no cablear).
+4. Modo discreción / PIN → **fuera de esta oleada**.
+
+---
+
+*Auditoría: 2026-11-16. Basado en hechos de código y SQL prod, no en el roadmap de junio sin
+revalidar.*

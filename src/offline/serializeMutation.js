@@ -32,6 +32,11 @@ export function serializeTransactionPayload(payload = {}) {
     contact_id: clean.contact_id != null && clean.contact_id !== ''
       ? Number(clean.contact_id)
       : null,
+    account_id: clean.account_id != null && clean.account_id !== ''
+      ? Number(clean.account_id)
+      : null,
+    tax_rate: clean.tax_rate != null ? Number(clean.tax_rate) || 0 : 0,
+    tax_amount: clean.tax_amount != null ? Number(clean.tax_amount) || 0 : 0,
     product_id: clean.product_id != null ? Number(clean.product_id) : clean.product_id,
     qty: clean.qty != null ? Number(clean.qty) : clean.qty,
     unit_price: clean.unit_price != null ? Number(clean.unit_price) : clean.unit_price,

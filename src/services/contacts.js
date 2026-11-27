@@ -6,7 +6,15 @@ import { getEffectiveUserId } from '@/services/team'
 // Mismas convenciones que almacen.js: filtra por el owner efectivo, paginado
 // {data,count}, withCrud para toasts y logAction para auditoría.
 
-export async function listContacts({ page = 1, pageSize = 5, search = '', kind = 'all', userId, businessId } = {}) {
+export async function listContacts({
+  page = 1,
+  pageSize = 5,
+  search = '',
+  kind = 'all',
+  excludeEmpleados = false,
+  userId,
+  businessId,
+} = {}) {
   if (!userId) throw new Error('User ID is required')
   const effectiveUserId = getEffectiveUserId(userId, businessId)
 
@@ -20,7 +28,13 @@ export async function listContacts({ page = 1, pageSize = 5, search = '', kind =
 
   if (search) q = q.ilike('name', `%${search}%`)
   // 'cliente'/'proveedor' incluyen también a los marcados como 'ambos'.
-  if (kind && kind !== 'all') q = q.or(`kind.eq.${kind},kind.eq.ambos`)
+  // 'empleado' es exacto (no mezcla con ambos).
+  if (kind && kind !== 'all') {
+    if (kind === 'empleado') q = q.eq('kind', 'empleado')
+    else q = q.or(`kind.eq.${kind},kind.eq.ambos`)
+  } else if (excludeEmpleados) {
+    q = q.neq('kind', 'empleado')
+  }
 
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1

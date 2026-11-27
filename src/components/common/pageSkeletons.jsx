@@ -330,7 +330,7 @@ function ConfigShell() {
   return (
     <div className="space-y-6" role="status" aria-label="Cargando configuración">
       <PageChrome icon={Settings} title="Configuración" />
-      <TabStrip tabs={['Planes', 'General', 'Monedas', 'Equipo', 'Roles']} />
+      <TabStrip tabs={['Planes', 'General', 'Monedas', 'Roles y acceso', 'Roles']} />
       <Card>
         <CardContent className="space-y-4 py-6">
           <Skeleton className="h-10 w-full" />

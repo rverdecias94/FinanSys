@@ -98,7 +98,7 @@ export function DashboardPermissions({ userRole = 'Consultor' }) {
       }
     },
     {
-      name: 'Equipo',
+      name: 'Roles y acceso',
       icon: '👥',
       permissions: {
         view: canView('team'),
