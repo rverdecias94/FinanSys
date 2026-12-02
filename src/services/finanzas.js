@@ -531,15 +531,49 @@ export async function exportTransactions({
   return { count: rows.length }
 }
 
-export async function getFilteredTotals({ from, to, category, type, currency, contactId, userId, businessId }) {
-  const effectiveUserId = getEffectiveUserId(userId, businessId);
+export const DRILLDOWN_PAGE_SIZE = 100
 
+async function fetchAllTransactionPages(buildQuery) {
+  const rows = []
+  let offset = 0
+  let page
+
+  do {
+    const { data, error } = await buildQuery()
+      .order('date', { ascending: false })
+      .order('id', { ascending: false })
+      .range(offset, offset + DRILLDOWN_PAGE_SIZE - 1)
+
+    if (error) throw error
+
+    page = data || []
+    rows.push(...page)
+    offset += DRILLDOWN_PAGE_SIZE
+  } while (page.length === DRILLDOWN_PAGE_SIZE)
+
+  return rows
+}
+
+function buildFilteredTransactionQuery({
+  columns,
+  from,
+  to,
+  category,
+  type,
+  currency,
+  contactId,
+  userId,
+  businessId,
+  excludeVoided = false,
+  incomeAndExpenseOnly = false,
+}) {
   let q = supabase
     .from('transactions')
-    .select('amount, type, currency, status, paid_amount')
-    .eq('user_id', effectiveUserId)
-    .neq('status', 'void')
+    .select(columns)
+    .eq('user_id', getEffectiveUserId(userId, businessId))
 
+  if (excludeVoided) q = q.neq('status', 'void')
+  if (incomeAndExpenseOnly) q = q.in('type', ['income', 'expense'])
   if (from) q = q.gte('date', from)
   if (to) q = q.lte('date', to)
   if (category) q = q.eq('category', category)
@@ -547,10 +581,25 @@ export async function getFilteredTotals({ from, to, category, type, currency, co
   if (currency) q = q.eq('currency', currency)
   if (contactId) q = q.eq('contact_id', contactId)
 
-  const { data, error } = await q
-  if (error) throw error
+  return q
+}
 
-  return computeTotals(data)
+export async function getFilteredTotals(filters) {
+  const rows = await fetchAllTransactionPages(() => buildFilteredTransactionQuery({
+    ...filters,
+    columns: 'amount, type, currency, status, paid_amount',
+    excludeVoided: true,
+  }))
+  return computeTotals(rows)
+}
+
+export async function listDrilldownTransactions(filters) {
+  return fetchAllTransactionPages(() => buildFilteredTransactionQuery({
+    ...filters,
+    columns: 'id, date, description, category, amount, currency, type, status, paid_amount, due_date, contact_id, account_id, details, tax_rate, tax_amount, document_folio, external_ref',
+    excludeVoided: true,
+    incomeAndExpenseOnly: true,
+  }))
 }
 
 export function computeTotals(rows) {

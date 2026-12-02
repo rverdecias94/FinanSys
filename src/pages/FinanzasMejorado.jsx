@@ -7,8 +7,11 @@ import { listContacts } from '@/services/contacts'
 import { listAccounts } from '@/services/accounts'
 import { getBusinessSettings } from '@/services/businessSettings'
 import { AccountBalancesCard } from '@/components/finanzas/AccountBalancesCard'
+import { TotalDrilldownDialog } from '@/components/finanzas/TotalDrilldownDialog'
+import { CategoryBudgetCard } from '@/components/finanzas/CategoryBudgetCard'
+import { getCategoryBudgetStatus, currentMonthDate } from '@/services/categoryBudgets'
 import { Button } from '@/components/ui/button'
-import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock } from 'lucide-react'
+import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight } from 'lucide-react'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
@@ -232,6 +235,12 @@ export default function FinanzasMejorado() {
     enabled: financeQueriesReady,
   })
 
+  const { data: categoryBudgetsStatus } = useQuery({
+    queryKey: ['category-budget-status', businessId || userId, currentMonthDate()],
+    queryFn: () => getCategoryBudgetStatus({ month: currentMonthDate(), userId, businessId }),
+    enabled: financeQueriesReady,
+  })
+
   // Evita reencolar en bucle si un reintento offline vuelve a fallar al instante.
   const requeueGuardRef = useRef(new Set())
 
@@ -323,6 +332,7 @@ export default function FinanzasMejorado() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['filteredTotals'] })
+      queryClient.invalidateQueries({ queryKey: ['category-budget-status'] })
       queryClient.invalidateQueries({ queryKey: ['warehouse'] })
       queryClient.invalidateQueries({ queryKey: ['aging'] })
       queryClient.invalidateQueries({ queryKey: ['open-accounts'] })
@@ -399,6 +409,7 @@ export default function FinanzasMejorado() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['filteredTotals'] })
+      queryClient.invalidateQueries({ queryKey: ['category-budget-status'] })
       queryClient.invalidateQueries({ queryKey: ['aging'] })
       queryClient.invalidateQueries({ queryKey: ['open-accounts'] })
       queryClient.invalidateQueries({ queryKey: ['open-accounts-count'] })
@@ -431,6 +442,7 @@ export default function FinanzasMejorado() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['filteredTotals'] })
+      queryClient.invalidateQueries({ queryKey: ['category-budget-status'] })
       queryClient.invalidateQueries({ queryKey: ['warehouse'] })
       queryClient.invalidateQueries({ queryKey: ['aging'] })
       queryClient.invalidateQueries({ queryKey: ['open-accounts'] })
@@ -496,6 +508,30 @@ export default function FinanzasMejorado() {
   const handleView = (transaction) => {
     setSelectedTransaction({ ...transaction, readonly: true })
     setModalOpen(true)
+  }
+
+  const [drilldown, setDrilldown] = useState({ open: false, kind: 'income' })
+  const openDrilldown = (kind) => setDrilldown({ open: true, kind })
+  const drilldownCardProps = (kind, label) => ({
+    role: 'button',
+    tabIndex: 0,
+    'aria-label': `${label}: ver detalle`,
+    onClick: () => openDrilldown(kind),
+    onKeyDown: (event) => {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault()
+        openDrilldown(kind)
+      }
+    },
+    className: 'group cursor-pointer transition-[box-shadow,border-color] hover:border-primary/40 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ring-offset-background',
+  })
+
+  const drilldownFilters = {
+    from: dateFilter?.startDate || undefined,
+    to: dateFilter?.endDate || undefined,
+    currency: currencyFilter !== 'all' ? currencyFilter : undefined,
+    category: categoryFilter !== 'all' ? categoryFilter : undefined,
+    contactId: contactFilter !== 'all' ? Number(contactFilter) : undefined,
   }
 
   const handleExport = async () => {
@@ -681,7 +717,7 @@ export default function FinanzasMejorado() {
 
       {/* Resumen de totales — skeleton mientras rehidrata IndexedDB (no flash de ceros). */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <Card>
+        <Card {...drilldownCardProps('income', 'Total Ingresos')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Ingresos</CardTitle>
             <TrendingUp className="h-4 w-4 text-success" />
@@ -704,12 +740,15 @@ export default function FinanzasMejorado() {
                     )}
                   </div>
                 ))}
+                <div className="flex items-center gap-0.5 pt-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                  Ver detalle <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </div>
               </div>
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card {...drilldownCardProps('expense', 'Total Gastos')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Gastos</CardTitle>
             <TrendingDown className="h-4 w-4 text-destructive" />
@@ -732,12 +771,15 @@ export default function FinanzasMejorado() {
                     )}
                   </div>
                 ))}
+                <div className="flex items-center gap-0.5 pt-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                  Ver detalle <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </div>
               </div>
             )}
           </CardContent>
         </Card>
 
-        <Card>
+        <Card {...drilldownCardProps('net', 'Balance Neto')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Balance Neto</CardTitle>
             <Wallet className="h-4 w-4 text-blue-600" />
@@ -762,6 +804,9 @@ export default function FinanzasMejorado() {
                     )}
                   </div>
                 ))}
+                <div className="flex items-center gap-0.5 pt-1 text-xs font-medium text-muted-foreground transition-colors group-hover:text-foreground">
+                  Ver detalle <ChevronRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                </div>
               </div>
             )}
           </CardContent>
@@ -783,6 +828,11 @@ export default function FinanzasMejorado() {
           </CardContent>
         </Card>
       </div>
+
+      <CategoryBudgetCard
+        budgets={categoryBudgetsStatus}
+        formatCurrency={formatCurrency}
+      />
 
       <AccountBalancesCard
         userId={userId}
@@ -905,6 +955,21 @@ export default function FinanzasMejorado() {
           )}
         </CardContent>
       </Card>
+
+      <TotalDrilldownDialog
+        open={drilldown.open}
+        onOpenChange={(open) => setDrilldown((current) => ({ ...current, open }))}
+        kind={drilldown.kind}
+        filters={drilldownFilters}
+        periodLabel={dateFilter?.label}
+        userId={userId}
+        businessId={businessId}
+        formatCurrency={formatCurrency}
+        onView={(transaction) => {
+          setDrilldown((current) => ({ ...current, open: false }))
+          handleView(transaction)
+        }}
+      />
 
       {/* Modal de transacción */}
       <TransactionModal

@@ -10,6 +10,7 @@ const baseProps = {
   open: true,
   onOpenChange: () => {},
   onSubmit: vi.fn(),
+  accounts: [],
 }
 
 describe('TransactionModal — solo lectura (P1.2)', () => {
@@ -60,6 +61,27 @@ describe('TransactionModal — moneda (P1.1)', () => {
 })
 
 describe('TransactionModal — período cerrado', () => {
+  it('conserva el día de calendario al abrir fecha date-only en solo lectura', () => {
+    render(
+      <TransactionModal
+        {...baseProps}
+        currencies={[{ code: 'USD', is_default: true }]}
+        readonly
+        transaction={{
+          id: 43,
+          type: 'expense',
+          date: '2026-12-02',
+          amount: 10,
+          currency: 'USD',
+          category: 'Servicios',
+          description: 'Gasto con fecha date-only',
+        }}
+      />
+    )
+
+    expect(screen.getByText('2 de diciembre de 2026')).toBeInTheDocument()
+  })
+
   it('abre en solo lectura un movimiento dentro del cierre (sin Revisar Datos)', () => {
     render(
       <TransactionModal

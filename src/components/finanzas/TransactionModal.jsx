@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
+import { parseCalendarDate } from '@/utils/calendarDate'
 import { Upload, Check, X, Eye, FileDown, RotateCcw } from 'lucide-react'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { genClientUuid } from '@/offline/clientUuid'
@@ -188,7 +189,7 @@ export function TransactionModal({
         const base = baseAmountFromTransaction(transaction)
         form.reset({
           type: transaction?.type || 'expense',
-          date: transaction?.date ? new Date(transaction.date) : new Date(),
+          date: transaction?.date ? parseCalendarDate(transaction.date) : new Date(),
           amount: base != null ? String(base) : '',
           currency: transaction?.currency || defaultCurrency,
           category: transaction?.category || '',
@@ -203,7 +204,7 @@ export function TransactionModal({
           notes: details.notes || '',
           contact_id: transaction?.contact_id != null ? String(transaction.contact_id) : '',
           status: transaction?.status === 'paid' ? 'paid' : 'pending',
-          due_date: transaction?.due_date ? new Date(transaction.due_date) : null,
+          due_date: transaction?.due_date ? parseCalendarDate(transaction.due_date) : null,
           tax_rate: String(storedRate || (defaultTaxRate > 0 ? defaultTaxRate : 0)),
           isSale: false,
           sale_product_id: '',

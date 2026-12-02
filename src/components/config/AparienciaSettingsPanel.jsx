@@ -9,6 +9,7 @@ import { AppearanceSection } from '@/components/config/general/AppearanceSection
 import { RegionFormatsSection } from '@/components/config/general/RegionFormatsSection'
 import { Button } from '@/components/ui/button'
 import { getClientDateFormat, getClientTimeZone } from '@/utils/localeDefaults'
+import { areJsonValuesEqual } from '@/utils/areJsonValuesEqual'
 
 /**
  * Tema, tipografía y formatos de región (ruta /cuenta/apariencia).
@@ -96,7 +97,7 @@ export function AparienciaSettingsPanel() {
 
   const isDirty = useMemo(() => {
     if (!savedRegion) return false
-    return JSON.stringify(savedRegion) !== JSON.stringify(regionPayload)
+    return !areJsonValuesEqual(savedRegion, regionPayload)
   }, [regionPayload, savedRegion])
 
   const saveMutation = useMutation({

@@ -15,6 +15,7 @@ import { RegionFormatsSection } from '@/components/config/general/RegionFormatsS
 import { Button } from '@/components/ui/button'
 import { companySchema, validateForm } from '@/utils/formSchemas'
 import { getClientDateFormat, getClientTimeZone } from '@/utils/localeDefaults'
+import { areJsonValuesEqual } from '@/utils/areJsonValuesEqual'
 
 function toDecimalInput(value) {
   if (value === null || value === undefined) return ''
@@ -177,9 +178,7 @@ export function GeneralSettingsPanel() {
 
   const isDirty = useMemo(() => {
     if (!savedSnapshot) return false
-    const a = JSON.stringify(savedSnapshot)
-    const b = JSON.stringify(settingsPayload)
-    return a !== b
+    return !areJsonValuesEqual(savedSnapshot, settingsPayload)
   }, [savedSnapshot, settingsPayload])
 
   const saveSettingsMutation = useMutation({

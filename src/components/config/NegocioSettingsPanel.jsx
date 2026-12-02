@@ -6,9 +6,11 @@ import { useBusiness } from '@/context/BusinessContext'
 import { getBusinessSettings, upsertBusinessSettings, uploadCompanyLogo } from '@/services/businessSettings'
 import { BusinessProfileSection } from '@/components/config/general/BusinessProfileSection'
 import { PeriodLockSection } from '@/components/config/general/PeriodLockSection'
+import { CategoryBudgetsSection } from '@/components/config/general/CategoryBudgetsSection'
 import { Button } from '@/components/ui/button'
 import { companySchema, validateForm } from '@/utils/formSchemas'
 import { getClientDateFormat, getClientTimeZone } from '@/utils/localeDefaults'
+import { areJsonValuesEqual } from '@/utils/areJsonValuesEqual'
 
 /**
  * Perfil de empresa + cierre de período (ruta /cuenta/negocio).
@@ -48,7 +50,7 @@ export function NegocioSettingsPanel() {
 
   const isDirty = useMemo(() => {
     if (!savedCompany) return false
-    return JSON.stringify(savedCompany) !== JSON.stringify(company)
+    return !areJsonValuesEqual(savedCompany, company)
   }, [company, savedCompany])
 
   const saveMutation = useMutation({
@@ -147,6 +149,8 @@ export function NegocioSettingsPanel() {
       />
 
       <PeriodLockSection isOwner={isOwner} />
+
+      <CategoryBudgetsSection isOwner={isOwner} />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-xs text-muted-foreground">

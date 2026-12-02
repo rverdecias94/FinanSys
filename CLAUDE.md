@@ -87,11 +87,18 @@
 - **Conteo físico:** `create_count_adjustment` bloquea fila (`FOR UPDATE`); diff desde stock real; `stale_snapshot` si el cliente traía stock viejo (`20261110_p0_007`).
 - Auditoría y estado: `canvases/gestia-p0-security-audit.canvas.tsx`, `docs/PENDIENTES_POR_FASES.md`, `docs/PLAN_SIGUIENTE_VALOR.md`.
 
-## 5.3 Pagos Premium (F1–F8, verificado 2026-11-10)
+## 5.3 Pagos Premium (F1–F8, verificado 2026-12-02)
 - **Estado del ciclo:** `get_effective_plan_state` (ok / due_soon / grace / blocked / free); banner en `SidebarLayout`; `AccountGate` + `/pago-atrasado`.
 - **Usuario:** solicitud manual (`PlansPanel`), historial `PaymentHistory` en `/cuenta/plan` (`get_my_payments`).
 - **Admin:** `/admin/planes` — solicitudes, negocios, **Equipo** (`admin_list_team_members`), pagos/fechas, suspender/eliminar (`adminUsers.js`).
-- **QA F8:** `docs/PLAN_PAGOS_F8_QA.md` (checklist manual pendiente; advisor prod 0 ERROR).
+- **QA F8:** checklist manual y smoke admin confirmados cerrados por Roberto el 2026-12-02
+  (`docs/PLAN_PAGOS_F8_QA.md`).
+
+## 5.4 Drill-down financiero (verificado 2026-12-02)
+- Tarjetas de ingresos, gastos y balance en Finanzas abren un detalle que respeta los filtros activos.
+- Consulta todas las filas en páginas de 100; la lista muestra 20 inicialmente y permite cargar más.
+- Fechas date-only usan calendario local; el modal readonly recibe detalles, cuenta, impuestos, folio y referencia.
+- Implementación solo cliente; sin migración Supabase.
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
@@ -130,3 +137,14 @@ npx vitest run    # tests una sola vez (NO usar --reporter=basic: vitest 4 no lo
 - `README.md`, `DESIGN.md`, `DOCUMENTACION_VISUAL.md`, `Especificacion_Almacen.md`, `INTEGRACION_PERMISOS.md`.
 - `docs/PLAN_DE_TRABAJO.md` — **plan priorizado vigente** (auditoría council 2026-06-17: 1 crítico, 29 altos, 35 medios, 39 bajos). Empezar aquí.
 - `docs/PLAN_*.md` (RBAC, arquitectura, downgrade, admin panel).
+
+## graphify
+
+This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
+
+Rules:
+- When graphify-out/graph.json exists, run `graphify query "<question>"` before your first grep, search or source-file read for a codebase question, and put this rule in every subagent prompt that explores code. Read raw files only for lines the graph or an earlier read already located. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. When the answer is under a Markdown heading, `graphify section "<heading>"` prints that section's text, so the .md need not be opened. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
+- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
+- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
+- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).
+- A committed graphify-out/graph.json is rewritten whole on every build, so a large diff to it in a pull request is expected. Do not flag it as churn or suggest skipping the graph rebuild or its hooks.

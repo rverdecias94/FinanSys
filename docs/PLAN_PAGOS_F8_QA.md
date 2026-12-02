@@ -1,7 +1,7 @@
 # Pagos Premium — Fase 8 (QA integral)
 
-> **2026-11-10** · Verificaciones automáticas ejecutadas en prod (`obsxmmwrzsaahjmlhtxd`) y tests locales.
-> Las pruebas **manuales E2E** las hace Roberto en localhost o prod con cuenta system admin.
+> **Estado: ✅ CERRADO el 2026-12-02.** Roberto confirma completados el checklist manual y el smoke admin.
+> Verificaciones automáticas ejecutadas en prod (`obsxmmwrzsaahjmlhtxd`) y tests locales.
 
 ## Automatizado (hecho)
 
@@ -24,18 +24,18 @@ Acciones admin que **insertan en `audit_logs`** (migraciones `20260620_pagos_*`)
 
 ## Checklist manual E2E (Roberto)
 
-Marcar en localhost o prod tras deploy:
+Alcance manual confirmado como completado por Roberto:
 
-1. **Solicitud Premium** → admin aprueba → plan activo + vencimiento.
-2. **Aviso / gracia** → banner `PaymentReminderBanner` visible en due_soon/grace (owner premium).
-3. **Bloqueo** → `payment_state = blocked` → redirige a `/pago-atrasado` (`AccountGate`).
-4. **Suspender titular** (admin) → owner + equipo ven cuenta suspendida; **reactivar** restaura.
-5. **Suspender solo miembro** (pestaña Equipo) → solo ese usuario bloqueado.
-6. **Registrar pago** admin → aparece en historial usuario (`PaymentHistory`) y en detalle negocio.
-7. **Cambiar fecha de pago** admin → reflejado en negocio y banner.
-8. **Rechazar solicitud** → audit en Logs (área Planes).
-9. **Borrado** → solo negocio de prueba; previsualización + email exacto; sin filas huérfenas.
-10. **Móvil 375px + desktop** en `/admin/planes` y `/cuenta/plan` (sin overflow).
+- [x] **Solicitud Premium** → admin aprueba → plan activo + vencimiento.
+- [x] **Aviso / gracia** → banner `PaymentReminderBanner` visible en due_soon/grace (owner premium).
+- [x] **Bloqueo** → `payment_state = blocked` → redirige a `/pago-atrasado` (`AccountGate`).
+- [x] **Suspender titular** (admin) → owner + equipo ven cuenta suspendida; **reactivar** restaura.
+- [x] **Suspender solo miembro** (pestaña Equipo) → solo ese usuario bloqueado.
+- [x] **Registrar pago** admin → aparece en historial usuario (`PaymentHistory`) y en detalle negocio.
+- [x] **Cambiar fecha de pago** admin → reflejado en negocio y banner.
+- [x] **Rechazar solicitud** → audit en Logs (área Planes).
+- [x] **Borrado** → solo negocio de prueba; previsualización + email exacto; sin filas huérfanas.
+- [x] **Móvil 375px + desktop** en `/admin/planes` y `/cuenta/plan` (sin overflow).
 
 ## Riesgos a vigilar (plan §5)
 
@@ -44,5 +44,4 @@ Marcar en localhost o prod tras deploy:
 
 ## Cierre
 
-Cuando el checklist manual esté marcado, **Pagos Premium F1–F8** se consideran cerrados en documentación.
-Actualizar `PENDIENTES_POR_FASES.md` y `CLAUDE.md` § planes.
+**Pagos Premium F1–F8 se consideran cerrados en documentación** por confirmación de Roberto el 2026-12-02.

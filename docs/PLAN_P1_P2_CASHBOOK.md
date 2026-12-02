@@ -79,7 +79,10 @@ Hechos confirmados en la BD viva (Supabase) y el código, que **corrigen** supue
 | Q17 | Cierre de período | `period_locks` + `enforce_period_lock` en BD + reapertura trazable | ✅ `6826c0f` (S5) |
 
 **Stretch logrado:** ✅ **Q21 (margen bruto)** — `sale_items` sella precio y COGS por venta → utilidad derivable (`2cde499`, S7).
-**Stretch pendiente (opcional):** Q15 (drill-down), Q13 (FX realizada), reversa de venta (parte de Q8, S8).
+**Stretch:** Q13 (FX realizada) y reversa de venta (S8) están implementados en producción
+(`20261201_fx_diff_on_payment`, `20261128_reverse_sale*`). ✅ Q15 (drill-down) implementado en esta
+rama: las tarjetas abren movimientos filtrados, la consulta pagina de 100 en 100 y el modal de solo
+lectura recibe los campos completos. Fechas date-only conservan el día local; no requiere migración.
 
 ---
 
@@ -330,9 +333,9 @@ rutas para no romper RBAC; solo etiquetas visibles).
 - Renombrar narrativa (alineado con Track 4). **Sin** consolidación contable formal.
 - **Tests:** flujo cuadra con Σ income/expense del período.
 
-### S11 · Drill-down en reportes (Q15) — **rama `feat/drilldown`** *(stretch)*
-- Cifras agregadas **clicables** → navegan/filtran a la lista de transacciones subyacentes (y a la venta/ítems).
-  Encaja con tu fortaleza (UX). Es navegación cliente, sin esquema nuevo.
+### S11 · Drill-down financiero (Q15) — ✅ implementado en esta rama *(stretch)*
+- Tarjetas de ingresos, gastos y balance abren el listado filtrado; resumen usa todas las páginas
+  de 100 filas y permite abrir cada movimiento en solo lectura. Sin cambio de esquema.
 
 ### S12 · FX realizada (Q13) — **rama `feat/fx-realizada`** *(stretch)*
 - Usar `transactions.fx_units_per_base` (booking) vs `account_payments.fx_units_per_base` (cobro) →

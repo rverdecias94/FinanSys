@@ -1,4 +1,4 @@
-# GESTIA — Plan de siguiente valor (auditoría 2026-11-16)
+# GESTIA — Plan de siguiente valor (revalidación 2026-12-02)
 
 > Objetivo: saber **qué ya está hecho** (código + BD prod `obsxmmwrzsaahjmlhtxd`) y qué **sí conviene
 > implementar**, en fases. Incluye **nómina de empleados como capa de acciones recurrentes**, no como
@@ -20,16 +20,18 @@
 | Cierre de período | ✅ Hecho | No |
 | Venta → stock → WAC/COGS | ✅ Hecho | No |
 | Offline escritura (C1–C5) | ✅ Hecho | Solo E2E / adjuntos opcionales |
-| **Cuentas de efectivo/caja** (dónde está el dinero) | ✅ Hecho (2026-11-16) | No (transferencias internas = follow-up) |
+| **Cuentas de efectivo/caja** (dónde está el dinero) | ✅ Hecho | No |
 | **Impuesto opcional + comprobante PDF/folio** | ✅ Hecho (2026-11-16) | Pulir export impuestos si hace falta |
 | **WMS avanzado** (ubicaciones/FEFO/`stock_balances`) | ✅ **E1 confirmada** — stock oficial `products.stock` | No cablear hasta demanda |
-| **QA manual Pagos Premium F8** | 🔶 Código listo, checklist humano | **Sí — Roberto (manual)** |
-| Drill-down reportes / FX realizada / reverse_sale | ⬜ Pendiente / no existe | Stretch |
+| **QA manual Pagos Premium F8** | ✅ Cerrado por Roberto (2026-12-02) | No |
+| Drill-down en Finanzas | ✅ Hecho en esta rama (consulta paginada + modal readonly) | No |
+| FX realizada / reversa de venta | ✅ Migraciones y flujos presentes | No |
 | Módulo nómina/empleados RRHH | ⬜ No existe (solo categoría “Nómina” + Equipo=RBAC) | **No ahora**; puente vía recurrentes |
 
-Actualizado 2026-11-16: en prod existen `accounts`, `transactions.account_id` / `tax_rate` /
+Actualizado 2026-12-02: en prod existen `accounts`, `transactions.account_id` / `tax_rate` /
 `tax_amount` / `document_folio`, `contacts.kind` incluye `empleado`, y RPC `allocate_receipt_folio`.
-Fase A (QA F8) sigue siendo checklist manual.
+También están aplicados `account_transfers`, FX realizada y `reverse_sale`. Roberto confirma cerrados
+el checklist manual F8 y el smoke visual del panel admin.
 
 ---
 
@@ -50,8 +52,8 @@ Fase A (QA F8) sigue siendo checklist manual.
   **oculta a propósito** (stock oficial = `products.stock` + comprobantes).
 
 ### Plataforma
-- Offline outbox finanzas/almacén, PWA capas A–C (salvo adjuntos offline y E2E manual).
-- Pagos Premium F1–F7 en código; F8 = checklist manual pendiente.
+- Offline outbox finanzas/almacén, PWA capas A–C (salvo adjuntos offline intencionalmente excluidos y E2E manual opcional).
+- Pagos Premium F1–F8; QA manual y smoke admin confirmados cerrados por Roberto (2026-12-02).
 
 ### Equipo ≠ empleados
 - `team_members` = acceso al sistema (roles/permisos).
@@ -79,13 +81,12 @@ Leyenda: 🔴 alto · 🟠 medio · ⚪ bajo · ⏱️ S/M/L · 🔑 BD
 
 ---
 
-### Fase A — Cerrar lo comercial ya desplegado · 🔴 · ⏱️ S · sin código (o mínimos)
+### Fase A — Cerrar lo comercial ya desplegado · ✅ · 2026-12-02
 
-**Qué:** checklist manual `docs/PLAN_PAGOS_F8_QA.md` + smoke admin `/admin/planes` y `/cuenta/plan`
-(móvil + desktop).
+**Estado:** Roberto confirma completados el checklist manual `docs/PLAN_PAGOS_F8_QA.md` y el smoke
+admin de `/admin/planes` y `/cuenta/plan` (móvil + desktop).
 
-**Criterio de hecho:** los 10 ítems del checklist marcados; actualizar `PENDIENTES_POR_FASES.md` y
-`CLAUDE.md` §5.3 a “F8 cerrado”.
+**Criterio de hecho:** confirmado por Roberto el 2026-12-02; actualizar el estado en la documentación.
 
 **Por qué primero:** el cobro del producto es el cuello de botella de negocio; el código ya está.
 
@@ -94,8 +95,8 @@ Leyenda: 🔴 alto · 🟠 medio · ⚪ bajo · ⏱️ S/M/L · 🔑 BD
 ### Fase B — Cuentas de efectivo / “dónde está el dinero” · ✅ · 2026-11-16
 
 **Estado:** hecho. Tabla `accounts`, `account_id` en txs/recurrentes, seed Efectivo, selector en
-modales, `AccountsPanel` en Monedas, `AccountBalancesCard` en Finanzas. Transferencias internas =
-fuera de alcance (follow-up).
+modales, `AccountsPanel` en Monedas, `AccountBalancesCard` en Finanzas. Transferencias internas
+implementadas en `account_transfers` con UI y RPC (2026-12-01).
 
 **Problema (histórico):** saldo consolidado por moneda sin “Caja tienda vs Banco”.
 
@@ -104,8 +105,7 @@ fuera de alcance (follow-up).
 2. `transactions.account_id` (nullable al inicio; seed cuenta **Efectivo** por moneda activa).
 3. Selector en `TransactionModal` + en plantillas recurrentes.
 4. Vista simple de saldos por cuenta (o tarjeta en Dashboard/Posición).
-5. Transferencias internas (opcional en la misma fase o B.2): salida de una cuenta + entrada de otra
-   sin alterar el resultado del negocio.
+5. ✅ Transferencias internas: salida de una cuenta + entrada de otra sin alterar el resultado del negocio.
 
 **Fuera de alcance:** conciliación bancaria automática, feeds.
 
@@ -173,9 +173,11 @@ caducidad). No se cablea WMS en esta oleada.
 
 ### Fase G — Stretch contable · ⚪ · ⏱️ M–L
 
-- Drill-down en reportes (clic en cifra → listado origen).
-- FX realizada al cobrar a otra tasa.
-- `reverse_sale` / anular venta con integridad stock+caja (hoy **no** hay símbolo en código).
+- ✅ Drill-down en Finanzas: tarjetas de ingresos/gastos/balance abren detalle filtrado; consulta
+  completa resultados en páginas de 100, conserva fechas date-only locales y carga datos para el
+  modal de solo lectura. Sin migración.
+- ✅ FX realizada al cobrar a otra tasa (`20261201_fx_diff_on_payment`, prod).
+- ✅ `reverse_sale` / anular venta con integridad stock+caja (`20261128_reverse_sale*`, prod).
 - Resumen de impuestos exportable (depende de Fase D).
 
 ---
@@ -226,7 +228,7 @@ Tras aprobar este plan:
 
 ## 8. Decisiones (cerradas 2026-11-16)
 
-1. ~~A vs B~~ → **B primero**; A (QA F8) queda manual de Roberto.
+1. ~~A vs B~~ → **B primero**; Fase A (QA F8) cerrada por Roberto el 2026-12-02.
 2. ~~Empleados~~ → `contacts.kind = 'empleado'` (sin menú Personal).
 3. ~~WMS~~ → **E1 confirmada** (no cablear).
 4. Modo discreción / PIN → **fuera de esta oleada**.

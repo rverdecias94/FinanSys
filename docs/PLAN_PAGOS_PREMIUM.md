@@ -325,8 +325,8 @@ solicitud lleve el ciclo e importe.
 > `BusinessesTable` (ResponsiveListing), `BusinessDetailDialog`, `SetPaymentDateDialog`,
 > `RecordPaymentDialog`. Verificado: backend por SQL (listado=1 dueño, detalle, set-date +30d→ok,
 > **gating** no-admin rechazado); `vitest` 60/60 (+2 tests de diálogos); `lint`/`build` ✅.
-> ⚠️ **Pendiente verificación visual en vivo del panel** (el navegador del preview perdió la sesión
-> admin; `/admin/planes` requiere login de administrador). Hacer al retomar con sesión iniciada.
+> ✅ **Verificación visual en vivo completada** por confirmación de Roberto (2026-12-02); el panel
+> `/admin/planes` se revisó con sesión admin.
 
 **Backend (RPCs admin, SECURITY DEFINER, gated `is_system_admin()`):**
 - `admin_list_businesses(filters)` → por negocio: email (de `auth.users`), `plan_id`, `status`,
