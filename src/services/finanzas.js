@@ -519,7 +519,7 @@ export async function getFilteredTotals({ from, to, category, type, currency, co
 
   let q = supabase
     .from('transactions')
-    .select('amount, type, currency')
+    .select('amount, type, currency, status, paid_amount')
     .eq('user_id', effectiveUserId) // Usar ID efectivo
 
   if (from) q = q.gte('date', from)
@@ -540,18 +540,30 @@ export function computeTotals(rows) {
   // To keep backward compatibility or easy usage, we might flatten it or return structured object
   // Let's return structured object
 
+  // `pending`: parte de esos totales que sigue por cobrar/pagar (saldo abierto
+  // amount - paid_amount de filas pending/partial). Solo informativo para la UI;
+  // income/expense siguen siendo el flujo REGISTRADO (devengo).
   const totals = {
     income: {},
-    expense: {}
+    expense: {},
+    pending: { income: {}, expense: {} },
   }
 
-  for (const r of rows) {
+  for (const r of rows || []) {
     // E2: type=transfer no es ingreso/gasto (evita contaminar flujo registrado).
     if (r.type !== 'income' && r.type !== 'expense') continue
     if (!totals[r.type][r.currency]) {
       totals[r.type][r.currency] = 0
     }
     totals[r.type][r.currency] += Number(r.amount)
+
+    if (r.status === 'pending' || r.status === 'partial') {
+      const open = Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0))
+      if (open > 0) {
+        const bucket = totals.pending[r.type]
+        bucket[r.currency] = Number(bucket[r.currency] || 0) + open
+      }
+    }
   }
 
   return totals
