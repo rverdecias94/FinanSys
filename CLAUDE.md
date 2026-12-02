@@ -1,132 +1,118 @@
-# CLAUDE.md — Memoria del Proyecto: GESTIA (Sistema Contable)
+# CLAUDE.md — GESTIA (FinanSys)
 
-> Este archivo es la **memoria viva del proyecto**. Lo leo automáticamente al iniciar cada sesión.
-> Mantenerlo actualizado y **basado solo en hechos verificados en el código** (no suposiciones).
-> Última verificación de los hechos de abajo: **2026-11-16** (cuentas caja + nómina lite + tax/PDF; E1 WMS).
+> Referencia compacta para no explorar el repo desde cero. Solo hechos verificados en código.
+> Última verificación: **2026-12-02**. Si algo cambia, actualiza aquí (1 línea, no prosa).
 
 ## 1. Qué es
-- **Nombre interno:** GESTIA / "NexGest ERP / ContaSync" (en `README.md`). Título del navegador: "Gestia".
-- **Propósito:** Plataforma web de **gestión financiera y contable para PYMES** con baja integración informática. Debe ser **intuitiva, fácil sin conocimientos técnicos y con aspecto premium**.
-- **Cliente ideal:** pequeños negocios. Prioridad: simplicidad + percepción de calidad.
-- **Hecho con:** React + TRAE (el autor es Roberto, no perfil técnico profundo).
-- **Módulos:** Almacén, Finanzas, Inventario (dinámico), Reportes, Auditorías/Logs, Configuración, Planes (Free/Premium), Panel Admin.
+- Web/PWA (offline) de finanzas, contabilidad e inventario para **PYMES cubanas** (moneda base CUP, multimoneda).
+- Usuario final no técnico → UX simple + aspecto premium. Autor: Roberto (no técnico profundo). **Responder en español.**
+- Planes: IDs `free|premium|ultra` = UI «Inicial / Negocio / Élite» (`src/lib/plans.js`; precios reales en tabla `plans`).
 
-## 2. Stack (verificado en `package.json`)
-- **Frontend:** React 18.2 + **Vite 6** (NO Create React App pese a que `react-scripts` está listado).
-- **UI:** Tailwind 3.4 + Radix UI (shadcn) + `lucide-react` + `sonner` (toasts) + `tailwindcss-animate`.
-- **Datos/estado:** **@tanstack/react-query v5**, React Router v6, Context API.
-- **Backend:** **Supabase** (`@supabase/supabase-js` v2) — Postgres + Auth + RLS + RPCs + Storage.
-- **Gráficas:** **Recharts v3**. **Exportación:** `jspdf`+`jspdf-autotable`, `xlsx`, `docx`, `file-saver`.
-- **Validación:** `zod` v4 + `react-hook-form`. **Fechas:** `date-fns` v2 + `moment` + flatpickr/react-datepicker (redundante).
-- **Tests:** **Vitest 4** + Testing Library + jsdom.
-- ⚠️ **`firebase` v12 está en dependencias** y existe `firebase-debug.log` — confirmar si se usa o es legado a eliminar.
+## 2. Stack
+- React 18 + **Vite 6** + Tailwind 3.4 + shadcn/Radix (`src/components/ui`) + lucide + sonner.
+- **TanStack Query v5** (+ persister offline), React Router v6, Context API, zod v4 + react-hook-form.
+- **Supabase**: Postgres + Auth + RLS + RPCs + Storage + Edge Functions. Cliente `src/config/supabase.jsx` (`VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`).
+- Recharts v3; export `jspdf`/`xlsx`/`docx`; PWA `vite-plugin-pwa`; tests **Vitest 4** + Testing Library + jsdom.
+- Alias `@/` → `src/`. Fuente única: Outfit.
 
-## 3. Arquitectura (verificada)
-- **Entrada:** `src/main.jsx` → `src/App.jsx`. ⚠️ `src/AppMejorado.jsx` existe pero **NO se usa** (candidato a código muerto).
-- **Providers (de fuera hacia dentro):** `ThemeProvider` (main.jsx) › `QueryClientProvider` › `BusinessProvider` › `SubscriptionProvider` › `CurrencyProvider` › `PermissionProvider` (App.jsx).
-- **React Query** centraliza toasts de error/éxito vía `mutation.meta` en `main.jsx` (buen patrón).
-- **Patrón "Mejorado":** las páginas activas son las `*Mejorado.jsx`. Excepción: el router usa `Reportes.jsx` (no `ReportesMejorado.jsx`) → confirmar si `ReportesMejorado.jsx` es código muerto.
+## 3. Arquitectura
+- `src/main.jsx` (ThemeProvider, QueryClient, toasts centralizados vía `mutation.meta`) → `src/App.jsx`.
+- Providers: Theme › QueryClient › Business › Subscription › Currency › Permission. `FxGateProvider` en `SidebarLayout`.
+- Capas: `pages/` (rutas; activas = `*Mejorado.jsx` + `Dashboard`, `Reportes`, `Contactos`, `Herramientas`, `pages/cuenta/*`)
+  → `components/<módulo>/` → `services/*.js` (llamadas Supabase/RPC) → `utils/*.js` (cálculo puro, testeado).
+- `offline/`: outbox de mutaciones (`mutationDefaults`, `syncEngine`, `optimistic*`), caché de lectura, `client_uuid` idempotente.
+- `reporting/`: modelo de documento + plantillas PDF/DOCX. `navigation/navConfig.js`: menú (sidebar + bottom nav vía `visibleGroupItems`).
 
-## 4. RBAC y rutas (verificado en `src/App.jsx` + `src/routes/ProtectedRoute.jsx`)
-- `ProtectedRoute` recibe `requiredPermission` o `systemAdminOnly`. Si `isOwner` → acceso total. Si no, comprueba `hasPermission(code)`; si falla → redirige a `/`.
-- **Códigos de permiso por ruta (deben existir en `PermissionContext` y en la BD):**
-  - `/finanzas` → `finanzas.view`
-  - `/almacen` → `warehouse.view`
-  - `/inventario` → `inventory.view` (+ `inventory.create` para `/inventario/nuevo`)
-  - `/reportes` → `reports.view`
-  - `/configuracion` → `config.view`
-  - `/logs` → `logs.view`
-  - `/admin/planes` → `systemAdminOnly` (vía `isSystemAdmin` RPC)
-- ⚠️ Mezcla de idiomas en los códigos (`finanzas.view` vs `warehouse.view`/`inventory.view`) — revisar consistencia.
-- **Defensa en profundidad:** el control en cliente NO basta; **debe respaldarse con RLS en Supabase**. (Pendiente de confirmar por auditoría.)
+## 4. Rutas y permisos (`src/App.jsx`, `routes/ProtectedRoute.jsx`)
+- `ProtectedRoute requiredPermission|systemAdminOnly`. Owner = acceso total; si falta permiso → `/`.
+- `/` Dashboard · `/finanzas` `/contactos` `/cuentas` (CxC/CxP) `/herramientas` → `finanzas.view`
+- `/almacen` → `warehouse.view` · `/inventario` → `inventory.view` (+`inventory.create` en `/nuevo`) · `/reportes` → `reports.view`
+- `/cuenta/{plan,negocio,monedas,apariencia,personal}` → `config.view` · `/cuenta/equipo` → `team.manage` · `/logs` → `logs.view`
+- `/admin/planes` → `systemAdminOnly` (RPC `is_system_admin`). `/pago-atrasado` fuera del `BillingGate`.
+- Otros códigos: `*.create|edit|delete|export`, `warehouse.move`. Idiomas mezclados (`finanzas.*` vs `warehouse.*`): **deuda consciente, NO renombrar**.
+- Rol Editor no tiene `config.view`/`team.manage`/`logs.view` → no ve grupos Cuenta/Acceso (grupo vacío no se pinta).
 
-### 4.1 INVARIANTE — Identidad de miembro de equipo (NO romper)
-- **La resolución de identidad (owner vs miembro) ocurre en `src/context/BusinessContext.jsx`** vía RPC `get_user_business_context`. Un miembro **activo** resuelve `{ businessId: owner_id, isOwner: false }`; cualquier otro caso → `{ businessId: self, isOwner: true }`.
-- **`acceptPendingInvitations(email)` DEBE llamarse en `BusinessContext.resolveBusinessContext` ANTES de `getBusinessContext`** (solo si `navigator.onLine`). Es lo que vincula la invitación pendiente (`team_members.status 'pending' → 'active'`, `member_id`) en **TODAS** las vías de entrada: login, **confirmación de email**, recarga y restauración de sesión.
-  - ⚠️ Si esta llamada se quita (pasó en el commit `c30fd84`, dejándola solo en `Login.jsx`), un miembro que entra por confirmación de email/recarga se resuelve como **owner nuevo** → ve el asistente de titular (`OnboardingWizard`) y se le crea una **suscripción free propia** (`ensureOwnerSubscription` en `Login.jsx`), comportándose como cuenta nueva en vez de mostrar los datos del negocio titular.
-  - Guard de regresión: `src/context/BusinessContext.test.jsx` verifica que `acceptPendingInvitations` se invoca al resolver y que un miembro expone `isOwner:false`.
-- El **asistente de onboarding** (`useOnboardingStatus`) solo aplica a `isOwner === true`; los miembros nunca lo ven. Por tanto, si la identidad de miembro se resuelve mal, el síntoma visible es "el miembro ve el formulario de titular".
-- Backend (verificado, correcto): `accept_invitation_for_current_user` y `get_user_business_context` son `SECURITY DEFINER`; el INSERT de invitación (`inviteMember`) pasa por RLS `team_members_manage` (`is_premium(owner_id) AND has_permission_secure(owner_id,'team.manage')`); `has_permission_secure` devuelve `TRUE` cuando `auth.uid() = target_owner_id` (el owner tiene todos los permisos). **No** crear miembros con el owner en plan free (RLS lo bloquea + el cliente avisa del límite).
+## 5. Módulos y estado
+| Módulo | Estado | Piezas clave |
+|---|---|---|
+| Finanzas (ingresos/gastos, adjuntos, recurrentes) | ✅ | `services/finanzas.js`, `TransactionModal`, `RecurringPanel` |
+| Contactos + CxC/CxP + abonos + antigüedad | ✅ | `contacts.js`, `AgingPanel`, RPC `register_account_payment` |
+| Caja cobrada | ✅ | `business_balances.current_balance` = cobrado (trigger `paid_amount`) |
+| Cuentas de caja/banco + transferencias | ✅ (12-01) | `accounts`, `account_transfers`, `TransferModal`, `AccountBalancesCard` |
+| FX diario + diferencia de cambio realizada | ✅ (12-01) | `DailyFxRateModal`, `ensureTodayFx`, `exchange_rates` |
+| Impuesto opcional + PDF/folio | ✅ | `tax_rate/tax_amount/document_folio`, RPC `allocate_receipt_folio` (tasa 0 oculta campos) |
+| Nómina lite (empleados = contactos) | ✅ | `contacts.kind='empleado'`, `components/personal/*`, `PayrollMonthCard` |
+| Almacén (docs, WAC/COGS, venta, conteo, reposición) | ✅ | `services/almacen.js`, `ReplacementMarginPanel`, `utils/replacementPricing.js` |
+| Anular venta (`reverse_sale`) | ✅ (11-28) | repone stock, saca caja, status `void` |
+| Cierre de período | ✅ | `assert_period_open_for_date` en RPCs de almacén; `usePeriodLock` |
+| Inventario dinámico (formularios por área) | ✅ | `dynamicInventory.js`, `FormBuilder/FormRunner` |
+| Reportes + flujo de caja + posición | ✅ | `Reportes.jsx`, `utils/financials.js` (`buildPosition`) |
+| Herramientas: CashRadar, calculadora, asistente IA | ✅ | Edge Function `ai-tools` (OpenRouter modelos free) |
+| Offline PWA C1–C5 | ✅ | salvo adjuntos offline (C4) y E2E manual |
+| Pagos Premium F1–F7 | ✅ | `get_effective_plan_state`, `AccountGate`, `PaymentHistory`, `/admin/planes` |
+| Pagos Premium F8 (QA) | 🟠 manual Roberto | `docs/PLAN_PAGOS_F8_QA.md` |
+| WMS (ubicaciones/FEFO/`stock_balances`) | ⏸ oculto (decisión E1) | stock oficial = `products.stock` + documentos. No cablear |
 
-### 4.2 INVARIANTE — Borrado de miembro de equipo (NO romper)
-- **`removeMember` → RPC `owner_delete_team_member(p_member_id)`** (`SECURITY DEFINER`, gate `owner_id = auth.uid()`). Decisión de Roberto: a un miembro **"puro"** se le **elimina la cuenta `auth.users` por completo** (hard-delete) para que, al reintentar entrar, reciba "credenciales inválidas". Los **`audit_logs` NUNCA se borran** (se conserva `user_email`/`user_id`), así la auditoría del negocio sobrevive.
-- **Clasificación "cuenta independiente" (NO destruir su auth):** se basa en **CONTENIDO REAL** — `EXISTS` en `transactions`/`products`/`movements` con `user_id = member`, **o** posee su propio equipo (`team_members.owner_id = member`), **o** es miembro activo de OTRO negocio. **NUNCA** contar una fila de `subscriptions` (una suscripción free residual NO implica independencia). Alinea con `check_email_availability`. ⚠️ Regresión histórica: incluir `subscriptions` en el guard hacía que miembros con suscripción free residual (creada por el bug de identidad) no se eliminaran y volvieran a entrar como titular free (`supabase/migrations/20260623_fix_owner_delete_member_independence.sql`).
-- En el hard-delete se limpia el "cascarón" del miembro (incluida `subscriptions`) y se borra `auth.users`; las cuentas **independientes** solo se desligan (se conserva su auth).
+## 6. Invariantes (NO romper)
+- **Identidad miembro** (`context/BusinessContext.jsx`): `acceptPendingInvitations(email)` **antes** de RPC `get_user_business_context`
+  (si online). Miembro activo → `{businessId: owner_id, isOwner:false}`; si se rompe, el miembro ve el `OnboardingWizard` y se le crea
+  suscripción free propia. Guard: `BusinessContext.test.jsx`. Onboarding solo para `isOwner`.
+- **Borrar miembro**: RPC `owner_delete_team_member` (SECURITY DEFINER). Miembro "puro" → hard-delete de `auth.users`; **`audit_logs` nunca se borran**.
+  "Independiente" = tiene contenido real (`transactions/products/movements`), equipo propio o es miembro activo de otro negocio.
+  **Nunca** contar `subscriptions` para independencia (ver `20260623_fix_owner_delete_member_independence.sql`).
+- Invitar miembros requiere owner premium (RLS `team_members_manage`); `has_permission_secure` = TRUE si `auth.uid()=owner`.
+- **Caja**: `business_balances` solo cambia por lo cobrado; cuentas y transferencias **no** lo tocan. CxC/CxP son informativos.
+- **Almacén**: entradas sellan `movements.fx_units_per_base` sin reescribir `avg_cost`/COGS. Conteo físico con `FOR UPDATE` + `stale_snapshot`.
+- **Reposición**: sugerido en la moneda del producto; solo `is_for_sale=true`; unidad `stock_unit` (`unit|box`) coherente en stock/costo/precio.
+- **Gate FX**: si falta la tasa de hoy y la operación la necesita, modal obligatorio (sin «Más tarde»). Sin APIs externas de tasas.
+- Panel inicio lee `transactions` (no plantillas recurrentes). `alignRecurringPostings` reescribe pagos generados en período abierto al editar plantilla.
 
-### 4.3 Menú por rol (verificado 2026-11-26)
-- Sidebar y bottom nav usan `visibleGroupItems` (`src/navigation/navConfig.js`). Un grupo sin ningún ítem visible **no se pinta**.
-- El rol de sistema Editor no tiene `config.view`, `team.manage` ni `logs.view`: no ve las categorías Cuenta ni Acceso.
+## 7. Convenciones
+- Lógica sensible / multi-tabla → **RPC `SECURITY DEFINER`** con `set search_path = public`, gate por `auth.uid()` / `has_permission_secure`,
+  `REVOKE` a `anon`. Toda tabla con **RLS** por `user_id` = owner del negocio (el cliente nunca es la única defensa).
+- Migraciones: `supabase/migrations/YYYYMMDD_descripcion.sql`, idempotentes (`if not exists`, `create or replace`), con bloque `-- ROLLBACK manual`.
+  Se aplican a prod por **MCP Supabase** (no CLI). `supabase/_PELIGROSO_NO_USAR/` = cuarentena, nunca ejecutar.
+- Servicios en `services/` devuelven datos o lanzan error; los toasts los pone React Query (`meta`). Cálculo puro en `utils/` con test al lado.
+- Mutaciones nuevas que deban funcionar offline: registrar en `offline/mutationDefaults.js` + `client_uuid`.
+- Auditoría: `services/auditLogger.js` en acciones relevantes.
+- UI: **mobile-first (360–414 px) y pixel-perfect**: sin solapes ni overflow horizontal, campos de un grupo con igual altura, apilar en móvil.
+- Color: ingresos `text-success` / gastos `destructive` + signo/icono (+/−). Solo tokens HSL de `index.css` (modo claro/oscuro `.dark`), nunca hex.
+- Textos de UI en español, sin jerga contable. Gráficas con animación (`useChartAnimation`).
 
-## 5. Tema y semántica de color (verificado en `src/index.css` + `tailwind.config.js`)
-- **Modo claro/oscuro** vía clase `.dark` (`darkMode: ["class"]`) y variables HSL en `:root` / `.dark`.
-- Variables clave ya existen: `--success` (verde), `--destructive` (rojo), `--warning` (ámbar), `--chart-1..5`.
-- **Regla de color del negocio:** **ingresos = verde (`--success`/`text-success`)**, **gastos = rojo (`--destructive`)**. Usar SIEMPRE estas variables (no hex hardcodeado) para que el modo oscuro funcione. Añadir icono/signo (+/−) además del color por accesibilidad (daltonismo).
-- ⚠️ **Inconsistencia de fuente:** `tailwind.config.js` define `sans: Geist`, pero `index.css` define `--font-sans: Outfit`. Unificar.
-- Tamaño de fuente con utilidades `html.font-compact|normal|accessible` (accesibilidad).
+## 8. Reglas de trabajo
+1. **No rehacer lo hecho** (tabla §5). Antes de construir, `grep` el símbolo; si existe, extender.
+2. Pedir aprobación a Roberto antes de cada bloque grande (migración en prod, nueva feature, refactor).
+3. Nada por memoria: verificar en código; buscar buenas prácticas en la web cuando aplique.
+4. Ruta más simple al resultado. No añadir dependencias sin necesidad.
+5. Probar en `npm run dev` (móvil y desktop, claro/oscuro) antes de marcar ✅ cualquier botón/acción/vista.
+6. Secretos solo en `.env` / `.env.tooling` (gitignored). Ver `CONEXIONES.md`.
+7. Cambios en prod (SQL, borrar datos) → confirmar primero. Probar borrados solo con negocios de prueba.
 
-## 5.1 Dólar diario + precio de reposición (verificado 2026-11-07)
-- **No es un módulo de menú nuevo.** Vive en Configuración → Monedas + modal al abrir + Almacén.
-- Preferencias en `business_settings.fx`: `daily_fx_reminder` (default true), `target_margin_pct`, `last_fx_prompt_date`.
-- Modal `DailyFxRateModal` vía `FxGateProvider` en `SidebarLayout`: al entrar pide la tasa del día (manual, postergable). **Sin APIs externas.**
-- **Gate obligatorio** (`ensureTodayFx`): si falta la tasa de hoy y la operación la necesita (entrada de almacén, aplicar reposición, movimiento financiero no-base con fecha de hoy), abre el mismo modal sin «Más tarde».
-- Switch + texto de consecuencias si se apaga: en `CurrenciesPanel` (el gate obligatorio sigue activo).
-- Entradas de almacén sellan `movements.fx_units_per_base` vía `create_and_post_quick_movement(..., p_fx_units_per_base)` — **no reescribe `avg_cost`/COGS**.
-- UI `ReplacementMarginPanel` en Almacén: Inicial = solo lectura; Negocio = aplicar 1 a 1; Élite = lote + escenario de tasa.
-- Cálculo puro: `src/utils/replacementPricing.js` (+ tests caso refrescos 800→1000→sugerido 1250).
-- **Sugerido siempre en la moneda del producto** (no mezclar USD vs CUP). Solo productos `is_for_sale=true`; uso interno (cocina/buffet/insumos) se excluye.
-- **Unidad de trabajo:** `stock_unit` (`unit`|`box`) + `units_per_box` opcional. Stock, costo de entrada y precio de venta hablan de la misma unidad; reposición se etiqueta «por unidad/caja».
-- Guía E2E playwright-cli: `e2e/fx/README.md`.
+## 9. Backlog priorizado (2026-12-02)
+1. 🟠 **QA manual Pagos F8** (`docs/PLAN_PAGOS_F8_QA.md`) + smoke visual `/admin/planes` (Fase 5 sin probar en vivo).
+2. ⚪ Drill-down en reportes (clic en cifra → transacciones origen).
+3. ⚪ Escáner de código de barras (cámara) en Almacén; generador SKU por secuencia si hay colisiones.
+4. ⚪ Resumen de impuestos exportable.
+5. ⚪ Offline: adjuntos (C4), E2E capa B, toast "nueva versión".
+6. ⚪ Seguridad menor: "leaked passwords" (requiere Supabase Pro), revocar INSERT/UPDATE/DELETE a `anon` en tablas.
+7. ⚪ Limpieza: `inventory.move` huérfano, tabla `profiles`/`useUserRole` legado, mojibake de textos.
+- **No hacer ahora:** partida doble, bank feeds, nómina/RRHH completa, WMS/FEFO, modo discreción/PIN.
+- Detalle: `docs/PENDIENTES_POR_FASES.md`, `docs/PLAN_SIGUIENTE_VALOR.md` (otros `docs/PLAN_*.md` son históricos).
 
-## 5.2 Caja cobrada + integridad almacén (verificado 2026-11-16, prod)
-- **`business_balances.current_balance`** = caja **cobrada** (trigger en `paid_amount` / abonos); UI «Caja cobrada» en Dashboard, Reportes, `PositionPanel`, `buildPosition` (`src/utils/financials.js`). CxC/CxP solo informativos.
-- **Cuentas de caja (2026-11-16):** tabla `accounts` + `transactions.account_id`; saldos por cuenta = `opening_balance` + paid firmado; **no** cambia `business_balances`.
-- **Panel vs sueldos (2026-11-26):** las gráficas del inicio leen `transactions` (por la moneda elegida en el panel) y las queries llevan `staleTime: Infinity`. La plantilla `recurring_transactions` no entra en el donut. Al guardar la plantilla, `alignRecurringPostings` reescribe monto y moneda de los pagos ya generados en período abierto (`details.recurring_id`) e invalida `['dashboard']`. Al entrar, `useRepairRecurringPostings` solo corrige la moneda cuando el monto sigue igual.
-- **Cierre de período en almacén:** `assert_period_open_for_date` en `register_stock_movement`, `post_warehouse_document`, `create_and_post_quick_movement`, `reverse_warehouse_document`, `create_count_adjustment` (migraciones `20261109_p0_006*`).
-- **WMS — decisión E1 (2026-11-16):** stock oficial = **`products.stock` + documentos/comprobantes**. FEFO/ubicaciones/`LocationsPanel`/reservas siguen **ocultos** hasta demanda; no cablear `stock_balances` ahora.
-- **Impuesto + PDF (2026-11-16):** `tax_rate`/`tax_amount`/`document_folio`; RPC `allocate_receipt_folio`; tasa 0 (Cuba) oculta campos.
-- **Conteo físico:** `create_count_adjustment` bloquea fila (`FOR UPDATE`); diff desde stock real; `stale_snapshot` si el cliente traía stock viejo (`20261110_p0_007`).
-- Auditoría y estado: `canvases/gestia-p0-security-audit.canvas.tsx`, `docs/PENDIENTES_POR_FASES.md`, `docs/PLAN_SIGUIENTE_VALOR.md`.
-
-## 5.3 Pagos Premium (F1–F8, verificado 2026-11-10)
-- **Estado del ciclo:** `get_effective_plan_state` (ok / due_soon / grace / blocked / free); banner en `SidebarLayout`; `AccountGate` + `/pago-atrasado`.
-- **Usuario:** solicitud manual (`PlansPanel`), historial `PaymentHistory` en `/cuenta/plan` (`get_my_payments`).
-- **Admin:** `/admin/planes` — solicitudes, negocios, **Equipo** (`admin_list_team_members`), pagos/fechas, suspender/eliminar (`adminUsers.js`).
-- **QA F8:** `docs/PLAN_PAGOS_F8_QA.md` (checklist manual pendiente; advisor prod 0 ERROR).
-
-## 6. Supabase
-- Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
-- **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
-  - `supabase/disable_rls.sql` y `migrations/20260301_grant_all_public.sql` → posible **RLS deshabilitado / GRANT ALL a public** (riesgo de seguridad grave si está en prod).
-  - Muchísimos `fix_*_rls*` y `fix_rls_recursion` → políticas RLS inestables/recursivas en el pasado.
-  - Fechas inconsistentes (`20240201` … `20260207`) y archivos sin prefijo de fecha → orden de aplicación poco claro.
-
-## 7. Estado de salud (verificado 2026-11-10)
-- **Lint** (`npm run lint` = `eslint .`): ⚠️ revisar periódicamente (hubo errores preexistentes en otros módulos nov 2026).
-- **Build** (`npm run build`): ✅ con code-splitting (Sesión 9); revalidar tras cambios grandes.
-- **Tests** (`npx vitest run`): ~380+ pasan; suite completa puede necesitar `NODE_OPTIONS=--max-old-space-size=8192` y arreglos puntuales (`PlansPanel`, etc.).
-- `caniuse-lite` desactualizado (warning menor): `npx update-browserslist-db@latest`.
-
-## 8. Comandos
+## 10. Tests y comandos
 ```bash
-npm run dev       # Vite dev server (localhost) — SIEMPRE probar aquí antes de aprobar
-npm run build     # build de producción
-npm run preview   # previsualizar el build
-npm run lint      # eslint .
-npx vitest run    # tests una sola vez (NO usar --reporter=basic: vitest 4 no lo soporta)
+npm run dev        # Vite dev server
+npm run build      # build prod (code-splitting)
+npm run lint       # eslint . (hay errores preexistentes en otros módulos)
+npx vitest run <ruta>   # preferir tests puntuales; NO usar --reporter=basic
+NODE_OPTIONS=--max-old-space-size=8192 npx vitest run   # suite completa (~100 archivos, jsdom lento)
 ```
+- Tests junto al código (`*.test.js[x]`) + integración en `src/tests/` (setup `src/tests/setupTests.js`, timeout 15 s).
+- SQL de verificación: `supabase/tests/`. Guía E2E playwright: `e2e/fx/README.md`.
 
-## 9. Cómo trabajar en este proyecto (preferencias de Roberto)
-1. **Nada por memoria.** Investigar/leer el código real y, cuando aplique, **buscar buenas prácticas en la web** y citarlas.
-2. **Verificar de forma adversarial** ("council"): confirmar cada hallazgo en el código antes de afirmarlo.
-3. **Probar en `localhost` SIEMPRE.** Si se añade un botón o acción, **probarlo** antes de marcarlo como terminado.
-4. **Buscar la ruta más simple** al resultado deseado.
-5. **UX para no técnicos** + **aspecto premium**: gráficas con animación, color con significado (gastos rojo / ingresos verde), respetar **modo claro/oscuro**.
-6. Cuentas: **Supabase, GitHub, Netlify** (ver `CONEXIONES.md`). Secretos en `.env` / `.env.tooling` (gitignored), nunca en código.
-7. Responder a Roberto en **español**.
-8. **UI MOBILE-FIRST y PIXEL-PERFECT (regla dura).** Diseñar primero para móvil (~360–414 px) y luego escalar a desktop. En **toda** vista/cambio de UI hay que garantizar: nada **solapado**, nada **fuera de los límites de su contenedor** (sin overflow horizontal), todo **alineado**, y los campos de un mismo grupo con la **misma altura** (no unos más altos que otros). Usar grids/flex responsivos (apilar en móvil), respetar modo claro/oscuro y tokens de color. **Verificar SIEMPRE en localhost a ancho móvil y desktop** (Preview MCP `preview_resize`) antes de marcar ✅: el comportamiento esperado es ser experto UX/UI a nivel pixel-perfect.
-
-## 10. Archivos guía del repo
-- `CONEXIONES.md` — dónde poner las llaves de Supabase/GitHub/Netlify.
-- `README.md`, `DESIGN.md`, `DOCUMENTACION_VISUAL.md`, `Especificacion_Almacen.md`, `INTEGRACION_PERMISOS.md`.
-- `docs/PLAN_DE_TRABAJO.md` — **plan priorizado vigente** (auditoría council 2026-06-17: 1 crítico, 29 altos, 35 medios, 39 bajos). Empezar aquí.
-- `docs/PLAN_*.md` (RBAC, arquitectura, downgrade, admin panel).
+## 11. Producción
+- **Supabase** prod: proyecto `obsxmmwrzsaahjmlhtxd`. ~137 migraciones locales; no todas registradas en remoto (aplicadas por MCP). Advisor: 0 ERROR (2026-11).
+- Edge Functions: `ai-tools`, `notify-admin-new-user`, `appointment-notification`.
+- **Netlify**: SPA con `public/_redirects` (`/* /index.html 200`). Repo GitHub `rverdecias94/FinanSys` (rama `main`).
+- Storage `transaction-images` multi-tenant (auditoría P0, test en `supabase/tests/`).
+- Docs de apoyo: `CONEXIONES.md`, `DESIGN.md`, `Especificacion_Almacen.md`, `INTEGRACION_PERMISOS.md`, `docs/PLAN_PAGOS_PREMIUM.md`.
