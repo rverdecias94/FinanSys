@@ -126,11 +126,12 @@ export function registerMutationDefaults(queryClient) {
 
   queryClient.setMutationDefaults(PAYMENT_CREATE_KEY, {
     mutationFn: async (vars) => {
-      const { transactionId, amount, userId, businessId, client_uuid, method, note } = vars || {}
+      const { transactionId, amount, userId, businessId, client_uuid, method, note, fx_units_per_base } = vars || {}
       return registerPayment(transactionId, amount, userId, businessId, {
         method: method || null,
         note: note || null,
         clientUuid: client_uuid || null,
+        fxUnitsPerBase: fx_units_per_base ?? null,
       })
     },
   })

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, onlineManager, useIsRestoring } from '@tanstack/react-query'
-import { listTransactions, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions } from '@/services/finanzas'
+import { listTransactions, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions, reverseSale } from '@/services/finanzas'
 import { listProductsForSelection } from '@/services/almacen'
 import { listContacts } from '@/services/contacts'
 import { listAccounts } from '@/services/accounts'
@@ -15,6 +15,9 @@ import { useBusiness } from '@/context/BusinessContext'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { PermissionGuard, usePermissionCheck, ActionButtons } from '@/components/common/PermissionGuard'
+import { usePermissions } from '@/context/PermissionContext'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
+import { canVoidSale } from '@/utils/voidSale'
 import { TransactionModal } from '@/components/finanzas/TransactionModal'
 import { RecurringPanel } from '@/components/finanzas/RecurringPanel'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -88,6 +91,7 @@ export default function FinanzasMejorado() {
   const { checkLimit, recordUsage, getRemainingUsage } = useSubscription()
   const { businessCurrencies, formatCurrency } = useCurrency()
   const { canView, canEdit, canCreate, canExport, loading: permissionLoading } = usePermissionCheck()
+  const { hasPermission, isOwner } = usePermissions()
   const { closedThrough, isDateLocked } = usePeriodLock()
   const queryClient = useQueryClient()
   const isRestoring = useIsRestoring()
@@ -102,6 +106,8 @@ export default function FinanzasMejorado() {
   const [contactFilter, setContactFilter] = useState('all')
   const [dateFilter, setDateFilter] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
+  const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
+  const canReverseSale = canEdit('finanzas') && (isOwner || hasPermission('warehouse.move'))
 
   const userId = session?.user?.id
   const clearPayrollDeepLink = useCallback(() => {
@@ -416,6 +422,28 @@ export default function FinanzasMejorado() {
     },
   })
 
+  const voidMutation = useMutation({
+    mutationFn: (id) => reverseSale(id),
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['filteredTotals'] })
+      queryClient.invalidateQueries({ queryKey: ['warehouse'] })
+      queryClient.invalidateQueries({ queryKey: ['aging'] })
+      queryClient.invalidateQueries({ queryKey: ['open-accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['open-accounts-count'] })
+      queryClient.invalidateQueries({ queryKey: ['balanceConfig'] })
+      setVoidConfirmOpen(false)
+      setModalOpen(false)
+      setSelectedTransaction(null)
+      notify.success(data?.idempotent
+        ? 'Esta venta ya estaba anulada.'
+        : 'Venta anulada. El producto volvió al almacén y la caja se actualizó.')
+    },
+    onError: (error) => notify.error(getSupabaseErrorMessage(error)),
+  })
+
   const handleTransactionSubmit = (rawPayload) => {
     const payload = serializeTransactionPayload(rawPayload)
     if (selectedTransaction?.id && !String(selectedTransaction.id).startsWith('pending-')) {
@@ -448,7 +476,7 @@ export default function FinanzasMejorado() {
     // Una venta de producto (S7) está ligada a Almacén (sale_items + COGS sellado):
     // editar el monto aquí desincronizaría el margen, así que se abre en solo lectura.
     if (transaction?.details?.sale) {
-      notify.info('Esta venta está ligada a Almacén; se abre en modo lectura. Para corregirla, registra un ajuste de inventario o una nueva operación.')
+      notify.info('Esta venta está ligada al almacén y se abre en lectura. Si el período está abierto, puedes anularla: el producto vuelve al stock y el dinero sale de la caja.')
       setSelectedTransaction({ ...transaction, readonly: true })
       setModalOpen(true)
       return
@@ -727,6 +755,7 @@ export default function FinanzasMejorado() {
         userId={userId}
         businessId={businessId}
         enabled={financeQueriesReady && canView('finanzas')}
+        canCreate={canCreate('finanzas')}
       />
 
       <RecurringPanel
@@ -802,11 +831,16 @@ export default function FinanzasMejorado() {
                 {/* Importe + categoría (izq.) y acciones (der.); 2ª fila en móvil */}
                 <div className="flex items-center justify-between gap-3 border-t pt-3 sm:shrink-0 sm:justify-end sm:gap-4 sm:border-0 sm:pt-0">
                   <div className="flex min-w-0 flex-col items-start gap-1 sm:items-end">
-                    <div className={`whitespace-nowrap font-semibold ${transaction.type === 'income' ? 'text-success' : 'text-destructive'
+                    <div className={`whitespace-nowrap font-semibold ${transaction.status === 'void'
+                      ? 'text-muted-foreground'
+                      : transaction.type === 'income' ? 'text-success' : 'text-destructive'
                       }`}>
-                      {transaction.type === 'income' ? '+' : '−'} {formatCurrency(transaction.amount, transaction.currency)}
+                      {transaction.status === 'void' ? '' : transaction.type === 'income' ? '+' : '−'} {formatCurrency(transaction.amount, transaction.currency)}
                     </div>
-                    <Badge variant="outline" className="max-w-full truncate">{transaction.category}</Badge>
+                    <div className="flex max-w-full flex-wrap items-center gap-1">
+                      <Badge variant="outline" className="max-w-full truncate">{transaction.category}</Badge>
+                      {transaction.status === 'void' && <Badge variant="secondary">Anulada</Badge>}
+                    </div>
                   </div>
 
                   <div className="flex shrink-0 items-center gap-1">
@@ -858,6 +892,27 @@ export default function FinanzasMejorado() {
         company={businessSettings?.company || null}
         userId={userId}
         businessId={businessId}
+        onVoidSale={
+          canReverseSale && canVoidSale(selectedTransaction, {
+            periodLocked: isDateLocked(selectedTransaction?.date),
+            online,
+          })
+            ? () => setVoidConfirmOpen(true)
+            : null
+        }
+      />
+      <ConfirmDialog
+        open={voidConfirmOpen}
+        onOpenChange={setVoidConfirmOpen}
+        title="Anular esta venta"
+        description="El producto vuelve al almacén y el dinero cobrado sale de la caja. Si estaba por cobrar, deja de aparecer como deuda. No es una devolución parcial."
+        confirmText="Anular venta"
+        tone="destructive"
+        loading={voidMutation.isPending}
+        onConfirm={() => {
+          if (selectedTransaction?.id == null) return
+          voidMutation.mutate(selectedTransaction.id)
+        }}
       />
     </div>
   )

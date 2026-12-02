@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { useMutation, useQuery, useQueryClient, onlineManager, useIsRestoring } from '@tanstack/react-query'
 import { Wallet, TrendingUp, TrendingDown, CalendarClock, AlertTriangle, HandCoins, Layers } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -17,6 +17,9 @@ import { useBusiness } from '@/context/BusinessContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { usePermissionCheck } from '@/components/common/PermissionGuard'
 import { listOpenAccounts, listAccountPayments, getAgingReport } from '@/services/finanzas'
+import { getRateForDate } from '@/services/exchangeRates'
+import { calcFxDiff, txHasFxDiff } from '@/utils/fxDiff'
+import { cn } from '@/lib/utils'
 import { AgingPanel } from '@/components/finanzas/AgingPanel'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
@@ -111,7 +114,11 @@ function AccountsList({ direction, userId, businessId, enabled, formatCurrency, 
 export default function CuentasMejorado() {
   const { session } = useSession()
   const { businessId, loading: businessLoading } = useBusiness()
-  const { formatCurrency } = useCurrency()
+  const { formatCurrency, businessCurrencies } = useCurrency()
+  const baseCurrencyCode = useMemo(
+    () => businessCurrencies?.find((c) => c.is_default)?.code ?? null,
+    [businessCurrencies],
+  )
   const { canView, loading: permissionLoading } = usePermissionCheck()
   const qc = useQueryClient()
   const userId = session?.user?.id
@@ -121,7 +128,31 @@ export default function CuentasMejorado() {
   const [tab, setTab] = useState('receivable')
   const [payTarget, setPayTarget] = useState(null)
   const [payAmount, setPayAmount] = useState('')
+  const [payFxRateInput, setPayFxRateInput] = useState('')
+  const fxRateInitializedRef = useRef(false)
   const requeueGuardRef = useRef(new Set())
+
+  const showFxSection = txHasFxDiff(payTarget, baseCurrencyCode)
+
+  const { data: todayFxRate } = useQuery({
+    queryKey: ['fx-rate-today', payTarget?.currency, businessId || userId],
+    queryFn: () => getRateForDate(payTarget.currency, null, userId, businessId),
+    enabled: showFxSection && !!payTarget?.currency,
+    staleTime: 5 * 60_000,
+  })
+
+  useEffect(() => {
+    if (!fxRateInitializedRef.current && todayFxRate != null && showFxSection) {
+      setPayFxRateInput(String(todayFxRate))
+      fxRateInitializedRef.current = true
+    }
+  }, [todayFxRate, showFxSection])
+
+  const fxDiffPreview = useMemo(() => {
+    if (!showFxSection) return null
+    const payRate = Number(String(payFxRateInput).replace(',', '.'))
+    return calcFxDiff(Number(payAmount), payTarget?.fx_units_per_base, payRate)
+  }, [showFxSection, payFxRateInput, payAmount, payTarget])
 
   useEffect(() => {
     if (!online || !userId || !businessId || businessLoading || isRestoring) return undefined
@@ -227,6 +258,8 @@ export default function CuentasMejorado() {
     }
     setPayTarget(t)
     setPayAmount(String(t.remaining ?? ''))
+    setPayFxRateInput('')
+    fxRateInitializedRef.current = false
   }
 
   const confirmPay = () => {
@@ -239,12 +272,14 @@ export default function CuentasMejorado() {
       notify.error('El abono excede el saldo pendiente')
       return
     }
+    const fxRate = showFxSection ? Number(String(payFxRateInput).replace(',', '.')) : null
     paymentMutation.mutate({
       transactionId: payTarget.id,
       amount,
       userId,
       businessId,
       client_uuid: genClientUuid(),
+      fx_units_per_base: fxRate && fxRate > 0 ? fxRate : null,
     })
   }
 
@@ -375,6 +410,57 @@ export default function CuentasMejorado() {
             />
             <p className="text-xs text-muted-foreground">Puedes registrar un abono parcial o el saldo completo.</p>
           </div>
+
+          {/* Sección diferencia de cambio — solo para transacciones en moneda no-base con tasa de factura */}
+          {showFxSection && (
+            <div className="rounded-md border bg-muted/10 p-3 space-y-3">
+              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
+                Diferencia de cambio
+              </p>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="grid gap-1">
+                  <Label className="text-xs text-muted-foreground">Tasa de factura</Label>
+                  <Input
+                    value={payTarget?.fx_units_per_base ?? ''}
+                    disabled
+                    className="h-9 text-sm tabular-nums bg-muted/40"
+                  />
+                  <p className="text-[11px] text-muted-foreground">
+                    {payTarget?.currency}/1 {baseCurrencyCode}
+                  </p>
+                </div>
+                <div className="grid gap-1">
+                  <Label htmlFor="pay-fx-rate" className="text-xs text-muted-foreground">
+                    Tasa al cobrar
+                  </Label>
+                  <Input
+                    id="pay-fx-rate"
+                    type="number"
+                    min="0.001"
+                    step="0.01"
+                    value={payFxRateInput}
+                    onChange={(e) => setPayFxRateInput(e.target.value)}
+                    className="h-9 text-sm tabular-nums"
+                    placeholder="Ej: 420"
+                  />
+                  <p className="text-[11px] text-muted-foreground">Precargada con tasa de hoy</p>
+                </div>
+              </div>
+              {fxDiffPreview?.type != null && (
+                <p className={cn(
+                  'text-sm font-semibold',
+                  fxDiffPreview.type === 'income' ? 'text-success' : 'text-destructive',
+                )}>
+                  {fxDiffPreview.type === 'income' ? '+' : '−'}
+                  {formatCurrency(fxDiffPreview.amountBase, baseCurrencyCode)}{' '}
+                  <span className="font-normal text-muted-foreground">
+                    ({fxDiffPreview.type === 'income' ? 'ganancia estimada' : 'pérdida estimada'})
+                  </span>
+                </p>
+              )}
+            </div>
+          )}
+
           <DialogFooter>
             <Button variant="outline" onClick={() => setPayTarget(null)}>Cancelar</Button>
             <Button onClick={confirmPay} loading={false}>Confirmar</Button>

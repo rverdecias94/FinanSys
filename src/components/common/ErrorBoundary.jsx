@@ -80,7 +80,7 @@ export class ErrorBoundary extends Component {
                 Detalles técnicos
               </summary>
               <pre className="mt-2 max-h-40 overflow-auto rounded-md bg-muted p-3 text-[11px] text-muted-foreground whitespace-pre-wrap break-words">
-                {String(this.state.error.message)}
+                {String(this.state.error.stack || this.state.error.message)}
               </pre>
             </details>
           )}

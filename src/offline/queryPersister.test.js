@@ -4,7 +4,7 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { QueryClient } from '@tanstack/react-query'
 import { persistQueryClientSave, persistQueryClientRestore } from '@tanstack/react-query-persist-client'
 import { clear } from 'idb-keyval'
-import { queryPersister, CACHE_BUSTER, CACHE_MAX_AGE } from './queryPersister'
+import { queryPersister, CACHE_BUSTER, CACHE_MAX_AGE, shouldPersistQuery } from './queryPersister'
 
 // Capa B: prueba que la persistencia en IndexedDB hace un ciclo completo real
 // (guardar → cliente nuevo vacío → rehidratar) y que el buster invalida correctamente.
@@ -47,5 +47,13 @@ describe('queryPersister (ciclo real en IndexedDB)', () => {
     })
 
     expect(restored.getQueryData(['transactions', 'demo'])).toBeUndefined()
+  })
+
+  it('shouldPersistQuery descarta listados infinitos sin `pages` y errores', () => {
+    const mk = (queryKey, status, data) => ({ queryKey, state: { status, data } })
+    expect(shouldPersistQuery(mk(['transactions', 'rl-infinite', 15], 'success', { data: [], count: 0 }))).toBe(false)
+    expect(shouldPersistQuery(mk(['transactions', 'rl-infinite', 15], 'success', { pages: [], pageParams: [] }))).toBe(true)
+    expect(shouldPersistQuery(mk(['transactions', 'rl-page', 1, 5], 'success', { data: [], count: 0 }))).toBe(true)
+    expect(shouldPersistQuery(mk(['transactions', 'rl-page', 1, 5], 'error', undefined))).toBe(false)
   })
 })

@@ -360,6 +360,7 @@ export async function registerPayment(transactionId, abono, userId, businessId, 
     p_method: options.method || null,
     p_note: options.note || null,
     p_client_uuid: options.clientUuid || null,
+    p_fx_units_per_base: options.fxUnitsPerBase ?? null,
   })
   if (error) throw error
   // S4: la actualización de la cuenta (paid_amount/status) la audita el trigger de BD.
@@ -407,6 +408,22 @@ export async function registerSale(payload, productId, qty, unitPrice, clientUui
   })
   if (error) throw error
   return data
+}
+
+// Anula una venta de almacén (RPC reverse_sale): repone stock, deja la caja
+// como si no se hubiera cobrado y marca la transacción anulada. La segunda
+// llamada con el mismo id no mueve el stock otra vez.
+export async function reverseSale(transactionId) {
+  const { data, error } = await supabase.rpc('reverse_sale', {
+    p_transaction_id: Number(transactionId),
+  })
+  if (error) throw error
+  return data
+}
+
+function movementTypeLabel(row) {
+  const base = row.type === 'income' ? 'Ingreso' : row.type === 'expense' ? 'Gasto' : (row.type || '')
+  return row.status === 'void' ? `${base} anulado` : base
 }
 
 // Cierre de período (S5): fecha (inclusive) hasta la cual los movimientos están
@@ -485,7 +502,7 @@ export async function exportTransactions({
     const body = rows.map(r => {
       const base = [
         r.date ? new Date(r.date).toLocaleString() : '',
-        r.type === 'income' ? 'Ingreso' : r.type === 'expense' ? 'Gasto' : (r.type || ''),
+        movementTypeLabel(r),
         r.category || '',
         r.amount ?? '',
       ]
@@ -499,7 +516,7 @@ export async function exportTransactions({
 
   const excelRows = rows.map(r => ({
     Fecha: r.date ? new Date(r.date).toLocaleString() : '',
-    Tipo: r.type === 'income' ? 'Ingreso' : r.type === 'expense' ? 'Gasto' : (r.type || ''),
+    Tipo: movementTypeLabel(r),
     Categoría: r.category || '',
     Monto: r.amount ?? '',
     ...(hasTax ? { Impuesto: r.tax_amount ?? 0, 'Tasa %': r.tax_rate ?? 0 } : {}),
@@ -519,8 +536,9 @@ export async function getFilteredTotals({ from, to, category, type, currency, co
 
   let q = supabase
     .from('transactions')
-    .select('amount, type, currency')
-    .eq('user_id', effectiveUserId) // Usar ID efectivo
+    .select('amount, type, currency, status')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
 
   if (from) q = q.gte('date', from)
   if (to) q = q.lte('date', to)
@@ -546,7 +564,8 @@ export function computeTotals(rows) {
   }
 
   for (const r of rows) {
-    // E2: type=transfer no es ingreso/gasto (evita contaminar flujo registrado).
+    // E2: type=transfer no es ingreso/gasto. Una venta anulada tampoco cuenta.
+    if (r.status === 'void') continue
     if (r.type !== 'income' && r.type !== 'expense') continue
     if (!totals[r.type][r.currency]) {
       totals[r.type][r.currency] = 0
@@ -638,8 +657,9 @@ export async function getMonthlySummary(userId, businessId, year, month) {
 
   const { data, error } = await supabase
     .from('transactions')
-    .select('type, currency, amount, category')
-    .eq('user_id', effectiveUserId) // Usar ID efectivo
+    .select('type, currency, amount, category, status')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
     .gte('date', startDate)
     .lt('date', endDate)
 
@@ -676,8 +696,9 @@ export async function getYearlySummary(userId, businessId, year, currency = 'all
 
   let query = supabase
     .from('transactions')
-    .select('type, currency, amount, date')
-    .eq('user_id', effectiveUserId) // Usar ID efectivo
+    .select('type, currency, amount, date, status')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
     .gte('date', startDate)
     .lt('date', endDate)
 
@@ -755,9 +776,10 @@ export async function updateBalanceConfig(userId, businessId, balances) {
 
     const { data: transactions, error: txError } = await supabase
       .from('transactions')
-      .select('amount, type')
-      .eq('user_id', effectiveUserId) // Usar ID efectivo
+      .select('amount, type, status')
+      .eq('user_id', effectiveUserId)
       .eq('currency', currency_code)
+      .neq('status', 'void')
 
     let totalIncome = 0
     let totalExpense = 0
@@ -819,15 +841,17 @@ export async function getDashboardStats(userId, businessId) {
   // Fetch transactions
   const { data: currentMonthData, error: currentError } = await supabase
     .from('transactions')
-    .select('amount, type, currency')
-    .eq('user_id', effectiveUserId) // Usar ID efectivo
+    .select('amount, type, currency, status')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
     .gte('date', startCurrentMonth)
     .lt('date', endCurrentMonth)
 
   const { data: prevMonthData, error: prevError } = await supabase
     .from('transactions')
-    .select('amount, type, currency')
-    .eq('user_id', effectiveUserId) // Usar ID efectivo
+    .select('amount, type, currency, status')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
     .gte('date', startPrevMonth)
     .lt('date', endPrevMonth)
 
@@ -837,7 +861,7 @@ export async function getDashboardStats(userId, businessId) {
 
   const sumAmounts = (transactions, type, currency) => {
     return transactions
-      .filter(t => t.type === type && t.currency === currency)
+      .filter(t => t.status !== 'void' && t.type === type && t.currency === currency)
       .reduce((acc, t) => acc + Number(t.amount), 0)
   }
 
@@ -919,8 +943,9 @@ export async function getFinancialDistribution(userId, businessId, type = 'all',
 
   let query = supabase
     .from('transactions')
-    .select('category, amount, currency, type')
-    .eq('user_id', effectiveUserId) // Usar ID efectivo
+    .select('category, amount, currency, type, status')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
     .gte('date', startDate)
     .lt('date', endDate)
 

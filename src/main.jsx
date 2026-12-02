@@ -14,7 +14,7 @@ import App from './App';
 import { ThemeProvider } from './context/ThemeContext';
 import { QueryClient, MutationCache, QueryCache, defaultShouldDehydrateMutation } from '@tanstack/react-query';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { queryPersister, CACHE_BUSTER, CACHE_MAX_AGE } from '@/offline/queryPersister';
+import { queryPersister, CACHE_BUSTER, CACHE_MAX_AGE, shouldPersistQuery } from '@/offline/queryPersister';
 import { clearLocalCache } from '@/offline/localCache';
 import { registerMutationDefaults } from '@/offline/mutationDefaults';
 import { setupSyncEngine } from '@/offline/syncEngine';
@@ -136,7 +136,7 @@ root.render(
             buster: CACHE_BUSTER,
             dehydrateOptions: {
               // Solo persistir queries con datos correctos (no errores/pendientes).
-              shouldDehydrateQuery: (query) => query.state.status === 'success',
+              shouldDehydrateQuery: shouldPersistQuery,
               // Outbox: persistir mutaciones pausadas (sin red) para sobrevivir al reload.
               shouldDehydrateMutation: defaultShouldDehydrateMutation,
             },

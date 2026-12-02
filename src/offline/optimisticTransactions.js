@@ -4,11 +4,19 @@
 const isTransactionsQuery = (query) =>
   Array.isArray(query.queryKey) && query.queryKey[0] === 'transactions'
 
-/** Anteponer fila; si no hay caché aún, sembrar listado desktop {data,count}. */
-function prependToListingData(old, row) {
+const isInfiniteKey = (key) => Array.isArray(key) && key.includes('rl-infinite')
+
+/**
+ * Anteponer fila; si no hay caché aún, sembrar listado desktop {data,count}.
+ * Las claves 'rl-infinite' (useInfiniteQuery) NUNCA se siembran con {data,count}:
+ * sin `pages` el observer revienta (getNextPageParam) y Finanzas muestra «Algo salió mal».
+ */
+function prependToListingData(old, row, key) {
+  const infinite = isInfiniteKey(key)
   if (!old) {
-    return { data: [row], count: 1 }
+    return infinite ? undefined : { data: [row], count: 1 }
   }
+  if (infinite && !Array.isArray(old.pages)) return old
   // Desktop (useQuery): { data, count }
   if (Array.isArray(old.data)) {
     if (old.data.some((t) => t.id === row.id || (row.client_uuid && t.client_uuid === row.client_uuid))) {
@@ -37,7 +45,7 @@ function prependToListingData(old, row) {
     }
     return { ...old, pages }
   }
-  return { data: [row], count: 1 }
+  return infinite ? old : { data: [row], count: 1 }
 }
 
 function patchListingRow(old, matcher, patch) {
@@ -188,18 +196,18 @@ export function applyOptimisticCreate(queryClient, row, { seedKeys = [] } = {}) 
   })
   if (existing.length === 0 && seedKeys.length > 0) {
     for (const key of seedKeys) {
-      queryClient.setQueryData(key, (old) => prependToListingData(old, row))
+      queryClient.setQueryData(key, (old) => prependToListingData(old, row, key))
     }
     return
   }
   for (const q of existing) {
-    queryClient.setQueryData(q.queryKey, (old) => prependToListingData(old, row))
+    queryClient.setQueryData(q.queryKey, (old) => prependToListingData(old, row, q.queryKey))
   }
   // Por si el listado activo aún no tiene data pero sí está en caché vacía.
   if (seedKeys.length > 0) {
     for (const key of seedKeys) {
       if (!queryClient.getQueryData(key)) {
-        queryClient.setQueryData(key, prependToListingData(undefined, row))
+        queryClient.setQueryData(key, prependToListingData(undefined, row, key))
       }
     }
   }
@@ -224,7 +232,7 @@ export function applyOptimisticOpenAccount(queryClient, row, { seedKeys = [] } =
   })
 
   const write = (key) => {
-    queryClient.setQueryData(key, (old) => prependToListingData(old, accountRow))
+    queryClient.setQueryData(key, (old) => prependToListingData(old, accountRow, key))
   }
 
   if (existing.length === 0 && seedKeys.length > 0) {

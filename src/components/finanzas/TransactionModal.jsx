@@ -6,7 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { Upload, Check, X, Eye, FileDown } from 'lucide-react'
+import { Upload, Check, X, Eye, FileDown, RotateCcw } from 'lucide-react'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { genClientUuid } from '@/offline/clientUuid'
 import { notify } from '@/services/notifications'
@@ -131,6 +131,7 @@ export function TransactionModal({
   company = null,
   userId = null,
   businessId = null,
+  onVoidSale = null,
 }) {
   const { ensureTodayFx } = useFxGate()
   const [isPreview, setIsPreview] = useState(false)
@@ -469,7 +470,9 @@ export function TransactionModal({
             )}
           </DialogTitle>
           <DialogDescription>
-            {recordPeriodLocked
+            {transaction?.status === 'void'
+              ? 'Esta venta está anulada. El producto volvió al almacén y el dinero ya no cuenta en la caja.'
+              : recordPeriodLocked
               ? 'Este movimiento pertenece a un período cerrado.'
               : effectiveReadonly
                 ? 'Detalle del movimiento financiero (solo lectura).'
@@ -1120,6 +1123,17 @@ export function TransactionModal({
             <DialogFooter className="gap-2 sm:gap-0 flex-col-reverse sm:flex-row sm:justify-end">
               {effectiveReadonly ? (
                 <>
+                  {isEditing && onVoidSale && (
+                    <Button
+                      type="button"
+                      variant="destructive"
+                      className="w-full sm:w-auto"
+                      onClick={onVoidSale}
+                    >
+                      <RotateCcw className="w-4 h-4 mr-2" />
+                      Anular venta
+                    </Button>
+                  )}
                   {isEditing && (
                     <Button
                       type="button"

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { registerSale } from '../services/finanzas'
+import { registerSale, reverseSale, computeTotals } from '../services/finanzas'
 import { supabase } from '@/config/supabase'
 
 // S7 — la venta es atómica server-side (RPC register_sale). Aquí se verifica el
@@ -54,5 +54,24 @@ describe('registerSale (S7)', () => {
   it('propaga el error de la RPC (p. ej. stock insuficiente)', async () => {
     mockState.rpcResult = { data: null, error: { message: 'Stock insuficiente para la venta' } }
     await expect(registerSale({}, '5', 100, 50)).rejects.toMatchObject({ message: 'Stock insuficiente para la venta' })
+  })
+
+  it('anula la venta llamando a reverse_sale', async () => {
+    mockState.rpcResult = { data: { transaction_id: 9, idempotent: false, restored_qty: 2 }, error: null }
+    const data = await reverseSale('9')
+    expect(supabase.rpc).toHaveBeenCalledWith('reverse_sale', { p_transaction_id: 9 })
+    expect(data.restored_qty).toBe(2)
+  })
+})
+
+describe('computeTotals deja fuera la venta anulada', () => {
+  it('no suma un ingreso con status void', () => {
+    const totals = computeTotals([
+      { type: 'income', currency: 'CUP', amount: 100, status: 'paid' },
+      { type: 'income', currency: 'CUP', amount: 40, status: 'void' },
+      { type: 'expense', currency: 'CUP', amount: 10, status: 'paid' },
+    ])
+    expect(totals.income.CUP).toBe(100)
+    expect(totals.expense.CUP).toBe(10)
   })
 })

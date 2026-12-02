@@ -104,4 +104,35 @@ describe('optimisticTransactions', () => {
     expect(data.data[0].created_at).toBeTruthy()
     expect(data.data[0].paid_amount).toBe(0)
   })
+
+  it('NO siembra {data,count} en una consulta infinita sin datos (regresión «Algo salió mal»)', () => {
+    const infiniteKey = ['transactions', { userId: 'a' }, 'rl-infinite', 15]
+    const pageKey = ['transactions', { userId: 'a' }, 'rl-page', 1, 5]
+    // Query infinita presente en caché pero sin datos (p. ej. deshabilitada en escritorio).
+    queryClient.getQueryCache().build(queryClient, { queryKey: infiniteKey })
+    const row = buildPendingTransactionRow(
+      { client_uuid: 'inf-1', amount: 3, currency: 'USD', category: 'Ventas', description: 'x', type: 'income', date: '2026-11-06' },
+      { userId: 'a', businessId: 'b' },
+    )
+    applyOptimisticCreate(queryClient, row, { seedKeys: [pageKey] })
+    expect(queryClient.getQueryData(infiniteKey)).toBeUndefined()
+    expect(queryClient.getQueryData(pageKey).data[0].id).toBe('pending-inf-1')
+  })
+
+  it('antepone en una consulta infinita que ya tiene páginas', () => {
+    const infiniteKey = ['transactions', { userId: 'a' }, 'rl-infinite', 15]
+    queryClient.setQueryData(infiniteKey, {
+      pages: [{ data: [{ id: 1 }], count: 1 }],
+      pageParams: [1],
+    })
+    const row = buildPendingTransactionRow(
+      { client_uuid: 'inf-2', amount: 3, currency: 'USD', category: 'Ventas', description: 'x', type: 'income', date: '2026-11-06' },
+      { userId: 'a', businessId: 'b' },
+    )
+    applyOptimisticCreate(queryClient, row)
+    const data = queryClient.getQueryData(infiniteKey)
+    expect(Array.isArray(data.pages)).toBe(true)
+    expect(data.pages[0].data[0].id).toBe('pending-inf-2')
+    expect(data.pages[0].count).toBe(2)
+  })
 })

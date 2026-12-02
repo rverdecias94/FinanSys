@@ -99,3 +99,64 @@ export function pickDefaultAccount(accounts, currencyCode) {
   const named = forCur.find((a) => a.name === defaultCashAccountName(code))
   return named || forCur[0]
 }
+
+// ─── Transferencias internas ──────────────────────────────────────────────
+
+export async function listAccountTransfers({ userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { data, error } = await supabase
+    .from('account_transfers')
+    .select('*')
+    .eq('user_id', effectiveUserId)
+    .order('date', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(100)
+  if (error) throw error
+  return data || []
+}
+
+export async function createAccountTransfer({
+  fromAccountId, toAccountId, amount, date, note, clientUuid,
+} = {}, userId, businessId) {
+  const { data, error } = await supabase.rpc('create_account_transfer', {
+    p_from_account_id: Number(fromAccountId),
+    p_to_account_id: Number(toAccountId),
+    p_amount: Number(amount),
+    p_date: date || null,
+    p_note: note || null,
+    p_client_uuid: clientUuid || null,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function voidAccountTransfer(transferId, userId, businessId) {
+  const { data, error } = await supabase.rpc('void_account_transfer', {
+    p_transfer_id: Number(transferId),
+  })
+  if (error) throw error
+  return data
+}
+
+/** Saldos por cuenta incluyendo transferencias internas. */
+export async function listAccountBalancesWithTransfers({ userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const [accounts, txsRes, trRes] = await Promise.all([
+    listAccounts({ userId, businessId, activeOnly: true }),
+    supabase
+      .from('transactions')
+      .select('id, account_id, type, paid_amount')
+      .eq('user_id', effectiveUserId),
+    supabase
+      .from('account_transfers')
+      .select('id, from_account_id, to_account_id, amount, status')
+      .eq('user_id', effectiveUserId),
+  ])
+  if (txsRes.error) throw txsRes.error
+  if (trRes.error) throw trRes.error
+
+  return accounts.map((account) => ({
+    ...account,
+    balance: balanceForAccount(account, txsRes.data || [], trRes.data || []),
+  }))
+}

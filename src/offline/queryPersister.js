@@ -20,7 +20,22 @@ export const queryPersister = createAsyncStoragePersister({
 // Versión de la caché persistida. SUBIR este valor si cambia la FORMA de los datos
 // de alguna query (invalida la caché vieja y evita rehidratar estructuras incompatibles).
 // v3: dateKey estable en Finanzas (sin label) + defaults de lectura offline.
-export const CACHE_BUSTER = 'gestia-rq-v3'
+// v4: purga cachés con consultas infinitas ('rl-infinite') sin `pages` ({data,count}
+//     sembrado por error) que hacían caer Finanzas con «Algo salió mal».
+export const CACHE_BUSTER = 'gestia-rq-v4'
+
+/**
+ * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,
+ * sus datos tienen la forma { pages: [], pageParams: [] } (si no, rehidratarla rompe la app).
+ */
+export function shouldPersistQuery(query) {
+  if (query.state.status !== 'success') return false
+  const key = query.queryKey
+  if (Array.isArray(key) && key.includes('rl-infinite')) {
+    return Array.isArray(query.state.data?.pages)
+  }
+  return true
+}
 
 // Cuánto tiempo se considera válida la caché persistida (y cuánto sobrevive en
 // memoria: gcTime). 7 días: suficiente para trabajar offline varios días.
