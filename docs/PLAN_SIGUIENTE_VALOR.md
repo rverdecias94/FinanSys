@@ -26,6 +26,7 @@
 | **QA manual Pagos Premium F8** | ✅ Cerrado por Roberto (2026-12-02) | No |
 | Drill-down en Finanzas | ✅ Hecho en esta rama (consulta paginada + modal readonly) | No |
 | FX realizada / reversa de venta | ✅ Migraciones y flujos presentes | No |
+| **Catálogo público + solicitudes manuales** | 🟡 Código local; migración pendiente de aplicar | Sí, completar despliegue y smoke |
 | Módulo nómina/empleados RRHH | ⬜ No existe (solo categoría “Nómina” + Equipo=RBAC) | **No ahora**; puente vía recurrentes |
 
 Actualizado 2026-12-02: en prod existen `accounts`, `transactions.account_id` / `tax_rate` /
@@ -182,6 +183,28 @@ caducidad). No se cablea WMS en esta oleada.
 
 ---
 
+### Fase I — Catálogo público con solicitudes manuales · 🟡 · 🔑 BD
+
+**Estado:** implementación local en esta rama. La migración `20261202214754_public_catalog_manual_orders.sql`
+debe aplicarse antes de probar el flujo contra Supabase; no está confirmada en producción.
+
+**Alcance:** página pública `/catalogo/:slug`, productos habilitados para venta, precio y stock
+orientativo, solicitud con nombre/contacto, y bandeja del propietario para aceptar o rechazar.
+Las líneas guardan snapshots de nombre, precio y moneda.
+
+**Seguridad:** RPC pública por slug devuelve solo nombre comercial y campos permitidos de productos.
+Las solicitudes se insertan por RPC con validación server-side; lectura de solicitudes y líneas queda
+restringida al propietario. No se concede acceso anónimo directo a tablas.
+
+**No incluye:** pago online, venta contable, reserva/descuento de stock, envío, factura electrónica,
+ni publicación automática de teléfono/correo del perfil.
+
+**Criterio de hecho:** aplicar migración en preview, comprobar anon no puede leer tablas ni productos
+directamente, enviar solicitud pública, verla en la bandeja del propietario, cambiar su estado y
+confirmar que no crea transacción ni modifica existencias. Revisar móvil (~390 px) y desktop.
+
+---
+
 ### Fase H — Nómina / RRHH completa (futuro, no calendarizar aún) · ⚪ · ⏱️ L
 
 Solo si Fase C se usa de verdad y el mercado pide aportes/legal:
@@ -203,6 +226,7 @@ Hasta entonces: **Equipo** sigue siendo solo acceso al sistema.
 | 5 | **D** Impuesto + PDF | Base fiscal / profesionalización |
 | 6 | **F** Escáner / pulido | Nice-to-have operativo |
 | 7 | **G** Stretch | Cuando el core esté estable |
+| 8 | **I** Catálogo público manual | Abrir canal de pedidos sin pasarela ni efectos contables automáticos |
 | ∞ | **H** Nómina completa | Bajo demanda |
 
 ---

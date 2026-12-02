@@ -37,7 +37,8 @@ FX realizada; `reverse_sale`. C4 (adjuntos offline) está excluido intencionalme
 4. ✅ **Fase E1 — WMS** (2026-11-16) — stock oficial = `products.stock`; no cablear.
 5. ✅ **Fase D — Impuesto + PDF/folio** (2026-11-16).
 6. **✅ Fases F–G** — drill-down financiero integrado en esta rama; escáner sigue opcional.
-7. **⚪ Fase H** — nómina/RRHH completa: solo bajo demanda.
+7. 🟡 **Fase I — Catálogo público con solicitudes manuales** — código local; falta aplicar migración y hacer smoke en preview. Sin pago, venta ni reserva de stock.
+8. **⚪ Fase H** — nómina/RRHH completa: solo bajo demanda.
 
 Smoke opcional post-deploy: adjuntos, abono → caja, período cerrado → movimiento bloqueado, conteo
 con stock cambiado en pantalla (`stale_snapshot`).
