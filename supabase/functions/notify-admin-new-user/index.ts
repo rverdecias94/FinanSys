@@ -10,6 +10,9 @@ const corsHeaders = {
 
 type Body = {
   test?: boolean
+  // 'plan_request' = aviso de solicitud de plan/renovación (trigger en plan_change_requests)
+  kind?: string | null
+  request_id?: string | null
   user_id?: string | null
   email?: string | null
   plan_id?: string | null
@@ -108,6 +111,128 @@ function hookSecretOk(req: Request): boolean {
   return Boolean(got) && got === expected
 }
 
+const PLAN_NAMES: Record<string, string> = {
+  free: 'Plan Inicial',
+  premium: 'Plan Negocio',
+  ultra: 'Plan Élite',
+}
+const CYCLE_NAMES: Record<string, string> = {
+  monthly: 'mensual',
+  quarterly: 'trimestral',
+  semiannual: 'semestral',
+  annual: 'anual',
+}
+
+// Envía el payload a todos los dispositivos de los system_admins.
+async function pushToAdmins(
+  adminClient: ReturnType<typeof createClient>,
+  payload: string,
+) {
+  const { data: admins, error: adminsErr } = await adminClient
+    .from('system_admins')
+    .select('user_id')
+  if (adminsErr) return { error: adminsErr.message }
+
+  const adminIds = (admins || []).map((a: { user_id: string }) => a.user_id).filter(Boolean)
+  if (adminIds.length === 0) return { sent: 0, reason: 'no_admins' }
+
+  const { data: subs, error: pushErr } = await adminClient
+    .from('push_subscriptions')
+    .select('id, endpoint, p256dh, auth, user_id')
+    .in('user_id', adminIds)
+  if (pushErr) return { error: pushErr.message }
+  if (!subs?.length) return { sent: 0, reason: 'no_push_subscriptions' }
+
+  const vapidKeys = await loadVapidKeys()
+  const appServer = await webpush.ApplicationServer.new({
+    contactInformation: Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@gestia.app',
+    vapidKeys,
+  })
+
+  let sent = 0
+  const failures: Array<{ id: string; error: string }> = []
+  for (const row of subs) {
+    try {
+      const subscriber = appServer.subscribe({
+        endpoint: row.endpoint,
+        keys: { p256dh: row.p256dh, auth: row.auth },
+      })
+      await subscriber.pushTextMessage(payload, {
+        ttl: 60 * 60 * 12,
+        urgency: webpush.Urgency.High,
+      })
+      sent += 1
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err)
+      failures.push({ id: row.id, error: message })
+      const gone =
+        (err instanceof webpush.PushMessageError && err.isGone()) ||
+        /410|gone|unsubscribed/i.test(message)
+      if (gone) {
+        await adminClient.from('push_subscriptions').delete().eq('id', row.id)
+      }
+    }
+  }
+  return { sent, devices: subs.length, failures: failures.length ? failures : undefined }
+}
+
+// Aviso de solicitud de plan / renovación (solo desde el trigger de BD).
+async function handlePlanRequest(
+  adminClient: ReturnType<typeof createClient>,
+  requestId: string,
+) {
+  const { data: req, error: reqErr } = await adminClient
+    .from('plan_change_requests')
+    .select(
+      'id, business_id, requested_plan_id, current_plan_id, billing_cycle, requested_amount, contact_name, contact_email, status, admin_notified_at',
+    )
+    .eq('id', requestId)
+    .maybeSingle()
+  if (reqErr) return json({ error: reqErr.message }, 400)
+  if (!req) return json({ skipped: true, reason: 'request_not_found' }, 200)
+  if (req.status !== 'pending') return json({ skipped: true, reason: 'not_pending' }, 200)
+  if (req.admin_notified_at) return json({ skipped: true, reason: 'already_notified' }, 200)
+
+  const { data: marked, error: markErr } = await adminClient
+    .from('plan_change_requests')
+    .update({ admin_notified_at: new Date().toISOString() })
+    .eq('id', requestId)
+    .is('admin_notified_at', null)
+    .select('id')
+  if (markErr) return json({ error: markErr.message }, 400)
+  if (!marked?.length) return json({ skipped: true, reason: 'already_notified' }, 200)
+
+  const { data: settings } = await adminClient
+    .from('business_settings')
+    .select('company')
+    .eq('user_id', req.business_id)
+    .maybeSingle()
+  const company = (settings?.company || {}) as { tradeName?: string; legalName?: string }
+  const businessName =
+    String(company.tradeName || company.legalName || '').trim() ||
+    req.contact_name ||
+    req.contact_email ||
+    'Un negocio'
+
+  const isRenewal = req.requested_plan_id === req.current_plan_id
+  const planName = PLAN_NAMES[req.requested_plan_id] || req.requested_plan_id
+  const cycle = CYCLE_NAMES[req.billing_cycle] || req.billing_cycle || ''
+  const amount =
+    req.requested_amount != null ? ` · ${Number(req.requested_amount).toFixed(2)} USD` : ''
+
+  const payload = JSON.stringify({
+    title: isRenewal ? 'Gestia · solicitud de pago' : 'Gestia · solicitud de plan',
+    body: `${businessName} ${isRenewal ? 'quiere renovar' : 'solicita'} ${planName}${cycle ? ` (${cycle})` : ''}${amount}`,
+    url: '/admin/planes',
+    tag: `gestia-admin-plan-request-${req.id}`,
+    data: { request_id: req.id, business_id: req.business_id, is_renewal: isRenewal },
+  })
+
+  const result = await pushToAdmins(adminClient, payload)
+  if ('error' in result && result.error) return json({ error: result.error }, 400)
+  return json({ ok: true, kind: 'plan_request', ...result })
+}
+
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -145,6 +270,13 @@ serve(async (req) => {
         if (adminErr) return json({ error: adminErr.message }, 400)
         if (!isAdmin) return json({ error: 'Solo system admin puede enviar pruebas' }, 403)
       }
+    }
+
+    if (body.kind === 'plan_request') {
+      // Solo el trigger de BD (con secreto) puede pedir este aviso.
+      if (!fromHook) return json({ error: 'No autorizado' }, 403)
+      if (!body.request_id) return json({ error: 'Falta request_id' }, 400)
+      return await handlePlanRequest(adminClient, body.request_id)
     }
 
     const isTest = body.test === true && !fromHook
@@ -212,32 +344,6 @@ serve(async (req) => {
       }
     }
 
-    const { data: admins, error: adminsErr } = await adminClient
-      .from('system_admins')
-      .select('user_id')
-    if (adminsErr) return json({ error: adminsErr.message }, 400)
-
-    const adminIds = (admins || []).map((a) => a.user_id).filter(Boolean)
-    if (adminIds.length === 0) {
-      return json({ sent: 0, reason: 'no_admins' }, 200)
-    }
-
-    const { data: subs, error: pushErr } = await adminClient
-      .from('push_subscriptions')
-      .select('id, endpoint, p256dh, auth, user_id')
-      .in('user_id', adminIds)
-
-    if (pushErr) return json({ error: pushErr.message }, 400)
-    if (!subs?.length) {
-      return json({ sent: 0, reason: 'no_push_subscriptions' }, 200)
-    }
-
-    const vapidKeys = await loadVapidKeys()
-    const appServer = await webpush.ApplicationServer.new({
-      contactInformation: Deno.env.get('VAPID_SUBJECT') || 'mailto:admin@gestia.app',
-      vapidKeys,
-    })
-
     const title = isTest ? 'Gestia · prueba' : 'Gestia · nuevo usuario'
     const bodyText = isTest
       ? 'Si ves esto, los avisos push del admin funcionan.'
@@ -256,39 +362,14 @@ serve(async (req) => {
       },
     })
 
-    let sent = 0
-    const failures: Array<{ id: string; error: string }> = []
-
-    for (const row of subs) {
-      try {
-        const subscriber = appServer.subscribe({
-          endpoint: row.endpoint,
-          keys: { p256dh: row.p256dh, auth: row.auth },
-        })
-        await subscriber.pushTextMessage(payload, {
-          ttl: 60 * 60 * 12,
-          urgency: webpush.Urgency.High,
-        })
-        sent += 1
-      } catch (err) {
-        const message = err instanceof Error ? err.message : String(err)
-        failures.push({ id: row.id, error: message })
-        const gone =
-          (err instanceof webpush.PushMessageError && err.isGone()) ||
-          /410|gone|unsubscribed/i.test(message)
-        if (gone) {
-          await adminClient.from('push_subscriptions').delete().eq('id', row.id)
-        }
-      }
-    }
+    const result = await pushToAdmins(adminClient, payload)
+    if ('error' in result && result.error) return json({ error: result.error }, 400)
 
     return json({
       ok: true,
       test: isTest,
-      sent,
-      devices: subs.length,
+      ...result,
       source: fromHook ? 'hook' : body.source || 'client',
-      failures: failures.length ? failures : undefined,
       email: targetEmail || null,
     })
   } catch (err) {
