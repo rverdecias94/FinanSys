@@ -225,15 +225,3 @@ export function fxPromptForPair(baseCode, quoteCode) {
   }
   return { invert: base === FX_ANCHOR, label: fxCupLabel(quote), hint: `${FX_ANCHOR} por cada ${quote}` }
 }
-
-export function fxDisplayFromStored(stored, invert) {
-  const n = Number(stored)
-  if (!Number.isFinite(n) || n <= 0) return ''
-  return roundDisplay(invert ? 1 / n : n)
-}
-
-export function fxStoredFromDisplay(display, invert) {
-  const n = Number(display)
-  if (!Number.isFinite(n) || n <= 0) return null
-  return roundStored(invert ? 1 / n : n)
-}
