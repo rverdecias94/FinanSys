@@ -553,6 +553,35 @@ export async function getFilteredTotals({ from, to, category, type, currency, co
   return computeTotals(data)
 }
 
+// Drill-down (A.3): filas que componen los totales de Finanzas. MISMOS filtros
+// que getFilteredTotals (sin anuladas) para que la suma cuadre con la tarjeta.
+// Un período de una PYME cabe holgado; el tope evita respuestas desmedidas.
+export const DRILLDOWN_MAX_ROWS = 2000
+
+export async function listDrilldownTransactions({ from, to, category, type, currency, contactId, userId, businessId }) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+
+  let q = supabase
+    .from('transactions')
+    .select('id, date, description, category, amount, currency, type, status, paid_amount, due_date, contact_id')
+    .eq('user_id', effectiveUserId)
+    .neq('status', 'void')
+    .in('type', type ? [type] : ['income', 'expense'])
+    .order('date', { ascending: false })
+    .order('id', { ascending: false })
+    .limit(DRILLDOWN_MAX_ROWS)
+
+  if (from) q = q.gte('date', from)
+  if (to) q = q.lte('date', to)
+  if (category) q = q.eq('category', category)
+  if (currency) q = q.eq('currency', currency)
+  if (contactId) q = q.eq('contact_id', contactId)
+
+  const { data, error } = await q
+  if (error) throw error
+  return data || []
+}
+
 export function computeTotals(rows) {
   // Dynamic totals: { income: { USD: 0, CUP: 0, ... }, expense: { USD: 0, ... } }
   // To keep backward compatibility or easy usage, we might flatten it or return structured object
