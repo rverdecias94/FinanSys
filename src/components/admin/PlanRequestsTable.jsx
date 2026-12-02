@@ -58,9 +58,14 @@ export function PlanRequestsTable({
         </div>
 
         <div className="flex items-center justify-between gap-3 border-t pt-3 sm:shrink-0 sm:justify-end sm:gap-4 sm:border-0 sm:pt-0">
-          <Badge variant={statusVariant(r.status)} className="capitalize">
-            {r.status}
-          </Badge>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {r.requested_plan_id && r.requested_plan_id === r.current_plan_id && (
+              <Badge variant="outline">Renovación</Badge>
+            )}
+            <Badge variant={statusVariant(r.status)} className="capitalize">
+              {r.status}
+            </Badge>
+          </div>
           <div className="flex shrink-0 items-center gap-1">
             <Button variant="outline" size="icon" onClick={() => onView?.(r)}>
               <Eye className="h-4 w-4" />
