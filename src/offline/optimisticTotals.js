@@ -12,17 +12,27 @@ function bumpMap(map = {}, currency, delta) {
  * No inventa filas nuevas de moneda si el filtro activo no las incluiría:
  * solo suma sobre la estructura ya cacheada o siembra income/expense mínimos.
  */
-export function applyOptimisticFilteredTotals(queryClient, { type, amount, currency }) {
+export function applyOptimisticFilteredTotals(queryClient, { type, amount, currency, status, paid_amount }) {
   if (!queryClient || (type !== 'income' && type !== 'expense')) return
   const amt = Number(amount) || 0
   if (!amt) return
+  const isOpen = status === 'pending' || status === 'partial'
+  const open = isOpen ? Math.max(0, amt - (Number(paid_amount) || 0)) : 0
   queryClient.setQueriesData(
     { predicate: (q) => Array.isArray(q.queryKey) && q.queryKey[0] === 'filteredTotals' },
     (old) => {
       const base = old && typeof old === 'object'
-        ? { income: { ...(old.income || {}) }, expense: { ...(old.expense || {}) } }
-        : { income: {}, expense: {} }
+        ? {
+          income: { ...(old.income || {}) },
+          expense: { ...(old.expense || {}) },
+          pending: {
+            income: { ...(old.pending?.income || {}) },
+            expense: { ...(old.pending?.expense || {}) },
+          },
+        }
+        : { income: {}, expense: {}, pending: { income: {}, expense: {} } }
       base[type] = bumpMap(base[type], currency, amt)
+      if (open) base.pending[type] = bumpMap(base.pending[type], currency, open)
       return base
     },
   )

@@ -8,7 +8,7 @@ import { listAccounts } from '@/services/accounts'
 import { getBusinessSettings } from '@/services/businessSettings'
 import { AccountBalancesCard } from '@/components/finanzas/AccountBalancesCard'
 import { Button } from '@/components/ui/button'
-import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye } from 'lucide-react'
+import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock } from 'lucide-react'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
@@ -253,6 +253,8 @@ export default function FinanzasMejorado() {
             type: row.type,
             amount: row.amount,
             currency: row.currency,
+            status: row.status,
+            paid_amount: row.paid_amount,
           })
           applyOptimisticDashboardStats(queryClient, {
             type: row.type,
@@ -515,12 +517,20 @@ export default function FinanzasMejorado() {
     summaryCurrencies.map(code => {
       const income = Number(filteredTotals?.income?.[code] || 0)
       const expense = Number(filteredTotals?.expense?.[code] || 0)
+      // Parte de los totales que aún no se ha cobrado / pagado (CxC/CxP abiertas).
+      const pendingIncome = Number(filteredTotals?.pending?.income?.[code] || 0)
+      const pendingExpense = Number(filteredTotals?.pending?.expense?.[code] || 0)
+      const net = income - expense
 
       return {
         code,
         income,
         expense,
-        net: income - expense
+        net,
+        pendingIncome,
+        pendingExpense,
+        // Neto contando solo lo ya cobrado y pagado.
+        settledNet: net - pendingIncome + pendingExpense,
       }
     })
   ), [filteredTotals, summaryCurrencies])
@@ -654,8 +664,16 @@ export default function FinanzasMejorado() {
             ) : (
               <div className="space-y-1">
                 {financeSummary.map(item => (
-                  <div key={item.code} className={`font-bold text-success break-words tabular-nums ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}>
-                    + {formatCurrency(item.income, item.code)}
+                  <div key={item.code}>
+                    <div className={`font-bold text-success break-words tabular-nums ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}>
+                      + {formatCurrency(item.income, item.code)}
+                    </div>
+                    {item.pendingIncome > 0 && (
+                      <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground" data-testid={`pending-income-${item.code}`}>
+                        <Clock className="mt-px h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
+                        <span className="break-words">Incluye <span className="tabular-nums font-medium text-foreground">{formatCurrency(item.pendingIncome, item.code)}</span> por cobrar</span>
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -674,8 +692,16 @@ export default function FinanzasMejorado() {
             ) : (
               <div className="space-y-1">
                 {financeSummary.map(item => (
-                  <div key={item.code} className={`font-bold text-destructive break-words tabular-nums ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}>
-                    − {formatCurrency(item.expense, item.code)}
+                  <div key={item.code}>
+                    <div className={`font-bold text-destructive break-words tabular-nums ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}>
+                      − {formatCurrency(item.expense, item.code)}
+                    </div>
+                    {item.pendingExpense > 0 && (
+                      <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground" data-testid={`pending-expense-${item.code}`}>
+                        <Clock className="mt-px h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
+                        <span className="break-words">Incluye <span className="tabular-nums font-medium text-foreground">{formatCurrency(item.pendingExpense, item.code)}</span> por pagar</span>
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>
@@ -694,11 +720,18 @@ export default function FinanzasMejorado() {
             ) : (
               <div className="space-y-1">
                 {financeSummary.map(item => (
-                  <div
-                    key={item.code}
-                    className={`font-bold break-words tabular-nums ${item.net >= 0 ? 'text-success' : 'text-destructive'} ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}
-                  >
-                    {formatCurrency(item.net, item.code)}
+                  <div key={item.code}>
+                    <div
+                      className={`font-bold break-words tabular-nums ${item.net >= 0 ? 'text-success' : 'text-destructive'} ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}
+                    >
+                      {formatCurrency(item.net, item.code)}
+                    </div>
+                    {(item.pendingIncome > 0 || item.pendingExpense > 0) && (
+                      <p className="mt-0.5 flex items-start gap-1 text-xs text-muted-foreground" data-testid={`settled-net-${item.code}`}>
+                        <Clock className="mt-px h-3 w-3 shrink-0 text-warning" aria-hidden="true" />
+                        <span className="break-words">Ya cobrado y pagado: <span className={`tabular-nums font-medium ${item.settledNet >= 0 ? 'text-success' : 'text-destructive'}`}>{formatCurrency(item.settledNet, item.code)}</span></span>
+                      </p>
+                    )}
                   </div>
                 ))}
               </div>

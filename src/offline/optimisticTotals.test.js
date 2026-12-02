@@ -18,6 +18,21 @@ describe('optimisticTotals', () => {
     expect(qc.getQueryData(['filteredTotals', { x: 1 }]).income.USD).toBe(15)
   })
 
+  it('suma la parte pendiente en filteredTotals.pending y conserva la existente', () => {
+    qc.setQueryData(['filteredTotals', { x: 1 }], {
+      income: { USD: 10 },
+      expense: {},
+      pending: { income: { USD: 4 }, expense: {} },
+    })
+    applyOptimisticFilteredTotals(qc, { type: 'income', amount: 20, currency: 'USD', status: 'partial', paid_amount: 5 })
+    applyOptimisticFilteredTotals(qc, { type: 'expense', amount: 7, currency: 'USD', status: 'paid', paid_amount: 7 })
+    const d = qc.getQueryData(['filteredTotals', { x: 1 }])
+    expect(d.income.USD).toBe(30)
+    expect(d.pending.income.USD).toBe(19)
+    expect(d.expense.USD).toBe(7)
+    expect(d.pending.expense.USD).toBeUndefined()
+  })
+
   it('actualiza dashboard stats balance e income', () => {
     qc.setQueryData(['dashboard', 'stats', 'u', 'b'], {
       balance: { USD: 100 },
