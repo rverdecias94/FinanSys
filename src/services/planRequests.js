@@ -130,3 +130,10 @@ export async function expirePastDueSubscriptions() {
   if (error) throw error
   return Number(data || 0)
 }
+
+// WhatsApp de cobro del admin (opcional). Lo lee /pago-atrasado.
+export async function getPaymentContact() {
+  const { data, error } = await supabase.rpc('get_payment_contact')
+  if (error) throw error
+  return { whatsapp: data?.whatsapp || null }
+}

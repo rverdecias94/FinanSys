@@ -46,6 +46,14 @@ export async function setBillingConfig({ reminderLeadDays, graceDays }) {
   return data
 }
 
+export async function setPaymentWhatsapp(whatsapp) {
+  const { data, error } = await supabase.rpc('admin_set_payment_whatsapp', {
+    p_whatsapp: whatsapp || null
+  })
+  if (error) throw error
+  return data
+}
+
 export async function setPaymentDate({ businessId, newPeriodEnd }) {
   const { data, error } = await supabase.rpc('admin_set_payment_date', {
     p_business_id: businessId,
