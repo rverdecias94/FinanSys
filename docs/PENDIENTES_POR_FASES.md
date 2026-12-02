@@ -130,6 +130,11 @@ F1–F8 están implementadas; QA manual F8 y verificación visual F5 confirmados
 4. **Permiso `inventory.move` huérfano:** P1.4 lo dejó sin uso y derivó su borrado a "limpieza P4", que
    no consta hecha. ¿Lo quitamos del catálogo?
 
+## WMS — Pendiente Fase WMS (E1-PENDING)
+- `get_warehouse_kpis()`: función SQL aplicada en prod, sin llamadas desde el frontend. Activar en fase WMS.
+- `warehouse_tasks`: tabla/estructura SQL aplicada en prod, sin uso desde el frontend. Activar en fase WMS.
+- Decisión E1 (2026-11-16): stock oficial = `products.stock` + documentos. FEFO/ubicaciones/reservas diferidos.
+
 ---
 *Generado consolidando: `PLAN_DE_TRABAJO.md`, `PLAN_CONTABLE_ROADMAP.md`, `PLAN_PAGOS_PREMIUM.md`,
 `PLAN_OFFLINE_PWA.md`, `PLAN_DOWNGRADE_PREMIUM_A_FREE.md`, `PLAN_ADMIN_PANEL_FUTURO.md`,
