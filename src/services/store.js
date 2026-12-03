@@ -1,0 +1,152 @@
+import { supabase } from '@/config/supabase'
+
+export async function getStore(slug) {
+  const { data, error } = await supabase.rpc('get_store', { p_slug: slug })
+  if (error) throw error
+  return data
+}
+
+export async function submitStoreOrder({ slug, customerName, customerContact, notes, items }) {
+  const { data, error } = await supabase.rpc('submit_public_catalog_order', {
+    p_slug: slug,
+    p_customer_name: customerName,
+    p_customer_contact: customerContact,
+    p_notes: notes || null,
+    p_source: 'tienda',
+    p_items: items.map(({ productId, quantity }) => ({
+      product_id: String(productId),
+      quantity: String(quantity),
+    })),
+  })
+  if (error) throw error
+  return data
+}
+
+const STORE_SETTINGS_COLUMNS =
+  'store_enabled, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
+  'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
+  'catalog_slug, catalog_enabled'
+
+export async function getStoreSettings(businessId) {
+  const { data, error } = await supabase
+    .from('business_settings')
+    .select(STORE_SETTINGS_COLUMNS)
+    .eq('user_id', businessId)
+    .maybeSingle()
+
+  if (error) throw error
+  return data || {
+    store_enabled: false,
+    store_whatsapp: '',
+    store_color: '#006c4e',
+    store_banner_url: null,
+    store_tagline: '',
+    store_address: '',
+    store_phone: '',
+    store_email: '',
+    store_hours: '',
+    store_instagram: '',
+    store_facebook: '',
+    catalog_slug: '',
+    catalog_enabled: false,
+  }
+}
+
+export async function saveStoreSettings({
+  businessId, storeEnabled, whatsapp, color, tagline,
+  address, phone, email, hours, instagram, facebook,
+}) {
+  if (!businessId) throw new Error('No se pudo identificar el negocio')
+
+  const clean = (v) => (v?.trim() ? v.trim() : null)
+
+  const { data, error } = await supabase
+    .from('business_settings')
+    .upsert({
+      user_id: businessId,
+      store_enabled: storeEnabled,
+      store_whatsapp: clean(whatsapp),
+      store_color: color || '#006c4e',
+      store_tagline: clean(tagline),
+      store_address: clean(address),
+      store_phone: clean(phone),
+      store_email: clean(email),
+      store_hours: clean(hours),
+      store_instagram: clean(instagram),
+      store_facebook: clean(facebook),
+    }, { onConflict: 'user_id' })
+    .select(STORE_SETTINGS_COLUMNS)
+    .single()
+
+  if (error) throw error
+  return data
+}
+
+export async function uploadStoreBanner({ businessId, file }) {
+  const ext = file.name.split('.').pop().toLowerCase()
+  const path = `${businessId}/banner.${ext}`
+  const { error } = await supabase.storage
+    .from('store-banners')
+    .upload(path, file, { upsert: true, contentType: file.type })
+  if (error) throw error
+
+  const { data } = supabase.storage.from('store-banners').getPublicUrl(path)
+  const url = `${data.publicUrl}?t=${Date.now()}`
+
+  const { error: updateError } = await supabase
+    .from('business_settings')
+    .update({ store_banner_url: url })
+    .eq('user_id', businessId)
+  if (updateError) throw updateError
+
+  return url
+}
+
+export async function uploadProductImage({ businessId, productId, file }) {
+  const ext = file.name.split('.').pop().toLowerCase()
+  const path = `${businessId}/${productId}.${ext}`
+  const { error } = await supabase.storage
+    .from('product-images')
+    .upload(path, file, { upsert: true, contentType: file.type })
+  if (error) throw error
+
+  const { data } = supabase.storage.from('product-images').getPublicUrl(path)
+  const url = `${data.publicUrl}?t=${Date.now()}`
+
+  const { error: updateError } = await supabase
+    .from('products')
+    .update({ image_url: url })
+    .eq('id', productId)
+  if (updateError) throw updateError
+
+  return url
+}
+
+export async function listStoreOrders(businessId) {
+  const { data: orders, error } = await supabase
+    .from('catalog_orders')
+    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at')
+    .eq('business_id', businessId)
+    .eq('source', 'tienda')
+    .order('created_at', { ascending: false })
+    .limit(200)
+
+  if (error) throw error
+  if (!orders?.length) return []
+
+  const { data: items, error: itemsError } = await supabase
+    .from('catalog_order_items')
+    .select('order_id, product_name, quantity, unit_price, currency, stock_unit')
+    .in('order_id', orders.map((o) => o.id))
+    .order('id')
+
+  if (itemsError) throw itemsError
+
+  const itemsByOrder = (items || []).reduce((acc, item) => {
+    acc[item.order_id] ||= []
+    acc[item.order_id].push(item)
+    return acc
+  }, {})
+
+  return orders.map((order) => ({ ...order, items: itemsByOrder[order.id] || [] }))
+}

@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase,
+  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store,
 } from 'lucide-react'
 
 /**
@@ -61,6 +61,17 @@ export const NAV_GROUPS = [
     items: [
       { to: '/cuenta/equipo', label: 'Roles y acceso', icon: Users, permission: 'team.manage', hint: 'Invitar usuarios y asignar permisos' },
       { to: '/logs', label: 'Actividad', icon: ShieldAlert, permission: 'logs.view', hint: 'Quién hizo qué en el negocio' },
+    ],
+  },
+  {
+    id: 'tienda',
+    label: 'Mi Tienda',
+    mobileTo: '/mi-tienda',
+    mobileLabel: 'Tienda',
+    mobileIcon: Store,
+    mobileDescription: 'Tienda online Élite',
+    items: [
+      { to: '/mi-tienda', label: 'Mi Tienda', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
     ],
   },
   {

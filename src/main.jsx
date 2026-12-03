@@ -9,6 +9,10 @@ import '@fontsource/outfit/500.css';
 import '@fontsource/outfit/600.css';
 import '@fontsource/outfit/700.css';
 import '@fontsource/jetbrains-mono/400.css';
+// Voz display de la Tienda pública (storefront), separada de la UI de Gestia
+import '@fontsource/sora/600.css';
+import '@fontsource/sora/700.css';
+import '@fontsource/sora/800.css';
 import './index.css';
 import App from './App';
 import { ThemeProvider } from './context/ThemeContext';

@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import PropTypes from 'prop-types'
-import { Check, Copy, ExternalLink, Store } from 'lucide-react'
+import { Bell, Check, Copy, ExternalLink, Store } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -14,9 +14,13 @@ import {
   saveCatalogSettings,
   setCatalogOrderStatus,
 } from '@/services/publicCatalog'
+import { createTransaction } from '@/services/finanzas'
+import { supabase } from '@/config/supabase'
 import { formatCatalogPrice, isValidCatalogSlug, slugifyCatalogName } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
+
+const supportsNotifications = typeof Notification !== 'undefined'
 
 const ORDER_STATUS = {
   pending: { label: 'Pendiente', variant: 'outline' },
@@ -30,6 +34,9 @@ export function PublicCatalogSettingsSection({ isOwner, businessId, suggestedNam
   const ordersKey = ['catalog-orders', businessId]
   const [enabled, setEnabled] = useState(false)
   const [slug, setSlug] = useState('')
+  const [notifPermission, setNotifPermission] = useState(
+    supportsNotifications ? Notification.permission : 'denied'
+  )
 
   const settingsQuery = useQuery({
     queryKey: settingsKey,
@@ -58,6 +65,35 @@ export function PublicCatalogSettingsSection({ isOwner, businessId, suggestedNam
     [savedEnabled, savedSlug],
   )
 
+  // Realtime: detecta nuevas solicitudes sin recargar la página
+  useEffect(() => {
+    if (!isOwner || !businessId || !savedEnabled) return
+    const channel = supabase
+      .channel(`catalog-orders-${businessId}`)
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'catalog_orders', filter: `business_id=eq.${businessId}` },
+        (payload) => {
+          queryClient.invalidateQueries({ queryKey: ['catalog-orders', businessId] })
+          const name = payload.new?.customer_name || 'Un cliente'
+          if (supportsNotifications && Notification.permission === 'granted') {
+            new Notification('Nueva solicitud de catálogo', { body: `${name} quiere hacer un pedido` })
+          } else {
+            notify.info('Nueva solicitud recibida', { description: name })
+          }
+        }
+      )
+      .subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [isOwner, businessId, savedEnabled, queryClient])
+
+  const requestNotifPermission = useCallback(async () => {
+    if (!supportsNotifications) return
+    const perm = await Notification.requestPermission()
+    setNotifPermission(perm)
+    if (perm === 'granted') notify.success('Notificaciones del navegador activadas')
+  }, [])
+
   const saveMutation = useMutation({
     mutationFn: () => saveCatalogSettings({
       businessId,
@@ -73,21 +109,49 @@ export function PublicCatalogSettingsSection({ isOwner, businessId, suggestedNam
         notify.error('Ese enlace ya está en uso', { description: 'Prueba con otro nombre para el catálogo.' })
         return
       }
-
-      PublicCatalogSettingsSection.propTypes = {
-        isOwner: PropTypes.bool.isRequired,
-        businessId: PropTypes.string,
-        suggestedName: PropTypes.string,
-      }
       notify.error(getSupabaseErrorMessage(error))
     },
   })
 
   const statusMutation = useMutation({
     mutationFn: ({ orderId, status }) => setCatalogOrderStatus(orderId, status),
-    onSuccess: () => {
+    onSuccess: async (_, { orderId, status }) => {
+      if (status === 'accepted') {
+        const orders = queryClient.getQueryData(ordersKey) || []
+        const order = orders.find((o) => o.id === orderId)
+        if (order?.items?.length) {
+          const byCurrency = {}
+          for (const item of order.items) {
+            const total = Number(item.unit_price) * Number(item.quantity)
+            byCurrency[item.currency] = (byCurrency[item.currency] || 0) + total
+          }
+          const today = new Date().toISOString().slice(0, 10)
+          for (const [currency, amount] of Object.entries(byCurrency)) {
+            try {
+              await createTransaction({
+                date: today,
+                amount,
+                currency,
+                category: 'Ventas',
+                description: `Venta por catálogo: ${order.customer_name}`,
+                type: 'income',
+                status: 'paid',
+                payment_method: 'Efectivo',
+              }, businessId, businessId)
+            } catch (err) {
+              notify.error('Solicitud aceptada, pero no se pudo registrar en Finanzas', {
+                description: getSupabaseErrorMessage(err),
+              })
+            }
+          }
+          notify.success('Solicitud aceptada · Venta registrada en Finanzas')
+        } else {
+          notify.success('Solicitud aceptada')
+        }
+      } else {
+        notify.success('Solicitud marcada como no aceptada')
+      }
       queryClient.invalidateQueries({ queryKey: ordersKey })
-      notify.success('Estado de la solicitud actualizado')
     },
     onError: (error) => notify.error(getSupabaseErrorMessage(error)),
   })
@@ -203,9 +267,30 @@ export function PublicCatalogSettingsSection({ isOwner, businessId, suggestedNam
               </div>
             )}
             <p className="text-xs text-muted-foreground">
-              Una solicitud no crea una venta, no cobra y no reserva existencias. Confirma disponibilidad con el cliente.
+              Aceptar una solicitud registra automáticamente la venta en Finanzas. No descuenta stock ni genera cobro.
             </p>
           </div>
+
+          {savedEnabled && supportsNotifications && notifPermission !== 'granted' && (
+            <div className="flex items-start justify-between gap-4 rounded-md border border-dashed p-3">
+              <div className="min-w-0 space-y-0.5">
+                <p className="flex items-center gap-2 text-sm font-medium">
+                  <Bell className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  Notificaciones del navegador
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {notifPermission === 'denied'
+                    ? 'Bloqueadas en este navegador. Actívalas desde la configuración del sitio.'
+                    : 'Recibe una alerta cuando llegue una solicitud, aunque esta pestaña no esté activa.'}
+                </p>
+              </div>
+              {notifPermission !== 'denied' && (
+                <Button size="sm" variant="outline" className="shrink-0" onClick={requestNotifPermission}>
+                  Activar
+                </Button>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 
@@ -216,7 +301,7 @@ export function PublicCatalogSettingsSection({ isOwner, businessId, suggestedNam
             <Badge variant="outline">Últimas 50</Badge>
           </div>
           <CardDescription>
-            Aceptar una solicitud solo cambia su estado; el cobro y la venta se registran aparte.
+            Al aceptar se crea automáticamente un ingreso en Finanzas. No modifica existencias ni genera cobro.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -307,4 +392,10 @@ export function PublicCatalogSettingsSection({ isOwner, businessId, suggestedNam
       </Card>
     </div>
   )
+}
+
+PublicCatalogSettingsSection.propTypes = {
+  isOwner: PropTypes.bool.isRequired,
+  businessId: PropTypes.string,
+  suggestedName: PropTypes.string,
 }

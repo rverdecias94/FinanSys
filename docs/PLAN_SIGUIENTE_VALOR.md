@@ -26,7 +26,7 @@
 | **QA manual Pagos Premium F8** | ✅ Cerrado por Roberto (2026-12-02) | No |
 | Drill-down en Finanzas | ✅ Hecho en esta rama (consulta paginada + modal readonly) | No |
 | FX realizada / reversa de venta | ✅ Migraciones y flujos presentes | No |
-| **Catálogo público + solicitudes manuales** | 🟡 Código local; migración pendiente de aplicar | Sí, completar despliegue y smoke |
+| **Catálogo público + solicitudes manuales** | ✅ Migración aplicada en prod (2026-12-02); smoke pendiente | Sí, smoke final |
 | Módulo nómina/empleados RRHH | ⬜ No existe (solo categoría “Nómina” + Equipo=RBAC) | **No ahora**; puente vía recurrentes |
 
 Actualizado 2026-12-02: en prod existen `accounts`, `transactions.account_id` / `tax_rate` /
@@ -185,8 +185,35 @@ caducidad). No se cablea WMS en esta oleada.
 
 ### Fase I — Catálogo público con solicitudes manuales · 🟡 · 🔑 BD
 
-**Estado:** implementación local en esta rama. La migración `20261202214754_public_catalog_manual_orders.sql`
-debe aplicarse antes de probar el flujo contra Supabase; no está confirmada en producción.
+**Estado:** ✅ Migración `20261202214754_public_catalog_manual_orders.sql` aplicada en producción (2026-12-02). Bug `propTypes` dentro de `onError` corregido. Bug TDZ (`savedEnabled` antes del useEffect Realtime) corregido. Verificación de seguridad pasada. **Nuevas features (2026-12-02):** (1) Supabase Realtime — refresca la bandeja sin recargar y muestra notificación Chrome/toast al llegar una solicitud; (2) auto-transacción en Finanzas al aceptar una solicitud (agrupada por moneda, categoría «Ventas», estado paid).
+
+### Fase J — Tienda Elite (Élite) · 🟡 · 🔑 BD · 2026-12-02
+
+**Estado:** ✅ Migración `20261202_tienda_elite_v1.sql` aplicada en producción (2026-12-02).
+
+**BD aplicada:**
+- `products.image_url`, `products.description`
+- `business_settings.store_enabled/whatsapp/color/banner_url/tagline`
+- `catalog_orders.source` ('catalogo' | 'tienda')
+- Buckets Storage: `product-images` + `store-banners` (público READ; autenticado INSERT/UPDATE/DELETE gateado por `get_current_business_id()`)
+- RPC `get_store(slug)`: igual que `get_public_catalog` pero exige `store_enabled = true`
+- `submit_public_catalog_order` reemplazado con versión de 6 params (`p_source DEFAULT 'catalogo'`); mismo flujo de validación
+
+**Código entregado:**
+- `src/services/store.js`: `getStore`, `submitStoreOrder`, `getStoreSettings`, `saveStoreSettings`, `uploadStoreBanner`, `uploadProductImage`, `listStoreOrders`
+- `src/pages/Tienda.jsx`: tienda pública — banner/hero con color de marca, grilla de productos con fotos, detalle tipo sheet, carrito drawer, checkout registra pedido + botón WhatsApp
+- `src/pages/MiTiendaPage.jsx`: admin dentro de GESTIA — tabs Configuración (activar, whatsapp, color, tagline, banner) / Pedidos / Catálogo (foto por producto, descripción inline)
+- `src/navigation/navConfig.js`: grupo "Mi Tienda" `ownerOnly: true` → `/mi-tienda`
+- `src/App.jsx`: rutas `/tienda/:slug` y `/mi-tienda` registradas
+
+**Gate:** `MiTiendaPage` muestra upsell a `/cuenta/plan` si `plan_id !== 'ultra'`; `/tienda/:slug` es público (solo carga si `store_enabled = true`).
+
+**Rediseño storefront (2026-12-03):**
+- Migración `20261203_tienda_elite_contact.sql` (prod): `business_settings` + `store_address/phone/email/hours/instagram/facebook`; `get_store`/`get_public_catalog` los exponen.
+- `Tienda.jsx` reescrita como **mundo visual propio** (no hereda «Emerald Ledger» de Gestia): scope `.tienda-root` en `index.css` con paleta **clara forzada** (independiente del tema del visitante) y `--store-accent` (de `store_color`) en TODO botón/acento. Fuente display **Sora** (`@fontsource`, ignores de detector registrados).
+- Hero alto sin recorte, franja de confianza, chips, grilla con fotos + placeholder digno, **drawers laterales** (detalle + carrito/checkout) en vez de modales, steppers inline, footer con contacto, animaciones (reveal IO, hover-lift/zoom, pop del badge; `prefers-reduced-motion`).
+- Admin (`MiTiendaPage`): sección «Información de contacto» (dirección, teléfono, correo, horario, Instagram, Facebook) en la pestaña Configuración; `store.js` persiste los campos.
+- **Verificado en localhost** (tienda `tienda-tronoss`, acento `#721334`): móvil 390px + desktop 1280px + esquema oscuro emulado → permanece claro; cero verde Gestia. **Pendiente de Roberto:** smoke del admin con cuenta Élite (requiere sesión; el Preview no autentica).
 
 **Alcance:** página pública `/catalogo/:slug`, productos habilitados para venta, precio y stock
 orientativo, solicitud con nombre/contacto, y bandeja del propietario para aceptar o rechazar.

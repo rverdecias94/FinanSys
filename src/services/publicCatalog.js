@@ -52,7 +52,7 @@ export async function saveCatalogSettings({ businessId, enabled, slug }) {
 export async function listCatalogOrders(businessId) {
   const { data: orders, error } = await supabase
     .from('catalog_orders')
-    .select('id, customer_name, customer_contact, notes, status, created_at')
+    .select('id, order_number, customer_name, customer_contact, notes, status, created_at')
     .eq('business_id', businessId)
     .order('created_at', { ascending: false })
     .limit(50)

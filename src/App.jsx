@@ -46,6 +46,8 @@ const PagoAtrasado = lazyRetry(() => import('@/pages/PagoAtrasado'))
 const Terminos = lazyRetry(() => import('@/pages/Terminos'))
 const Privacidad = lazyRetry(() => import('@/pages/Privacidad'))
 const PublicCatalog = lazyRetry(() => import('@/pages/PublicCatalog'))
+const Tienda = lazyRetry(() => import('@/pages/Tienda'))
+const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
 
 export default function App() {
   useEffect(() => {
@@ -128,6 +130,8 @@ export default function App() {
                     </Route>
                     <Route path="/cuenta" element={<Navigate to="/cuenta/negocio" replace />} />
 
+                    <Route path="/mi-tienda" element={<MiTiendaPage />} />
+
                     <Route path="/admin/planes" element={<ProtectedRoute systemAdminOnly />}>
                       <Route index element={<AdminPlans />} />
                     </Route>
@@ -139,6 +143,7 @@ export default function App() {
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/catalogo/:slug" element={<PublicCatalog />} />
+              <Route path="/tienda/:slug" element={<Tienda />} />
               <Route path="/terminos" element={<Terminos />} />
               <Route path="/privacidad" element={<Privacidad />} />
             </Routes>
