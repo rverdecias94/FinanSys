@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Bell, Check, ChevronDown, Crown, ExternalLink, Image, Loader2, MapPin, MessageCircle,
-  Package, Search, Settings, ShoppingBag, Store, Upload, X,
+  Bell, Check, ChevronDown, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
+  Package, Search, Settings, ShoppingBag, Store, Truck, Upload, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -19,7 +19,7 @@ import {
   uploadStoreBanner, uploadProductImage,
 } from '@/services/store'
 import { setCatalogOrderStatus } from '@/services/publicCatalog'
-import { formatCatalogPrice } from '@/utils/publicCatalog'
+import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
@@ -81,7 +81,8 @@ function EliteUpsell() {
 }
 
 function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
-  const [storeEnabled, setStoreEnabled] = useState(settings.store_enabled || false)
+  const [published, setPublished] = useState(settings.store_enabled || false)
+  const [slug, setSlug] = useState(settings.catalog_slug || '')
   const [whatsapp, setWhatsapp] = useState(settings.store_whatsapp || '')
   const [color, setColor] = useState(settings.store_color || '#006c4e')
   const [tagline, setTagline] = useState(settings.store_tagline || '')
@@ -91,11 +92,17 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
   const [hours, setHours] = useState(settings.store_hours || '')
   const [instagram, setInstagram] = useState(settings.store_instagram || '')
   const [facebook, setFacebook] = useState(settings.store_facebook || '')
+  const [deliveryPickup, setDeliveryPickup] = useState(settings.delivery_pickup ?? true)
+  const [deliveryShipping, setDeliveryShipping] = useState(settings.delivery_shipping ?? false)
   const [bannerUploading, setBannerUploading] = useState(false)
   const bannerRef = useRef(null)
 
+  const slugIsValid = slug === '' || isValidCatalogSlug(slug)
+  const deliveryValid = deliveryPickup || deliveryShipping
+
   const isDirty =
-    storeEnabled !== settings.store_enabled ||
+    published !== settings.store_enabled ||
+    slug !== (settings.catalog_slug || '') ||
     whatsapp !== (settings.store_whatsapp || '') ||
     color !== (settings.store_color || '#006c4e') ||
     tagline !== (settings.store_tagline || '') ||
@@ -104,19 +111,40 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
     email !== (settings.store_email || '') ||
     hours !== (settings.store_hours || '') ||
     instagram !== (settings.store_instagram || '') ||
-    facebook !== (settings.store_facebook || '')
+    facebook !== (settings.store_facebook || '') ||
+    deliveryPickup !== (settings.delivery_pickup ?? true) ||
+    deliveryShipping !== (settings.delivery_shipping ?? false)
+
+  const canSave = isDirty && slugIsValid && deliveryValid && !(published && !slug)
 
   const saveMutation = useMutation({
     mutationFn: () => saveStoreSettings({
-      businessId, storeEnabled, whatsapp, color, tagline,
+      businessId, published, slug, whatsapp, color, tagline,
       address, phone, email, hours, instagram, facebook,
+      deliveryPickup, deliveryShipping,
     }),
     onSuccess: (data) => {
       onSaved(data)
       notify.success('Configuración guardada')
     },
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+    onError: (err) => {
+      if (err?.code === '23505') {
+        notify.error('Ese enlace ya está en uso', { description: 'Prueba con otro nombre para tu tienda.' })
+        return
+      }
+      notify.error(getSupabaseErrorMessage(err))
+    },
   })
+
+  const copyStoreUrl = async () => {
+    if (!storeUrl) return
+    try {
+      await navigator.clipboard.writeText(storeUrl)
+      notify.success('Enlace copiado')
+    } catch {
+      notify.error('No se pudo copiar', { description: 'Selecciona y copia la dirección mostrada.' })
+    }
+  }
 
   const handleBannerUpload = async (file) => {
     if (!file) return
@@ -150,30 +178,104 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
-          {/* Activar tienda */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 space-y-1">
-              <Label htmlFor="store-enabled">Tienda activa</Label>
-              <p className="text-sm text-muted-foreground">
-                Publica la tienda en{' '}
-                {settings.catalog_slug
-                  ? <a className="font-medium underline underline-offset-2 text-primary" href={`/tienda/${settings.catalog_slug}`} target="_blank" rel="noreferrer">/tienda/{settings.catalog_slug}</a>
-                  : 'tu enlace de catálogo'}
-              </p>
+          {/* Enlace de la tienda */}
+          <div className="space-y-2">
+            <Label htmlFor="store-slug">Enlace de tu tienda</Label>
+            <div className="flex items-center overflow-hidden rounded-md border focus-within:ring-1 focus-within:ring-ring">
+              <span className="flex items-center gap-1.5 whitespace-nowrap border-r bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                /tienda/
+              </span>
+              <Input
+                id="store-slug"
+                value={slug}
+                maxLength={50}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="nombre-de-tu-tienda"
+                className="border-0 focus-visible:ring-0"
+                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
+                aria-invalid={!slugIsValid}
+              />
             </div>
-            <Switch
-              id="store-enabled"
-              checked={storeEnabled}
-              onCheckedChange={setStoreEnabled}
-              disabled={!settings.catalog_slug || !settings.catalog_enabled}
-            />
+            {!slugIsValid && (
+              <p className="text-sm text-destructive">
+                Usa minúsculas, números y guiones; sin empezar ni terminar con guion.
+              </p>
+            )}
           </div>
 
-          {(!settings.catalog_slug || !settings.catalog_enabled) && (
+          {/* Publicar tienda */}
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <Label htmlFor="store-published">Publicar tienda</Label>
+              <p className="text-sm text-muted-foreground">
+                Cuando está activa, cualquiera con el enlace puede ver tu tienda y hacer pedidos.
+              </p>
+            </div>
+            <Switch id="store-published" checked={published} onCheckedChange={setPublished} />
+          </div>
+
+          {published && !slug && (
             <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
-              Necesitas activar el catálogo primero en <strong>Configuración → Catálogo público</strong>.
+              Define un enlace arriba para poder publicar la tienda.
             </p>
           )}
+
+          {storeUrl && (
+            <div className="flex min-w-0 flex-col gap-2 rounded-md bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between">
+              <a
+                className="min-w-0 break-all text-sm font-medium text-primary underline-offset-4 hover:underline"
+                href={storeUrl}
+                target="_blank"
+                rel="noreferrer"
+              >
+                {storeUrl}
+              </a>
+              <div className="flex shrink-0 gap-2">
+                <Button variant="outline" size="sm" onClick={copyStoreUrl}>
+                  <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Copiar
+                </Button>
+                <Button variant="outline" size="icon" asChild aria-label="Abrir tienda pública">
+                  <a href={storeUrl} target="_blank" rel="noreferrer">
+                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
+                  </a>
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {/* Entrega */}
+          <div className="space-y-3 border-t pt-5">
+            <div className="flex items-center gap-2">
+              <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <h3 className="text-sm font-semibold">Entrega</h3>
+            </div>
+            <p className="-mt-2 text-xs text-muted-foreground">
+              Elige cómo recibe el cliente su pedido. El costo de mensajería se coordina aparte con el mensajero.
+            </p>
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="delivery-pickup" className="flex items-center gap-2 font-normal">
+                <Store className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                Recogida en tienda
+              </Label>
+              <Switch id="delivery-pickup" checked={deliveryPickup} onCheckedChange={setDeliveryPickup} />
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <Label htmlFor="delivery-shipping" className="flex items-center gap-2 font-normal">
+                <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                Entrega por mensajería
+              </Label>
+              <Switch id="delivery-shipping" checked={deliveryShipping} onCheckedChange={setDeliveryShipping} />
+            </div>
+            {!deliveryValid && (
+              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
+                Activa al menos una forma de entrega.
+              </p>
+            )}
+          </div>
 
           {/* WhatsApp */}
           <div className="space-y-1.5">
@@ -269,7 +371,7 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
           <Button
             onClick={() => saveMutation.mutate()}
             loading={saveMutation.isPending}
-            disabled={!isDirty || saveMutation.isPending}
+            disabled={!canSave || saveMutation.isPending}
           >
             Guardar cambios
           </Button>

@@ -25,7 +25,7 @@ export async function submitStoreOrder({ slug, customerName, customerContact, no
 const STORE_SETTINGS_COLUMNS =
   'store_enabled, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
   'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
-  'catalog_slug, catalog_enabled'
+  'delivery_pickup, delivery_shipping, catalog_slug, catalog_enabled'
 
 export async function getStoreSettings(businessId) {
   const { data, error } = await supabase
@@ -47,24 +47,31 @@ export async function getStoreSettings(businessId) {
     store_hours: '',
     store_instagram: '',
     store_facebook: '',
+    delivery_pickup: true,
+    delivery_shipping: false,
     catalog_slug: '',
     catalog_enabled: false,
   }
 }
 
 export async function saveStoreSettings({
-  businessId, storeEnabled, whatsapp, color, tagline,
+  businessId, published, slug, whatsapp, color, tagline,
   address, phone, email, hours, instagram, facebook,
+  deliveryPickup, deliveryShipping,
 }) {
   if (!businessId) throw new Error('No se pudo identificar el negocio')
 
   const clean = (v) => (v?.trim() ? v.trim() : null)
+  const cleanSlug = slug?.trim() ? slug.trim().toLowerCase() : null
 
+  // "Publicar tienda" unifica ambos flags: /tienda exige catalog_enabled + store_enabled.
   const { data, error } = await supabase
     .from('business_settings')
     .upsert({
       user_id: businessId,
-      store_enabled: storeEnabled,
+      catalog_slug: cleanSlug,
+      catalog_enabled: Boolean(published),
+      store_enabled: Boolean(published),
       store_whatsapp: clean(whatsapp),
       store_color: color || '#006c4e',
       store_tagline: clean(tagline),
@@ -74,6 +81,8 @@ export async function saveStoreSettings({
       store_hours: clean(hours),
       store_instagram: clean(instagram),
       store_facebook: clean(facebook),
+      delivery_pickup: Boolean(deliveryPickup),
+      delivery_shipping: Boolean(deliveryShipping),
     }, { onConflict: 'user_id' })
     .select(STORE_SETTINGS_COLUMNS)
     .single()

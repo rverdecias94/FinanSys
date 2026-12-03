@@ -136,9 +136,18 @@ function ProductImage({ src, alt, rounded = 'rounded-t-2xl' }) {
 
 /* ── Tarjeta de producto ──────────────────────────────────────────────── */
 
+// Cantidad máxima pedible sin exponer el stock real: tope alto salvo cuando
+// quedan pocas unidades (stock <= min_stock), donde el tope es lo que queda.
+const MAX_ORDER_QTY = 99
+function productMaxQty(product) {
+  if (product?.sold_out) return 0
+  return product?.low_stock_qty != null ? Number(product.low_stock_qty) : MAX_ORDER_QTY
+}
+
 function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
-  const stock = Number(product.stock) || 0
-  const soldOut = stock <= 0
+  const soldOut = Boolean(product.sold_out)
+  const lowQty = product.low_stock_qty
+  const maxQty = productMaxQty(product)
 
   return (
     <article
@@ -151,9 +160,13 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
     >
       <div className="relative">
         <ProductImage src={product.image_url} alt={product.name} />
-        {soldOut && (
+        {soldOut ? (
           <span className="absolute left-2 top-2 rounded-full bg-stone-900/85 px-2.5 py-1 text-[11px] font-semibold text-white">
             Agotado
+          </span>
+        ) : lowQty != null && (
+          <span className="absolute left-2 top-2 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-white">
+            {lowQty === 1 ? 'Última unidad' : `Quedan ${lowQty}`}
           </span>
         )}
       </div>
@@ -173,7 +186,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
             <div className="flex items-center justify-between">
               <Stepper
                 quantity={quantity}
-                max={stock}
+                max={maxQty}
                 size="sm"
                 ariaName={product.name}
                 onChange={(q) => onChange(product, q)}
@@ -239,6 +252,27 @@ export default function Tienda() {
   const accent = data?.store_color || '#006c4e'
   const onAccent = useMemo(() => readableOnAccent(accent), [accent])
 
+  // Título y favicon personalizados de la tienda (se restauran al salir).
+  useEffect(() => {
+    if (!data) return
+    const name = data.business_name || 'Tienda'
+    const prevTitle = document.title
+    const iconEl = document.querySelector("link[rel~='icon']")
+    const prevHref = iconEl?.getAttribute('href') ?? null
+
+    if (data.logo_url) {
+      document.title = name
+      if (iconEl) iconEl.setAttribute('href', data.logo_url)
+    } else {
+      document.title = `Gestia | ${name}`
+    }
+
+    return () => {
+      document.title = prevTitle
+      if (iconEl && prevHref !== null) iconEl.setAttribute('href', prevHref)
+    }
+  }, [data])
+
   const categories = useMemo(
     () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')),
     [products],
@@ -255,7 +289,7 @@ export default function Tienda() {
   const summary = useMemo(() => summarizeCatalogCart(products, cart), [cart, products])
 
   const updateQty = useCallback((product, qty) => {
-    const next = Math.min(Number(product.stock), Number(qty))
+    const next = Math.min(productMaxQty(product), Number(qty))
     setCart((prev) => {
       if (!Number.isFinite(next) || next <= 0) {
         const copy = { ...prev }
@@ -267,7 +301,7 @@ export default function Tienda() {
   }, [])
 
   const addToCart = useCallback((product) => {
-    updateQty(product, Math.min(1, Number(product.stock)))
+    updateQty(product, Math.min(1, productMaxQty(product)))
   }, [updateQty])
 
   const orderMutation = useMutation({
@@ -660,8 +694,10 @@ export default function Tienda() {
 /* ── Cuerpo del drawer de detalle ─────────────────────────────────────── */
 
 function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
-  const stock = Number(product.stock) || 0
-  const unitLabel = stock === 1 ? stockUnitShort(product.stock_unit) : stockUnitPlural(product.stock_unit)
+  const soldOut = Boolean(product.sold_out)
+  const maxQty = productMaxQty(product)
+  const lowQty = product.low_stock_qty
+  const lowUnit = Number(lowQty) === 1 ? stockUnitShort(product.stock_unit) : stockUnitPlural(product.stock_unit)
 
   return (
     <>
@@ -684,7 +720,13 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
               {formatCatalogPrice(product.unit_price, product.currency)}
               <span className="tienda-muted ml-1 text-sm font-normal">/ {stockUnitShort(product.stock_unit)}</span>
             </p>
-            <p className="tienda-muted text-sm">{stock.toLocaleString('es-CU')} {unitLabel}</p>
+            {soldOut ? (
+              <p className="text-sm font-semibold text-amber-600">Agotado</p>
+            ) : lowQty != null ? (
+              <p className="text-sm font-semibold text-amber-600">
+                {lowQty === 1 ? 'Última unidad' : `Quedan ${lowQty} ${lowUnit}`}
+              </p>
+            ) : null}
           </div>
           {product.description && (
             <p className="tienda-muted text-[15px] leading-relaxed">{product.description}</p>
@@ -695,17 +737,17 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
       <div className="border-t p-4" style={{ borderColor: 'var(--store-border)' }}>
         {quantity > 0 ? (
           <div className="flex items-center gap-3">
-            <Stepper quantity={quantity} max={stock} ariaName={product.name} onChange={(q) => onChange(product, q)} />
+            <Stepper quantity={quantity} max={maxQty} ariaName={product.name} onChange={(q) => onChange(product, q)} />
             <button className="tienda-btn h-11 flex-1 text-sm" onClick={onClose}>Seguir viendo</button>
           </div>
         ) : (
           <button
             className="tienda-btn flex h-11 w-full items-center justify-center gap-2 text-sm disabled:opacity-50"
-            disabled={stock <= 0}
+            disabled={soldOut}
             onClick={() => { onAdd(product); onClose() }}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            {stock <= 0 ? 'Agotado' : 'Añadir al carrito'}
+            {soldOut ? 'Agotado' : 'Añadir al carrito'}
           </button>
         )}
       </div>
@@ -791,7 +833,7 @@ function CartBody({
                       {formatCatalogPrice(line.unit_price, line.currency)} / {stockUnitShort(line.stock_unit)}
                     </p>
                     <div className="mt-1.5">
-                      <Stepper quantity={line.quantity} max={Number(line.stock)} size="sm" ariaName={line.name} onChange={(q) => onChange(line, q)} />
+                      <Stepper quantity={line.quantity} max={productMaxQty(line)} size="sm" ariaName={line.name} onChange={(q) => onChange(line, q)} />
                     </div>
                   </div>
                   <span className="tienda-ink shrink-0 text-sm font-bold tabular-nums">

@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { Suspense, useEffect } from 'react'
 import { lazyRetry } from '@/lib/lazyRetry'
 import { SubscriptionProvider } from '@/context/SubscriptionContext'
@@ -45,9 +45,14 @@ const AdminPlans = lazyRetry(() => import('@/pages/AdminPlans'))
 const PagoAtrasado = lazyRetry(() => import('@/pages/PagoAtrasado'))
 const Terminos = lazyRetry(() => import('@/pages/Terminos'))
 const Privacidad = lazyRetry(() => import('@/pages/Privacidad'))
-const PublicCatalog = lazyRetry(() => import('@/pages/PublicCatalog'))
 const Tienda = lazyRetry(() => import('@/pages/Tienda'))
 const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
+
+// El catálogo público se retiró: /catalogo/:slug redirige a la tienda.
+function CatalogRedirect() {
+  const { slug } = useParams()
+  return <Navigate to={`/tienda/${slug}`} replace />
+}
 
 export default function App() {
   useEffect(() => {
@@ -142,7 +147,7 @@ export default function App() {
               <Route path="/signup" element={<Signup />} />
               <Route path="/forgot-password" element={<ForgotPassword />} />
               <Route path="/reset-password" element={<ResetPassword />} />
-              <Route path="/catalogo/:slug" element={<PublicCatalog />} />
+              <Route path="/catalogo/:slug" element={<CatalogRedirect />} />
               <Route path="/tienda/:slug" element={<Tienda />} />
               <Route path="/terminos" element={<Terminos />} />
               <Route path="/privacidad" element={<Privacidad />} />

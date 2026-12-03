@@ -7,7 +7,6 @@ import { getBusinessSettings, upsertBusinessSettings, uploadCompanyLogo } from '
 import { BusinessProfileSection } from '@/components/config/general/BusinessProfileSection'
 import { PeriodLockSection } from '@/components/config/general/PeriodLockSection'
 import { CategoryBudgetsSection } from '@/components/config/general/CategoryBudgetsSection'
-import { PublicCatalogSettingsSection } from '@/components/config/PublicCatalogSettingsSection'
 import { Button } from '@/components/ui/button'
 import { companySchema, validateForm } from '@/utils/formSchemas'
 import { getClientDateFormat, getClientTimeZone } from '@/utils/localeDefaults'
@@ -152,12 +151,6 @@ export function NegocioSettingsPanel() {
       <PeriodLockSection isOwner={isOwner} />
 
       <CategoryBudgetsSection isOwner={isOwner} />
-
-      <PublicCatalogSettingsSection
-        isOwner={isOwner}
-        businessId={businessId || session?.user?.id}
-        suggestedName={company.tradeName || company.legalName}
-      />
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="text-xs text-muted-foreground">

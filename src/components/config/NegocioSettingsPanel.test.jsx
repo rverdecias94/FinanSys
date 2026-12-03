@@ -38,9 +38,6 @@ vi.mock('@/components/config/general/PeriodLockSection', () => ({
 vi.mock('@/components/config/general/CategoryBudgetsSection', () => ({
   CategoryBudgetsSection: () => null,
 }))
-vi.mock('@/components/config/PublicCatalogSettingsSection', () => ({
-  PublicCatalogSettingsSection: () => null,
-}))
 vi.mock('@/utils/formSchemas', () => ({
   companySchema: {},
   validateForm: () => ({ success: true, errors: {} }),
