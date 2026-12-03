@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bell, Check, ChevronDown, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
-  Package, Search, Settings, ShoppingBag, Store, Truck, Upload, X,
+  Package, Search, Settings, ShoppingBag, Store, Truck, Upload, Wallet, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -17,8 +17,8 @@ import { useSubscription } from '@/context/SubscriptionContext'
 import {
   getStoreSettings, listStoreOrders, saveStoreSettings,
   uploadStoreBanner, uploadProductImage,
+  acceptStoreOrder, rejectStoreOrder, listStoreAccounts,
 } from '@/services/store'
-import { setCatalogOrderStatus } from '@/services/publicCatalog'
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
@@ -106,11 +106,33 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
   const [facebook, setFacebook] = useState(settings.store_facebook || '')
   const [deliveryPickup, setDeliveryPickup] = useState(settings.delivery_pickup ?? true)
   const [deliveryShipping, setDeliveryShipping] = useState(settings.delivery_shipping ?? false)
+  const [incomeAccounts, setIncomeAccounts] = useState(settings.store_income_accounts || {})
   const [bannerUploading, setBannerUploading] = useState(false)
   const bannerRef = useRef(null)
 
+  const accountsQuery = useQuery({
+    queryKey: ['store-accounts', businessId],
+    queryFn: () => listStoreAccounts(businessId),
+    enabled: Boolean(businessId),
+  })
+  const accounts = useMemo(() => accountsQuery.data || [], [accountsQuery.data])
+  const accountCurrencies = useMemo(
+    () => [...new Set(accounts.map((a) => a.currency_code))],
+    [accounts],
+  )
+
   const slugIsValid = slug === '' || isValidCatalogSlug(slug)
   const deliveryValid = deliveryPickup || deliveryShipping
+
+  // Normaliza { moneda: id } a solo entradas con caja (números) para comparar/guardar.
+  const normalizeAccounts = (obj) => JSON.stringify(
+    Object.fromEntries(
+      Object.entries(obj || {})
+        .filter(([, id]) => id != null && id !== '')
+        .map(([c, id]) => [c, Number(id)])
+        .sort(([a], [b]) => a.localeCompare(b)),
+    ),
+  )
 
   const isDirty =
     published !== settings.store_enabled ||
@@ -125,7 +147,8 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
     instagram !== (settings.store_instagram || '') ||
     facebook !== (settings.store_facebook || '') ||
     deliveryPickup !== (settings.delivery_pickup ?? true) ||
-    deliveryShipping !== (settings.delivery_shipping ?? false)
+    deliveryShipping !== (settings.delivery_shipping ?? false) ||
+    normalizeAccounts(incomeAccounts) !== normalizeAccounts(settings.store_income_accounts)
 
   const canSave = isDirty && slugIsValid && deliveryValid && !(published && !slug)
 
@@ -133,7 +156,7 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
     mutationFn: () => saveStoreSettings({
       businessId, published, slug, whatsapp, color, tagline,
       address, phone, email, hours, instagram, facebook,
-      deliveryPickup, deliveryShipping,
+      deliveryPickup, deliveryShipping, incomeAccounts,
     }),
     onSuccess: (data) => {
       onSaved(data)
@@ -286,6 +309,41 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
               <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
                 Activa al menos una forma de entrega.
               </p>
+            )}
+          </div>
+
+          {/* Caja de ingresos */}
+          <div className="space-y-3 border-t pt-5">
+            <div className="flex items-center gap-2">
+              <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              <h3 className="text-sm font-semibold">Caja de ingresos de la tienda</h3>
+            </div>
+            <p className="-mt-2 text-xs text-muted-foreground">
+              Al aceptar un pedido, la venta se registra como ingreso en esta caja según la moneda.
+            </p>
+            {accountCurrencies.length === 0 ? (
+              <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+                Aún no tienes cajas. Se usará <strong>Efectivo</strong> por moneda cuando exista.
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {accountCurrencies.map((cur) => (
+                  <div key={cur} className="grid grid-cols-[4rem_1fr] items-center gap-3">
+                    <Label htmlFor={`income-acc-${cur}`} className="font-normal">{cur}</Label>
+                    <select
+                      id={`income-acc-${cur}`}
+                      className="h-10 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      value={String(incomeAccounts[cur] ?? '')}
+                      onChange={(e) => setIncomeAccounts((prev) => ({ ...prev, [cur]: e.target.value }))}
+                    >
+                      <option value="">Automática (Efectivo {cur})</option>
+                      {accounts.filter((a) => a.currency_code === cur).map((a) => (
+                        <option key={a.id} value={a.id}>{a.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
             )}
           </div>
 
@@ -466,10 +524,23 @@ function StoreOrders({ businessId }) {
   })
 
   const statusMutation = useMutation({
-    mutationFn: ({ orderId, status }) => setCatalogOrderStatus(orderId, status),
-    onSuccess: () => {
+    mutationFn: ({ orderId, status }) =>
+      status === 'accepted' ? acceptStoreOrder(orderId) : rejectStoreOrder(orderId),
+    onSuccess: (_data, { status }) => {
       queryClient.invalidateQueries({ queryKey: ordersKey })
-      notify.success('Estado actualizado')
+      if (status === 'accepted') {
+        // La venta tocó stock y finanzas: refresca esas vistas.
+        queryClient.invalidateQueries({ queryKey: ['store-products', businessId] })
+        queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+        queryClient.invalidateQueries({ queryKey: ['products'] })
+        queryClient.invalidateQueries({ queryKey: ['accounts'] })
+        notify.success('Pedido aceptado', {
+          description: 'La venta se registró en Finanzas y se descontó del stock.',
+        })
+      } else {
+        notify.success('Pedido rechazado')
+      }
     },
     onError: (err) => notify.error(getSupabaseErrorMessage(err)),
   })

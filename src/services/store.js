@@ -30,7 +30,37 @@ export async function submitStoreOrder({
 const STORE_SETTINGS_COLUMNS =
   'store_enabled, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
   'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
-  'delivery_pickup, delivery_shipping, catalog_slug, catalog_enabled'
+  'delivery_pickup, delivery_shipping, store_income_accounts, catalog_slug, catalog_enabled'
+
+// Aceptar un pedido = venta real (ingreso + stock + COGS), atómico e idempotente.
+export async function acceptStoreOrder(orderId) {
+  const { data, error } = await supabase.rpc('accept_store_order', { p_order_id: orderId })
+  if (error) throw error
+  return data
+}
+
+// Rechazar un pedido: solo cambia el estado, sin tocar Finanzas ni stock.
+export async function rejectStoreOrder(orderId) {
+  const { data, error } = await supabase.rpc('set_catalog_order_status', {
+    p_order_id: orderId,
+    p_status: 'rejected',
+  })
+  if (error) throw error
+  return data
+}
+
+// Cajas activas del negocio, para elegir dónde cae el ingreso de la tienda.
+export async function listStoreAccounts(businessId) {
+  const { data, error } = await supabase
+    .from('accounts')
+    .select('id, name, currency_code, type')
+    .eq('user_id', businessId)
+    .eq('is_active', true)
+    .order('currency_code')
+    .order('name')
+  if (error) throw error
+  return data || []
+}
 
 export async function getStoreSettings(businessId) {
   const { data, error } = await supabase
@@ -54,6 +84,7 @@ export async function getStoreSettings(businessId) {
     store_facebook: '',
     delivery_pickup: true,
     delivery_shipping: false,
+    store_income_accounts: {},
     catalog_slug: '',
     catalog_enabled: false,
   }
@@ -62,12 +93,19 @@ export async function getStoreSettings(businessId) {
 export async function saveStoreSettings({
   businessId, published, slug, whatsapp, color, tagline,
   address, phone, email, hours, instagram, facebook,
-  deliveryPickup, deliveryShipping,
+  deliveryPickup, deliveryShipping, incomeAccounts,
 }) {
   if (!businessId) throw new Error('No se pudo identificar el negocio')
 
   const clean = (v) => (v?.trim() ? v.trim() : null)
   const cleanSlug = slug?.trim() ? slug.trim().toLowerCase() : null
+
+  // { moneda: accountId } — solo entradas con una caja elegida.
+  const cleanAccounts = Object.fromEntries(
+    Object.entries(incomeAccounts || {})
+      .filter(([, id]) => id != null && id !== '')
+      .map(([currency, id]) => [currency, Number(id)]),
+  )
 
   // "Publicar tienda" unifica ambos flags: /tienda exige catalog_enabled + store_enabled.
   const { data, error } = await supabase
@@ -88,6 +126,7 @@ export async function saveStoreSettings({
       store_facebook: clean(facebook),
       delivery_pickup: Boolean(deliveryPickup),
       delivery_shipping: Boolean(deliveryShipping),
+      store_income_accounts: cleanAccounts,
     }, { onConflict: 'user_id' })
     .select(STORE_SETTINGS_COLUMNS)
     .single()

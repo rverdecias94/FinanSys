@@ -1,6 +1,6 @@
 # PLAN_TIENDA_V2 — Tienda Élite: venta real, stock, entrega e identidad
 
-> Estado: **plan aprobado, sin implementar**. Fecha: 2026-12-03.
+> Estado: **Fases 1–5 implementadas y verificadas**. Fecha: 2026-12-03.
 > Regla del proyecto: verificar en código, probar en localhost, mobile-first, color semántico.
 
 ## 1. Contexto y diagnóstico (verificado en código)
@@ -55,7 +55,9 @@ Hoy conviven **dos sistemas de pedidos sobre la misma tabla `catalog_orders`**:
 - Si elige **mensajería → dirección obligatoria** + aviso: "El costo de mensajería se coordina aparte y te lo confirmaremos por WhatsApp."
 - Guardar en `catalog_orders`: `delivery_method text` ('pickup'|'shipping'), `delivery_address text` (requerida si shipping).
 
-### Fase 5 — Aceptar pedido = venta real (atómico) + contacto
+### Fase 5 — Aceptar pedido = venta real (atómico) + contacto  ✅ HECHO
+> RPC `accept_store_order(uuid)` aplicada; caja por moneda en `business_settings.store_income_accounts`.
+> Verificado por BD (DO-block con rollback): éxito, idempotencia por estado, stock insuficiente, multi-moneda (CUP→Efectivo CUP, USD→caja configurada opción B). Tests + build verdes.
 - Nuevo RPC **`accept_store_order(p_order_id)`** (`SECURITY DEFINER`), en una transacción, siguiendo `register_sale`:
   1. Bloquea cada producto `FOR UPDATE`, valida stock; si falta → error claro (no acepta).
   2. Descuenta `products.stock` + inserta `movements` (out, `avg_cost`) + `sale_items` por ítem.

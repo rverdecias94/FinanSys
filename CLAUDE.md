@@ -100,6 +100,14 @@
 - Fechas date-only usan calendario local; el modal readonly recibe detalles, cuenta, impuestos, folio y referencia.
 - Implementación solo cliente; sin migración Supabase.
 
+## 5.5 Tienda Élite — venta real al aceptar (verificado 2026-12-03)
+- **Dos sistemas históricos sobre `catalog_orders`** (viejo `source='catalogo'`, nuevo `source='tienda'`). El catálogo viejo se **retiró**: `/catalogo/:slug` redirige a `/tienda/:slug`; se borró `PublicCatalog.jsx`, `PublicCatalogSettingsSection.jsx` y `services/publicCatalog.js` (queda `utils/publicCatalog.js`).
+- **Aceptar un pedido = venta real** vía RPC **`accept_store_order(p_order_id)`** (`SECURITY DEFINER`, gate `business_id = auth.uid()`, molde de `register_sale`): bloquea productos `FOR UPDATE`, valida stock, descuenta `products.stock`, inserta `movements` (out, `avg_cost`) + `sale_items`, y crea el **ingreso por moneda** (`category 'Ventas'`, income, paid) con `account_id` = caja de tienda; marca el pedido `accepted`. Atómico e **idempotente por estado** (solo si `pending`) + `client_uuid` determinista `md5(order||':'||moneda)`.
+- **Caja por moneda (opción B):** `business_settings.store_income_accounts jsonb` `{ moneda: account_id }`; fallback `Efectivo {moneda}` activa (`accounts.currency_code`); si ninguna, `account_id = NULL`. Configurable en **Mi Tienda → Configuración**.
+- **Rechazar** sigue usando `set_catalog_order_status(..., 'rejected')` (sin tocar Finanzas/stock).
+- Entrega: `catalog_orders.delivery_method`('pickup'|'shipping') + `delivery_address` (obligatoria si shipping); costo de mensajería NO se gestiona (se coordina por WhatsApp). Admin: botón "Escribir al cliente por WhatsApp" por pedido.
+- Verificación: RPC probada por BD con DO-block + rollback (éxito, idempotencia, stock insuficiente, multi-moneda); build/lint/tests verdes. El admin es auth-gated (no clicable en Preview MCP).
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
