@@ -50,3 +50,9 @@ supabase/.temp/
 
 .tmp
 .out
+
+# Herramientas de agente / config local (no va al repo)
+.claude/
+.impeccable/
+PRODUCT.md
+PR2-aviso-incompleto-borrador.patch
