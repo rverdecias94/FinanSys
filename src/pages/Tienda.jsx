@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom'
 import {
   ArrowRight, BadgeCheck, CheckCircle2, Clock, Facebook,
   Image as ImageIcon, Instagram, Mail, MapPin, MessageCircle, Minus, Phone,
-  Plus, Search, ShoppingBag, Store, X,
+  Plus, Search, ShoppingBag, Store, Truck, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getStore, submitStoreOrder } from '@/services/store'
@@ -245,10 +245,26 @@ export default function Tienda() {
   const [customerName, setCustomerName] = useState('')
   const [customerContact, setCustomerContact] = useState('')
   const [notes, setNotes] = useState('')
+  const [deliveryMethod, setDeliveryMethod] = useState('pickup')
+  const [deliveryAddress, setDeliveryAddress] = useState('')
   const [orderResult, setOrderResult] = useState(null)
 
   const data = storeQuery.data
   const products = useMemo(() => data?.products || [], [data])
+  const deliveryPickup = data?.delivery_pickup ?? true
+  const deliveryShipping = data?.delivery_shipping ?? false
+
+  // El método de entrega siempre apunta a una opción activa de la tienda.
+  useEffect(() => {
+    if (!data) return
+    const pickup = data.delivery_pickup ?? true
+    const shipping = data.delivery_shipping ?? false
+    setDeliveryMethod((m) => {
+      if (m === 'pickup' && pickup) return m
+      if (m === 'shipping' && shipping) return m
+      return pickup ? 'pickup' : (shipping ? 'shipping' : 'pickup')
+    })
+  }, [data])
   const accent = data?.store_color || '#006c4e'
   const onAccent = useMemo(() => readableOnAccent(accent), [accent])
 
@@ -310,6 +326,8 @@ export default function Tienda() {
       customerName,
       customerContact,
       notes,
+      deliveryMethod,
+      deliveryAddress: deliveryMethod === 'shipping' ? deliveryAddress : null,
       items: summary.lines.map((l) => ({ productId: l.id, quantity: l.quantity })),
     }),
     onSuccess: (result) => {
@@ -321,12 +339,17 @@ export default function Tienda() {
           name: customerName,
           contact: customerContact,
           notes,
+          delivery: {
+            method: deliveryMethod,
+            address: deliveryMethod === 'shipping' ? deliveryAddress : '',
+          },
         },
       })
       setCart({})
       setCustomerName('')
       setCustomerContact('')
       setNotes('')
+      setDeliveryAddress('')
     },
   })
 
@@ -352,6 +375,9 @@ export default function Tienda() {
       ...lines,
       '',
       totals ? `Total: ${totals}` : '',
+      snap.delivery?.method === 'shipping'
+        ? `Entrega: Mensajería${snap.delivery.address ? ` — ${snap.delivery.address}` : ''}`
+        : 'Entrega: Recogida en tienda',
       snap.name ? `Nombre: ${snap.name}` : '',
       snap.contact ? `Contacto: ${snap.contact}` : '',
       snap.notes ? `Nota: ${snap.notes}` : '',
@@ -682,6 +708,12 @@ export default function Tienda() {
           setCustomerContact={setCustomerContact}
           notes={notes}
           setNotes={setNotes}
+          deliveryPickup={deliveryPickup}
+          deliveryShipping={deliveryShipping}
+          deliveryMethod={deliveryMethod}
+          setDeliveryMethod={setDeliveryMethod}
+          deliveryAddress={deliveryAddress}
+          setDeliveryAddress={setDeliveryAddress}
           submitError={submitError}
           submitting={orderMutation.isPending}
           onSubmit={() => orderMutation.mutate()}
@@ -757,13 +789,34 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
 
 /* ── Cuerpo del drawer de carrito ─────────────────────────────────────── */
 
+function DeliveryOption({ active, icon: Icon, label, onClick }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={cn(
+        'flex items-center justify-center gap-2 rounded-xl border px-3 py-2.5 text-sm font-semibold transition',
+        active ? 'tienda-accent-bg' : 'tienda-ink bg-white',
+      )}
+      style={active ? undefined : { borderColor: 'var(--store-border)' }}
+    >
+      <Icon className="h-4 w-4" aria-hidden="true" />
+      {label}
+    </button>
+  )
+}
+
 function CartBody({
   summary, onClose, onChange, orderResult, whatsappUrl,
   customerName, setCustomerName, customerContact, setCustomerContact,
-  notes, setNotes, submitError, submitting, onSubmit,
+  notes, setNotes, deliveryPickup, deliveryShipping,
+  deliveryMethod, setDeliveryMethod, deliveryAddress, setDeliveryAddress,
+  submitError, submitting, onSubmit,
 }) {
   const inputCls = 'tienda-ink h-11 w-full rounded-xl border bg-white px-3.5 text-[15px] outline-none placeholder:text-stone-400'
   const inputStyle = { borderColor: 'var(--store-border)' }
+  const bothDelivery = deliveryPickup && deliveryShipping
 
   return (
     <>
@@ -794,6 +847,13 @@ function CartBody({
                 </p>
                 <p className="tienda-muted mt-0.5 text-xs">Guárdalo para dar seguimiento.</p>
               </div>
+            )}
+            {orderResult.snapshot?.delivery && (
+              <p className="tienda-muted inline-flex items-center gap-1.5 text-sm">
+                {orderResult.snapshot.delivery.method === 'shipping'
+                  ? <><Truck className="h-4 w-4" aria-hidden="true" /> Entrega por mensajería</>
+                  : <><Store className="h-4 w-4" aria-hidden="true" /> Recogida en tienda</>}
+              </p>
             )}
           </div>
           {whatsappUrl && (
@@ -852,6 +912,34 @@ function CartBody({
               ))}
             </div>
 
+            {/* Entrega */}
+            <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
+              <p className="tienda-ink text-sm font-medium">¿Cómo querés recibir el pedido?</p>
+              {bothDelivery ? (
+                <div className="grid grid-cols-2 gap-2">
+                  <DeliveryOption active={deliveryMethod === 'pickup'} icon={Store} label="Recogida" onClick={() => setDeliveryMethod('pickup')} />
+                  <DeliveryOption active={deliveryMethod === 'shipping'} icon={Truck} label="Mensajería" onClick={() => setDeliveryMethod('shipping')} />
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 rounded-xl border px-3.5 py-2.5 text-sm font-semibold tienda-ink" style={inputStyle}>
+                  {deliveryShipping ? <Truck className="h-4 w-4" aria-hidden="true" /> : <Store className="h-4 w-4" aria-hidden="true" />}
+                  {deliveryShipping ? 'Entrega por mensajería' : 'Recogida en tienda'}
+                </div>
+              )}
+              {deliveryMethod === 'shipping' && (
+                <div className="space-y-1.5">
+                  <label htmlFor="cart-address" className="tienda-ink text-sm font-medium">Dirección de entrega</label>
+                  <textarea id="cart-address" rows={2} maxLength={300} required
+                    className="tienda-ink w-full resize-none rounded-xl border bg-white px-3.5 py-2.5 text-[15px] outline-none placeholder:text-stone-400"
+                    style={inputStyle} placeholder="Calle, número, entre calles, municipio…"
+                    value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} />
+                  <p className="tienda-muted text-xs leading-relaxed">
+                    El costo de la mensajería se coordina aparte y te lo confirmaremos por WhatsApp.
+                  </p>
+                </div>
+              )}
+            </div>
+
             {/* Datos */}
             <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
               <div className="space-y-1.5">
@@ -870,7 +958,7 @@ function CartBody({
                 </label>
                 <textarea id="cart-notes" rows={2} maxLength={1000}
                   className="tienda-ink w-full resize-none rounded-xl border bg-white px-3.5 py-2.5 text-[15px] outline-none placeholder:text-stone-400"
-                  style={inputStyle} placeholder="Dirección, horario de entrega…"
+                  style={inputStyle} placeholder="Horario preferido, referencias…"
                   value={notes} onChange={(e) => setNotes(e.target.value)} />
               </div>
               {submitError && <p className="text-sm font-medium text-red-600" role="alert">{submitError}</p>}

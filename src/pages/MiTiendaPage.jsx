@@ -62,6 +62,18 @@ function orderTimeAgo(iso) {
   return new Date(iso).toLocaleDateString('es-CU', { day: '2-digit', month: 'short' })
 }
 
+// Enlace de WhatsApp al cliente, solo si su contacto parece un teléfono.
+// Asume prefijo Cuba (53) cuando el número local no trae código de país.
+function orderWhatsappUrl(order) {
+  const raw = String(order.customer_contact || '')
+  if (raw.includes('@')) return null
+  let digits = raw.replace(/\D/g, '')
+  if (digits.length < 8 || digits.length > 15) return null
+  if (digits.length === 8) digits = `53${digits}`
+  const body = `Hola ${order.customer_name || ''}, te escribo por tu pedido #${order.order_number ?? ''} en la tienda.`
+  return `https://wa.me/${digits}?text=${encodeURIComponent(body.trim())}`
+}
+
 function EliteUpsell() {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center px-4 py-16 text-center">
@@ -684,10 +696,33 @@ function StoreOrders({ businessId }) {
                       ))}
                     </ul>
 
+                    <div className="flex items-start gap-2 rounded-lg bg-background px-3 py-2 text-sm">
+                      {order.delivery_method === 'shipping'
+                        ? <Truck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                        : <Store className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
+                      <span className="min-w-0 break-words">
+                        <span className="font-medium">
+                          {order.delivery_method === 'shipping' ? 'Entrega por mensajería' : 'Recogida en tienda'}
+                        </span>
+                        {order.delivery_method === 'shipping' && order.delivery_address && (
+                          <span className="mt-0.5 block text-muted-foreground">{order.delivery_address}</span>
+                        )}
+                      </span>
+                    </div>
+
                     {order.notes && (
                       <p className="whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2 text-sm">
                         {order.notes}
                       </p>
+                    )}
+
+                    {orderWhatsappUrl(order) && (
+                      <Button size="sm" variant="outline" className="w-full" asChild>
+                        <a href={orderWhatsappUrl(order)} target="_blank" rel="noreferrer">
+                          <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
+                          Escribir al cliente por WhatsApp
+                        </a>
+                      </Button>
                     )}
 
                     {order.status === 'pending' && (

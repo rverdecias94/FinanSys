@@ -6,13 +6,18 @@ export async function getStore(slug) {
   return data
 }
 
-export async function submitStoreOrder({ slug, customerName, customerContact, notes, items }) {
+export async function submitStoreOrder({
+  slug, customerName, customerContact, notes, items,
+  deliveryMethod = 'pickup', deliveryAddress = null,
+}) {
   const { data, error } = await supabase.rpc('submit_public_catalog_order', {
     p_slug: slug,
     p_customer_name: customerName,
     p_customer_contact: customerContact,
     p_notes: notes || null,
     p_source: 'tienda',
+    p_delivery_method: deliveryMethod,
+    p_delivery_address: deliveryAddress || null,
     p_items: items.map(({ productId, quantity }) => ({
       product_id: String(productId),
       quantity: String(quantity),
@@ -134,7 +139,7 @@ export async function uploadProductImage({ businessId, productId, file }) {
 export async function listStoreOrders(businessId) {
   const { data: orders, error } = await supabase
     .from('catalog_orders')
-    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at')
+    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address')
     .eq('business_id', businessId)
     .eq('source', 'tienda')
     .order('created_at', { ascending: false })
