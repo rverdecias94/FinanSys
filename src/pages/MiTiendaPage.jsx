@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bell, Check, ChevronDown, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
-  Package, Search, Settings, ShoppingBag, Store, Truck, Upload, Wallet, X,
+  Package, Plus, Search, Settings, ShoppingBag, Store, Trash2, Truck, Upload, Wallet, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -14,10 +14,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { useBusiness } from '@/context/BusinessContext'
 import { useSubscription } from '@/context/SubscriptionContext'
+import { useCurrency } from '@/context/CurrencyContext'
 import {
   getStoreSettings, listStoreOrders, saveStoreSettings,
   uploadStoreBanner, uploadProductImage,
   acceptStoreOrder, rejectStoreOrder, listStoreAccounts,
+  listStoreZones, saveStoreZone, deleteStoreZone,
 } from '@/services/store'
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
@@ -92,6 +94,145 @@ function EliteUpsell() {
   )
 }
 
+function ZonesEditor({ businessId, currencyCodes }) {
+  const queryClient = useQueryClient()
+  const zonesKey = ['store-zones', businessId]
+  const zonesQuery = useQuery({
+    queryKey: zonesKey,
+    queryFn: () => listStoreZones(businessId),
+    enabled: Boolean(businessId),
+  })
+  const zones = useMemo(() => zonesQuery.data || [], [zonesQuery.data])
+  const defaultCurrency = currencyCodes[0] || 'CUP'
+  const [draft, setDraft] = useState({ municipio: '', zona: '', fee: '', currency: defaultCurrency })
+  const [rowEdits, setRowEdits] = useState({})
+
+  const invalidate = () => queryClient.invalidateQueries({ queryKey: zonesKey })
+  const currentEdit = (z) => rowEdits[z.id] ?? { fee: String(z.fee ?? ''), currency: z.currency }
+  const patchEdit = (z, patch) => setRowEdits((p) => ({ ...p, [z.id]: { ...currentEdit(z), ...patch } }))
+  const rowChanged = (z) => {
+    const e = rowEdits[z.id]
+    if (!e) return false
+    return String(z.fee) !== String(e.fee) || z.currency !== e.currency
+  }
+
+  const addMutation = useMutation({
+    mutationFn: () => saveStoreZone({ businessId, ...draft }),
+    onSuccess: () => {
+      setDraft({ municipio: '', zona: '', fee: '', currency: defaultCurrency })
+      invalidate()
+      notify.success('Zona añadida')
+    },
+    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+  })
+  const saveRowMutation = useMutation({
+    mutationFn: (vars) => saveStoreZone({ businessId, ...vars }),
+    onSuccess: (_d, vars) => {
+      setRowEdits((p) => { const n = { ...p }; delete n[vars.id]; return n })
+      invalidate()
+      notify.success('Zona actualizada')
+    },
+    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+  })
+  const deleteMutation = useMutation({
+    mutationFn: (id) => deleteStoreZone(id),
+    onSuccess: () => { invalidate(); notify.success('Zona eliminada') },
+    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+  })
+
+  return (
+    <div className="space-y-3">
+      {zonesQuery.isLoading ? (
+        <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" /></div>
+      ) : zones.length === 0 ? (
+        <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          Aún no has añadido zonas. Mientras no haya zonas, el cliente verá “a consultar” y coordinas el costo por WhatsApp.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {zones.map((z) => {
+            const e = currentEdit(z)
+            return (
+              <li key={z.id} className="rounded-md border p-3">
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate text-sm font-medium">{z.municipio}</p>
+                    <p className="truncate text-xs text-muted-foreground">{z.zona}</p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      type="number" inputMode="decimal" min="0" step="0.01"
+                      className="h-9 w-24"
+                      value={e.fee}
+                      onChange={(ev) => patchEdit(z, { fee: ev.target.value })}
+                      aria-label={`Precio de ${z.municipio} ${z.zona}`}
+                    />
+                    <select
+                      className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      value={e.currency}
+                      onChange={(ev) => patchEdit(z, { currency: ev.target.value })}
+                      aria-label={`Moneda de ${z.municipio} ${z.zona}`}
+                    >
+                      {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                    <Switch
+                      checked={z.active}
+                      onCheckedChange={(v) => saveRowMutation.mutate({ id: z.id, municipio: z.municipio, zona: z.zona, fee: z.fee, currency: z.currency, active: v })}
+                      aria-label={`Zona activa: ${z.municipio} ${z.zona}`}
+                    />
+                    <Button
+                      type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive"
+                      onClick={() => deleteMutation.mutate(z.id)}
+                      aria-label={`Eliminar ${z.municipio} ${z.zona}`}
+                    >
+                      <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    </Button>
+                  </div>
+                </div>
+                {rowChanged(z) && (
+                  <div className="mt-2 flex justify-end">
+                    <Button
+                      type="button" size="sm"
+                      disabled={saveRowMutation.isPending}
+                      onClick={() => saveRowMutation.mutate({ id: z.id, municipio: z.municipio, zona: z.zona, fee: e.fee, currency: e.currency, active: z.active })}
+                    >
+                      Guardar cambios
+                    </Button>
+                  </div>
+                )}
+                {!z.active && <p className="mt-1 text-xs text-amber-600">Inactiva: no se ofrece a los clientes.</p>}
+              </li>
+            )
+          })}
+        </ul>
+      )}
+
+      {/* Añadir zona */}
+      <div className="space-y-2 rounded-md border border-dashed p-3">
+        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <Input placeholder="Municipio" value={draft.municipio} className="h-9"
+            onChange={(ev) => setDraft((d) => ({ ...d, municipio: ev.target.value }))} aria-label="Municipio de la nueva zona" />
+          <Input placeholder="Zona / reparto" value={draft.zona} className="h-9"
+            onChange={(ev) => setDraft((d) => ({ ...d, zona: ev.target.value }))} aria-label="Nombre de la nueva zona" />
+        </div>
+        <div className="flex items-center gap-2">
+          <Input type="number" inputMode="decimal" min="0" step="0.01" placeholder="Precio" value={draft.fee} className="h-9 w-28"
+            onChange={(ev) => setDraft((d) => ({ ...d, fee: ev.target.value }))} aria-label="Precio de la nueva zona" />
+          <select className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            value={draft.currency} onChange={(ev) => setDraft((d) => ({ ...d, currency: ev.target.value }))} aria-label="Moneda de la nueva zona">
+            {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select>
+          <Button type="button" size="sm" className="ml-auto gap-1.5"
+            disabled={addMutation.isPending || !draft.municipio.trim() || !draft.zona.trim() || draft.fee === ''}
+            onClick={() => addMutation.mutate()}>
+            <Plus className="h-4 w-4" aria-hidden="true" /> Añadir
+          </Button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
   const [published, setPublished] = useState(settings.store_enabled || false)
   const [slug, setSlug] = useState(settings.catalog_slug || '')
@@ -120,6 +261,14 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
     () => [...new Set(accounts.map((a) => a.currency_code))],
     [accounts],
   )
+  const { businessCurrencies } = useCurrency()
+  const currencyCodes = useMemo(() => {
+    const fromBiz = (businessCurrencies || [])
+      .map((c) => c?.code || c?.currency_code || c?.currency?.code)
+      .filter(Boolean)
+    const union = [...new Set([...fromBiz, ...accountCurrencies])]
+    return union.length ? union : ['CUP', 'USD']
+  }, [businessCurrencies, accountCurrencies])
 
   const slugIsValid = slug === '' || isValidCatalogSlug(slug)
   const deliveryValid = deliveryPickup || deliveryShipping
@@ -311,6 +460,20 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
               </p>
             )}
           </div>
+
+          {/* Zonas de entrega (solo si hay mensajería) */}
+          {deliveryShipping && (
+            <div className="space-y-3 border-t pt-5">
+              <div className="flex items-center gap-2">
+                <MapPin className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                <h3 className="text-sm font-semibold">Zonas de entrega y costo</h3>
+              </div>
+              <p className="-mt-2 text-xs text-muted-foreground">
+                Define el costo de mensajería por municipio y zona. El cliente elige su zona al comprar y ve el costo al instante.
+              </p>
+              <ZonesEditor businessId={businessId} currencyCodes={currencyCodes} />
+            </div>
+          )}
 
           {/* Caja de ingresos */}
           <div className="space-y-3 border-t pt-5">

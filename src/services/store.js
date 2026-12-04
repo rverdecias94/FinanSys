@@ -1,4 +1,5 @@
 import { supabase } from '@/config/supabase'
+import { normalizeZoneInput } from '@/utils/deliveryZones'
 
 export async function getStore(slug) {
   const { data, error } = await supabase.rpc('get_store', { p_slug: slug })
@@ -202,4 +203,51 @@ export async function listStoreOrders(businessId) {
   }, {})
 
   return orders.map((order) => ({ ...order, items: itemsByOrder[order.id] || [] }))
+}
+
+// ── Zonas de entrega del negocio (gestionadas por el dueño) ──────────────
+export async function listStoreZones(businessId) {
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .select('id, municipio, zona, fee, currency, active')
+    .eq('user_id', businessId)
+    .order('municipio', { ascending: true })
+    .order('zona', { ascending: true })
+  if (error) throw error
+  return data || []
+}
+
+export async function saveStoreZone({ businessId, id, municipio, zona, fee, currency, active = true }) {
+  if (!businessId) throw new Error('No se pudo identificar el negocio')
+  const clean = normalizeZoneInput({ municipio, zona, fee, currency })
+
+  if (id) {
+    // Editar una zona existente (permite cambiar cualquier campo, incl. municipio/zona).
+    const { data, error } = await supabase
+      .from('delivery_zones')
+      .update({ ...clean, active: Boolean(active) })
+      .eq('id', id)
+      .eq('user_id', businessId)
+      .select('id, municipio, zona, fee, currency, active')
+      .single()
+    if (error) throw error
+    return data
+  }
+
+  // Alta: upsert por (user_id, municipio, zona) → re-añadir un par existente lo reactiva/actualiza.
+  const { data, error } = await supabase
+    .from('delivery_zones')
+    .upsert(
+      { user_id: businessId, ...clean, active: Boolean(active) },
+      { onConflict: 'user_id,municipio,zona' },
+    )
+    .select('id, municipio, zona, fee, currency, active')
+    .single()
+  if (error) throw error
+  return data
+}
+
+export async function deleteStoreZone(id) {
+  const { error } = await supabase.from('delivery_zones').delete().eq('id', id)
+  if (error) throw error
 }
