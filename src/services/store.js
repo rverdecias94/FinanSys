@@ -180,7 +180,7 @@ export async function uploadProductImage({ businessId, productId, file }) {
 export async function listStoreOrders(businessId) {
   const { data: orders, error } = await supabase
     .from('catalog_orders')
-    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address')
+    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address, delivery_zone_label, shipping_fee, shipping_currency')
     .eq('business_id', businessId)
     .eq('source', 'tienda')
     .order('created_at', { ascending: false })

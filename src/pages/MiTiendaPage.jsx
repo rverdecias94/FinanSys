@@ -23,6 +23,7 @@ import {
 } from '@/services/store'
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
 
@@ -930,19 +931,7 @@ function StoreOrders({ businessId }) {
                       ))}
                     </ul>
 
-                    <div className="flex items-start gap-2 rounded-lg bg-background px-3 py-2 text-sm">
-                      {order.delivery_method === 'shipping'
-                        ? <Truck className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                        : <Store className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
-                      <span className="min-w-0 break-words">
-                        <span className="font-medium">
-                          {order.delivery_method === 'shipping' ? 'Entrega por mensajería' : 'Recogida en tienda'}
-                        </span>
-                        {order.delivery_method === 'shipping' && order.delivery_address && (
-                          <span className="mt-0.5 block text-muted-foreground">{order.delivery_address}</span>
-                        )}
-                      </span>
-                    </div>
+                    <OrderDeliveryLine order={order} />
 
                     {order.notes && (
                       <p className="whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2 text-sm">
