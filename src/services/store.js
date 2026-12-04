@@ -9,7 +9,7 @@ export async function getStore(slug) {
 
 export async function submitStoreOrder({
   slug, customerName, customerContact, notes, items,
-  deliveryMethod = 'pickup', deliveryAddress = null,
+  deliveryMethod = 'pickup', deliveryAddress = null, deliveryZoneId = null,
 }) {
   const { data, error } = await supabase.rpc('submit_public_catalog_order', {
     p_slug: slug,
@@ -23,6 +23,7 @@ export async function submitStoreOrder({
       product_id: String(productId),
       quantity: String(quantity),
     })),
+    p_delivery_zone_id: deliveryZoneId != null ? Number(deliveryZoneId) : null,
   })
   if (error) throw error
   return data

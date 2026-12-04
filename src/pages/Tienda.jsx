@@ -9,6 +9,7 @@ import {
 import { cn } from '@/lib/utils'
 import { getStore, submitStoreOrder } from '@/services/store'
 import { formatCatalogPrice, summarizeCatalogCart } from '@/utils/publicCatalog'
+import { buildDeliverySummary, cartTotals } from '@/utils/cartDelivery'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { getSupabaseErrorMessage } from '@/services/notifications'
 
@@ -247,12 +248,19 @@ export default function Tienda() {
   const [notes, setNotes] = useState('')
   const [deliveryMethod, setDeliveryMethod] = useState('pickup')
   const [deliveryAddress, setDeliveryAddress] = useState('')
+  const [deliveryMunicipio, setDeliveryMunicipio] = useState('')
+  const [deliveryZonaId, setDeliveryZonaId] = useState('')
   const [orderResult, setOrderResult] = useState(null)
 
   const data = storeQuery.data
   const products = useMemo(() => data?.products || [], [data])
   const deliveryPickup = data?.delivery_pickup ?? true
   const deliveryShipping = data?.delivery_shipping ?? false
+  const zones = useMemo(() => data?.delivery_zones || [], [data])
+  const deliverySummary = useMemo(
+    () => buildDeliverySummary({ zones, municipio: deliveryMunicipio, zonaId: deliveryZonaId }),
+    [zones, deliveryMunicipio, deliveryZonaId],
+  )
 
   // El método de entrega siempre apunta a una opción activa de la tienda.
   useEffect(() => {
@@ -328,6 +336,7 @@ export default function Tienda() {
       notes,
       deliveryMethod,
       deliveryAddress: deliveryMethod === 'shipping' ? deliveryAddress : null,
+      deliveryZoneId: deliveryMethod === 'shipping' ? (deliveryZonaId || null) : null,
       items: summary.lines.map((l) => ({ productId: l.id, quantity: l.quantity })),
     }),
     onSuccess: (result) => {
@@ -342,6 +351,10 @@ export default function Tienda() {
           delivery: {
             method: deliveryMethod,
             address: deliveryMethod === 'shipping' ? deliveryAddress : '',
+            // La tarifa mostrada es la que CONGELÓ la RPC, no la calculada en cliente.
+            zoneLabel: result?.delivery_zone_label ?? null,
+            shippingFee: result?.shipping_fee ?? null,
+            shippingCurrency: result?.shipping_currency ?? null,
           },
         },
       })
@@ -350,6 +363,8 @@ export default function Tienda() {
       setCustomerContact('')
       setNotes('')
       setDeliveryAddress('')
+      setDeliveryMunicipio('')
+      setDeliveryZonaId('')
     },
   })
 
@@ -378,6 +393,12 @@ export default function Tienda() {
       snap.delivery?.method === 'shipping'
         ? `Entrega: Mensajería${snap.delivery.address ? ` — ${snap.delivery.address}` : ''}`
         : 'Entrega: Recogida en tienda',
+      snap.delivery?.method === 'shipping' && snap.delivery.zoneLabel
+        ? `Zona: ${snap.delivery.zoneLabel}`
+        : '',
+      snap.delivery?.method === 'shipping' && snap.delivery.shippingFee != null
+        ? `Mensajería: ${formatCatalogPrice(snap.delivery.shippingFee, snap.delivery.shippingCurrency)}`
+        : (snap.delivery?.method === 'shipping' ? 'Mensajería: a consultar' : ''),
       snap.name ? `Nombre: ${snap.name}` : '',
       snap.contact ? `Contacto: ${snap.contact}` : '',
       snap.notes ? `Nota: ${snap.notes}` : '',
@@ -714,6 +735,12 @@ export default function Tienda() {
           setDeliveryMethod={setDeliveryMethod}
           deliveryAddress={deliveryAddress}
           setDeliveryAddress={setDeliveryAddress}
+          zones={zones}
+          deliverySummary={deliverySummary}
+          deliveryMunicipio={deliveryMunicipio}
+          setDeliveryMunicipio={setDeliveryMunicipio}
+          deliveryZonaId={deliveryZonaId}
+          setDeliveryZonaId={setDeliveryZonaId}
           submitError={submitError}
           submitting={orderMutation.isPending}
           onSubmit={() => orderMutation.mutate()}
@@ -812,11 +839,24 @@ function CartBody({
   customerName, setCustomerName, customerContact, setCustomerContact,
   notes, setNotes, deliveryPickup, deliveryShipping,
   deliveryMethod, setDeliveryMethod, deliveryAddress, setDeliveryAddress,
+  zones = [], deliverySummary, deliveryMunicipio, setDeliveryMunicipio,
+  deliveryZonaId, setDeliveryZonaId,
   submitError, submitting, onSubmit,
 }) {
   const inputCls = 'tienda-ink h-11 w-full rounded-xl border bg-white px-3.5 text-[15px] outline-none placeholder:text-stone-400'
   const inputStyle = { borderColor: 'var(--store-border)' }
   const bothDelivery = deliveryPickup && deliveryShipping
+  const hasZones = zones.length > 0
+  const selectedZone = deliveryMethod === 'shipping' ? deliverySummary?.selected ?? null : null
+
+  // Totales: la mensajería es su propia línea; el total agrupa por moneda.
+  const totalByCurrency = useMemo(() => {
+    const productTotals = Object.fromEntries((summary.totals || []).map((t) => [t.currency, t.amount]))
+    const { lines } = cartTotals({ productTotals, shipping: selectedZone })
+    const by = {}
+    for (const l of lines) by[l.currency] = (by[l.currency] || 0) + l.amount
+    return by
+  }, [summary.totals, selectedZone])
 
   return (
     <>
@@ -849,11 +889,23 @@ function CartBody({
               </div>
             )}
             {orderResult.snapshot?.delivery && (
-              <p className="tienda-muted inline-flex items-center gap-1.5 text-sm">
-                {orderResult.snapshot.delivery.method === 'shipping'
-                  ? <><Truck className="h-4 w-4" aria-hidden="true" /> Entrega por mensajería</>
-                  : <><Store className="h-4 w-4" aria-hidden="true" /> Recogida en tienda</>}
-              </p>
+              <div className="flex flex-col items-center gap-0.5">
+                <p className="tienda-muted inline-flex items-center gap-1.5 text-sm">
+                  {orderResult.snapshot.delivery.method === 'shipping'
+                    ? <><Truck className="h-4 w-4" aria-hidden="true" /> Entrega por mensajería</>
+                    : <><Store className="h-4 w-4" aria-hidden="true" /> Recogida en tienda</>}
+                </p>
+                {orderResult.snapshot.delivery.method === 'shipping' && (
+                  orderResult.snapshot.delivery.shippingFee != null ? (
+                    <p className="tienda-ink text-sm font-semibold">
+                      {orderResult.snapshot.delivery.zoneLabel ? `${orderResult.snapshot.delivery.zoneLabel} · ` : ''}
+                      {formatCatalogPrice(orderResult.snapshot.delivery.shippingFee, orderResult.snapshot.delivery.shippingCurrency)}
+                    </p>
+                  ) : (
+                    <p className="tienda-muted text-xs">Costo de mensajería a confirmar por WhatsApp.</p>
+                  )
+                )}
+              </div>
             )}
           </div>
           {whatsappUrl && (
@@ -905,11 +957,27 @@ function CartBody({
 
             <div className="space-y-1 border-t pt-3" style={{ borderColor: 'var(--store-border)' }}>
               {summary.totals.map(({ currency, amount }) => (
-                <div key={currency} className="tienda-ink flex justify-between text-sm font-bold tabular-nums">
-                  <span>Subtotal {currency}</span>
+                <div key={currency} className="tienda-ink flex justify-between text-sm font-semibold tabular-nums">
+                  <span className="tienda-muted font-medium">Subtotal {currency}</span>
                   <span>{formatCatalogPrice(amount, currency)}</span>
                 </div>
               ))}
+              {selectedZone && (
+                <>
+                  <div className="tienda-muted flex justify-between text-sm font-medium tabular-nums">
+                    <span>Mensajería {selectedZone.currency}</span>
+                    <span>{formatCatalogPrice(selectedZone.fee, selectedZone.currency)}</span>
+                  </div>
+                  <div className="mt-1 border-t pt-2" style={{ borderColor: 'var(--store-border)' }}>
+                    {Object.entries(totalByCurrency).map(([currency, amount]) => (
+                      <div key={currency} className="tienda-ink flex justify-between text-base font-extrabold tabular-nums">
+                        <span>Total {currency}</span>
+                        <span>{formatCatalogPrice(amount, currency)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
             </div>
 
             {/* Entrega */}
@@ -927,15 +995,63 @@ function CartBody({
                 </div>
               )}
               {deliveryMethod === 'shipping' && (
-                <div className="space-y-1.5">
-                  <label htmlFor="cart-address" className="tienda-ink text-sm font-medium">Dirección de entrega</label>
-                  <textarea id="cart-address" rows={2} maxLength={300} required
-                    className="tienda-ink w-full resize-none rounded-xl border bg-white px-3.5 py-2.5 text-[15px] outline-none placeholder:text-stone-400"
-                    style={inputStyle} placeholder="Calle, número, entre calles, municipio…"
-                    value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} />
-                  <p className="tienda-muted text-xs leading-relaxed">
-                    El costo de la mensajería se coordina aparte y te lo confirmaremos por WhatsApp.
-                  </p>
+                <div className="space-y-3">
+                  {hasZones && (
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                      <div className="space-y-1.5">
+                        <label htmlFor="cart-municipio" className="tienda-ink text-sm font-medium">Municipio</label>
+                        <select id="cart-municipio" className={inputCls} style={inputStyle}
+                          value={deliveryMunicipio}
+                          onChange={(e) => { setDeliveryMunicipio(e.target.value); setDeliveryZonaId('') }}>
+                          <option value="">Elige tu municipio</option>
+                          {deliverySummary.municipios.map((m) => (
+                            <option key={m} value={m}>{m}</option>
+                          ))}
+                        </select>
+                      </div>
+                      <div className="space-y-1.5">
+                        <label htmlFor="cart-zona" className="tienda-ink text-sm font-medium">Zona</label>
+                        <select id="cart-zona" className={inputCls} style={inputStyle}
+                          value={deliveryZonaId}
+                          disabled={!deliveryMunicipio}
+                          onChange={(e) => setDeliveryZonaId(e.target.value)}>
+                          <option value="">
+                            {deliveryMunicipio ? 'Otra zona (a consultar)' : 'Elige primero el municipio'}
+                          </option>
+                          {deliverySummary.zonasForMunicipio.map((z) => (
+                            <option key={z.id} value={z.id}>
+                              {z.zona} — {formatCatalogPrice(z.fee, z.currency)}
+                            </option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5">
+                    <label htmlFor="cart-address" className="tienda-ink text-sm font-medium">Dirección de entrega</label>
+                    <textarea id="cart-address" rows={2} maxLength={300} required
+                      className="tienda-ink w-full resize-none rounded-xl border bg-white px-3.5 py-2.5 text-[15px] outline-none placeholder:text-stone-400"
+                      style={inputStyle} placeholder="Calle, número, entre calles, municipio…"
+                      value={deliveryAddress} onChange={(e) => setDeliveryAddress(e.target.value)} />
+                  </div>
+
+                  {selectedZone ? (
+                    <div className="tienda-accent-soft flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm">
+                      <span className="tienda-ink inline-flex items-center gap-1.5 font-medium">
+                        <Truck className="h-4 w-4" aria-hidden="true" /> Mensajería
+                      </span>
+                      <span className="tienda-ink font-bold tabular-nums">
+                        {formatCatalogPrice(selectedZone.fee, selectedZone.currency)}
+                      </span>
+                    </div>
+                  ) : (
+                    <p className="tienda-muted text-xs leading-relaxed">
+                      {hasZones
+                        ? 'Esa zona no está en la lista: el costo de la mensajería te lo confirmaremos por WhatsApp.'
+                        : 'El costo de la mensajería se coordina aparte y te lo confirmaremos por WhatsApp.'}
+                    </p>
+                  )}
                 </div>
               )}
             </div>
