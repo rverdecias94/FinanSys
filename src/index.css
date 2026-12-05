@@ -603,10 +603,14 @@ html.font-accessible {
 .tienda-accent { color: var(--store-accent); }
 .tienda-accent-bg { background: var(--store-accent); color: var(--store-on-accent); }
 .tienda-accent-soft { background: var(--store-accent-soft); }
-/* Color complementario: precios, badges urgentes, CTAs de compra */
+/* B — triádico secundario: precios, badges de stock */
 .tienda-highlight { color: var(--store-highlight, var(--store-accent)); }
 .tienda-highlight-bg { background: var(--store-highlight, var(--store-accent)); color: var(--store-on-highlight, var(--store-on-accent)); }
 .tienda-highlight-soft { background: color-mix(in srgb, var(--store-highlight, var(--store-accent)) 12%, var(--store-bg)); }
+/* C — triádico terciario: íconos de confianza, zonas, mapa */
+.tienda-third { color: var(--store-third, var(--store-accent)); }
+.tienda-third-bg { background: var(--store-third, var(--store-accent)); color: var(--store-on-third, var(--store-on-accent)); }
+.tienda-third-soft { background: color-mix(in srgb, var(--store-third, var(--store-accent)) 12%, var(--store-bg)); }
 
 /* Botón de acento (nunca verde Gestia) */
 .tienda-btn {

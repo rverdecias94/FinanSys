@@ -270,7 +270,7 @@ function DeliveryZonesBelt({ zones }) {
       <section className="border-b" style={{ borderColor: 'var(--store-border)' }}>
         <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
           <div className="mb-3 flex items-center gap-2">
-            <Truck className="h-4 w-4 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+            <Truck className="tienda-third h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="tienda-ink text-sm font-semibold">Enviamos a estas zonas</span>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -297,9 +297,9 @@ function DeliveryZonesBelt({ zones }) {
               return (
                 <div
                   key={municipio}
-                  className="tienda-accent-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm"
+                  className="tienda-third-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm"
                 >
-                  <MapPin className="h-3.5 w-3.5 shrink-0 opacity-70" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+                  <MapPin className="tienda-third h-3.5 w-3.5 shrink-0 opacity-80" aria-hidden="true" />
                   <span className="tienda-ink font-medium">{municipio}</span>
                   <span className="tienda-muted text-xs">{priceLabel}</span>
                 </div>
@@ -323,7 +323,7 @@ function StoreMapSection({ lat, lng, address, hours }) {
       <section className="border-t" style={{ borderColor: 'var(--store-border)' }}>
         <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
           <div className="mb-4 flex items-center gap-2">
-            <MapPin className="h-5 w-5 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+            <MapPin className="tienda-third h-5 w-5 shrink-0" aria-hidden="true" />
             <h2 className="tienda-display tienda-ink text-xl font-bold">{"Donde estamos"}</h2>
           </div>
           <div className="overflow-hidden rounded-2xl border" style={{ borderColor: 'var(--store-border)' }}>
@@ -341,13 +341,13 @@ function StoreMapSection({ lat, lng, address, hours }) {
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:gap-6">
               {address && (
                 <div className="flex items-start gap-2">
-                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+                  <MapPin className="tienda-third mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="tienda-ink text-sm">{address}</span>
                 </div>
               )}
               {hours && (
                 <div className="flex items-start gap-2">
-                  <Clock className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+                  <Clock className="tienda-third mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
                   <span className="tienda-ink whitespace-pre-line text-sm">{hours}</span>
                 </div>
               )}
@@ -700,8 +700,8 @@ export default function Tienda() {
             { icon: Clock, title: 'Atención cercana', text: 'Coordinan contigo pago y entrega.' },
           ].map(({ icon: Icon, title, text }) => (
             <div key={title} className="flex items-start gap-3">
-              <div className="tienda-accent-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                <Icon className="h-5 w-5" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+              <div className="tienda-third-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                <Icon className="h-5 w-5 tienda-third" aria-hidden="true" />
               </div>
               <div className="min-w-0">
                 <p className="tienda-ink text-sm font-semibold">{title}</p>

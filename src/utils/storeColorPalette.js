@@ -1,12 +1,14 @@
 /**
- * Genera una paleta de color completa para la tienda pública
+ * Genera una paleta triádica completa para la tienda pública
  * a partir del color primario elegido por el dueño.
  *
- * Lógica:
- *  - Primary: el color del dueño (hue H)
- *  - Highlight: complementario (H + 180°) — para precios, CTAs, badges urgentes
- *  - Bg / Surface / Border / Muted / Ink: derivados del mismo hue, muy desaturados
- *    → el fondo tiene un "toque" del color sin ser fuerte
+ * Esquema: 3 colores equidistantes en la rueda de color (120° cada uno)
+ *  A — Primary (H):       barra top, ticker, hero, botones principales
+ *  B — Highlight (H+120): precios, badge de poco stock
+ *  C — Third (H+240):     íconos de confianza, zonas de envío, mapa
+ *
+ * Derivados neutros del hue primario (bg, surface, border, muted, ink):
+ * conservan el "toque" del color de la tienda, muy desaturados.
  */
 
 function hexToHsl(hex) {
@@ -44,12 +46,20 @@ function hslToHex(h, s, l) {
   return `#${f(0)}${f(8)}${f(4)}`
 }
 
+// Texto legible (oscuro o blanco) según la luminosidad del fondo.
 function contrastText(l) {
   return l > 58 ? '#1a1a1a' : '#ffffff'
 }
 
+// Ajusta la luminosidad del color triádico para que sea usable sobre fondo blanco.
+// Colores muy oscuros se aclaran; colores muy claros se oscurecen.
+function triadicL(primaryL, offset = 0) {
+  const base = primaryL < 40 ? 58 : primaryL > 65 ? 42 : 52
+  return Math.max(35, Math.min(68, base + offset))
+}
+
 /**
- * @param {string} primaryHex — color principal elegido por el dueño (ej. "#006c4e")
+ * @param {string} primaryHex — color principal del negocio (ej. "#006c4e")
  * @returns {Object} variables CSS listas para usar como `style` en un elemento React
  */
 export function generateStorePalette(primaryHex) {
@@ -57,25 +67,32 @@ export function generateStorePalette(primaryHex) {
 
   const { h, s, l } = hexToHsl(primaryHex)
 
-  // Complementario: hue opuesto, saturación alta, luminosidad media
-  const accentH = (h + 180) % 360
-  const accentS = Math.max(55, Math.min(78, s + 8))
-  // Si el primario es muy oscuro, el highlight es más claro; si es muy claro, más oscuro
-  const accentL = l < 40 ? 60 : l > 68 ? 40 : 52
+  // B: triádico secundario (H + 120°) — precios y badges de stock
+  const bH = (h + 120) % 360
+  const bS = Math.max(52, Math.min(78, s + 5))
+  const bL = triadicL(l)
 
-  // Para fondos: mismo hue, muy poca saturación, muy claro
+  // C: triádico terciario (H + 240°) — íconos de confianza y decorativos
+  const cH = (h + 240) % 360
+  const cS = Math.max(45, Math.min(72, s))
+  const cL = triadicL(l, 4)   // ligeramente más claro que B = menos protagonismo
+
+  // Derivados neutros del hue primario (fondos y texto)
   const bgS = Math.min(s, 14)
-  const surfaceS = Math.min(s, 8)
 
   return {
-    '--store-accent':         primaryHex,
-    '--store-on-accent':      contrastText(l),
-    '--store-bg':             hslToHex(h, bgS, 97),
-    '--store-surface':        hslToHex(h, surfaceS, 100),
-    '--store-border':         hslToHex(h, bgS, 88),
-    '--store-muted':          hslToHex(h, 10, 50),
-    '--store-ink':            hslToHex(h, Math.min(s, 20), 10),
-    '--store-highlight':      hslToHex(accentH, accentS, accentL),
-    '--store-on-highlight':   contrastText(accentL),
+    '--store-accent':        primaryHex,
+    '--store-on-accent':     contrastText(l),
+    '--store-bg':            hslToHex(h, bgS, 97),
+    '--store-surface':       hslToHex(h, Math.min(s, 8), 100),
+    '--store-border':        hslToHex(h, bgS, 88),
+    '--store-muted':         hslToHex(h, 10, 50),
+    '--store-ink':           hslToHex(h, Math.min(s, 20), 10),
+    // B — triádico secundario
+    '--store-highlight':     hslToHex(bH, bS, bL),
+    '--store-on-highlight':  contrastText(bL),
+    // C — triádico terciario
+    '--store-third':         hslToHex(cH, cS, cL),
+    '--store-on-third':      contrastText(cL),
   }
 }
