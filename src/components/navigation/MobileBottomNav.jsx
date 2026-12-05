@@ -1,10 +1,20 @@
 import { useMemo, useState } from 'react'
-import { NavLink, useLocation } from 'react-router-dom'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { ChevronRight, MoreHorizontal, X } from 'lucide-react'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog'
 import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
 import { mobileCategoryTabs, pathMatches, NAV_GROUPS, visibleGroupItems } from '@/navigation/navConfig'
 import { MobileCategorySheet } from '@/components/navigation/MobileCategorySheet'
 import { cn } from '@/lib/utils'
+
+const MAX_PRIMARY = 4
 
 export function isMobilePrimaryRoute(pathname) {
   return mobileCategoryTabs().some((tab) =>
@@ -20,16 +30,108 @@ function filterTabItems(items, ctx) {
   })
 }
 
+function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
+  if (!tabs.length) return null
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        hideClose
+        className={cn(
+          '!fixed !inset-x-0 !bottom-0 !top-auto !left-0 !right-0 z-50',
+          '!mx-auto w-full !max-w-lg !translate-x-0 !translate-y-0',
+          'gap-0 !rounded-t-2xl rounded-b-none border-x-0 border-b-0 p-0 shadow-2xl',
+          'data-[state=open]:!slide-in-from-bottom-full data-[state=closed]:!slide-out-to-bottom-full',
+          'data-[state=open]:!slide-in-from-left-0 data-[state=closed]:!slide-out-to-left-0',
+          'data-[state=open]:!slide-in-from-top-0 data-[state=closed]:!slide-out-to-top-0',
+          'data-[state=open]:!zoom-in-100 data-[state=closed]:!zoom-out-100',
+          'max-h-[min(78vh,640px)] !overflow-hidden',
+          'pb-[max(0.75rem,env(safe-area-inset-bottom,0px))]',
+        )}
+      >
+        <div className="flex flex-col" role="navigation" aria-label="Más opciones">
+          <div className="flex justify-center pt-2.5 pb-1" aria-hidden="true">
+            <span className="h-1 w-10 rounded-full bg-muted-foreground/35" />
+          </div>
+
+          <DialogHeader className="space-y-0 px-4 pb-3 pt-1 text-left">
+            <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="text-base font-semibold leading-tight">Más</DialogTitle>
+                <DialogDescription className="sr-only">Más secciones de la aplicación</DialogDescription>
+              </div>
+              <button
+                type="button"
+                onClick={() => onOpenChange(false)}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                aria-label="Cerrar"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </DialogHeader>
+
+          <ul className="max-h-[min(52vh,420px)] space-y-1 overflow-y-auto px-3 pb-3">
+            {tabs.map((tab) => {
+              const Icon = tab.icon
+              const siblings = filterTabItems(tab.siblings || [], navCtx)
+              const hasSiblings = siblings.length > 1
+              const group = NAV_GROUPS.find((g) => g.id === tab.id)
+              const description = group?.mobileDescription || null
+              const rowClass = cn(
+                'flex min-h-[3.25rem] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left',
+                'transition-colors hover:bg-muted/70 active:bg-muted',
+              )
+              const inner = (
+                <>
+                  <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted text-foreground">
+                    {Icon && <Icon className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-semibold leading-tight text-foreground">
+                      {tab.label}
+                    </span>
+                    {description && (
+                      <span className="mt-0.5 block text-xs leading-snug text-muted-foreground">
+                        {description}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+                </>
+              )
+              return (
+                <li key={tab.id || tab.to}>
+                  {hasSiblings ? (
+                    <button type="button" onClick={() => onTabClick(tab)} className={rowClass}>
+                      {inner}
+                    </button>
+                  ) : (
+                    <Link to={tab.to} onClick={() => onOpenChange(false)} className={rowClass}>
+                      {inner}
+                    </Link>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
 /**
- * Bottom nav móvil: Inicio + 4 categorías.
- * Si la categoría tiene varias subrutas, abre un bottom sheet (no drawer lateral).
+ * Bottom nav móvil: hasta 4 categorías principales + botón "Más" para el resto.
+ * Si hay 4 o menos categorías visibles, se muestran todas sin "Más".
  */
 export function MobileBottomNav() {
   const { pathname } = useLocation()
+  const navigate = useNavigate()
   const { hasPermission, isOwner, loading: permissionsLoading } = usePermissions()
   const { isOwner: businessOwner } = useBusiness()
   const owner = isOwner || businessOwner
   const [sheetGroupId, setSheetGroupId] = useState(null)
+  const [moreSheetOpen, setMoreSheetOpen] = useState(false)
   const navCtx = useMemo(
     () => ({ owner, hasPermission, permissionsLoading }),
     [owner, hasPermission, permissionsLoading],
@@ -45,6 +147,17 @@ export function MobileBottomNav() {
     })
   }, [navCtx])
 
+  const hasMore = tabs.length > MAX_PRIMARY
+  const displayTabs = hasMore ? tabs.slice(0, MAX_PRIMARY) : tabs
+  const moreTabs = hasMore ? tabs.slice(MAX_PRIMARY) : []
+
+  const moreActive = useMemo(
+    () => moreTabs.some(
+      (tab) => (tab.match ? tab.match(pathname) : pathMatches(pathname, tab.to, tab.end)),
+    ),
+    [moreTabs, pathname],
+  )
+
   const sheetGroup = useMemo(
     () => NAV_GROUPS.find((g) => g.id === sheetGroupId) || null,
     [sheetGroupId],
@@ -54,12 +167,27 @@ export function MobileBottomNav() {
     [sheetGroup, navCtx],
   )
 
-  const activeIndex = Math.max(
-    0,
-    tabs.findIndex((tab) => (tab.match ? tab.match(pathname) : pathMatches(pathname, tab.to, tab.end))),
-  )
-  const slotCount = Math.max(tabs.length, 1)
+  const activeIndex = useMemo(() => {
+    if (moreActive) return displayTabs.length // "Más" slot index
+    const idx = displayTabs.findIndex(
+      (tab) => (tab.match ? tab.match(pathname) : pathMatches(pathname, tab.to, tab.end)),
+    )
+    return Math.max(0, idx)
+  }, [pathname, displayTabs, moreActive])
+
+  const slotCount = displayTabs.length + (hasMore ? 1 : 0)
   const safePad = 'max(0.75rem, env(safe-area-inset-bottom, 0px))'
+
+  const handleMoreTabClick = (tab) => {
+    const siblings = filterTabItems(tab.siblings || [], navCtx)
+    setMoreSheetOpen(false)
+    if (siblings.length > 1) {
+      // Let the close animation play before opening the sub-sheet
+      setTimeout(() => setSheetGroupId(tab.id), 180)
+    } else {
+      navigate(tab.to)
+    }
+  }
 
   return (
     <>
@@ -103,7 +231,7 @@ export function MobileBottomNav() {
                 className="relative grid h-[3.75rem] px-1.5"
                 style={{ gridTemplateColumns: `repeat(${slotCount}, minmax(0, 1fr))` }}
               >
-                {tabs.map((tab) => {
+                {displayTabs.map((tab) => {
                   const Icon = tab.icon
                   const active = tab.match ? tab.match(pathname) : pathMatches(pathname, tab.to, tab.end)
                   const siblings = filterTabItems(tab.siblings, navCtx)
@@ -183,12 +311,51 @@ export function MobileBottomNav() {
                     </li>
                   )
                 })}
+
+                {hasMore && (
+                  <li className="min-w-0 px-0.5">
+                    <button
+                      type="button"
+                      aria-label="Más opciones"
+                      aria-haspopup="dialog"
+                      aria-expanded={moreSheetOpen}
+                      onClick={() => setMoreSheetOpen(true)}
+                      className={cn(
+                        'gestia-mobile-nav__item flex h-[3.75rem] w-full flex-col items-center justify-center gap-0.5',
+                        'transition-[color,transform] duration-150 ease-out active:scale-95',
+                        moreActive ? 'text-primary' : 'text-muted-foreground/80',
+                      )}
+                    >
+                      <span
+                        className={cn(
+                          'flex h-8 w-8 items-center justify-center rounded-full transition-colors duration-200',
+                          moreActive && 'bg-primary text-primary-foreground shadow-sm shadow-primary/30',
+                        )}
+                      >
+                        <MoreHorizontal
+                          className="h-[1.15rem] w-[1.15rem]"
+                          strokeWidth={moreActive ? 2.4 : 1.65}
+                          aria-hidden="true"
+                        />
+                      </span>
+                      <span
+                        className={cn(
+                          'max-w-full truncate text-[9px] font-semibold tracking-wide',
+                          moreActive ? 'text-primary' : 'text-muted-foreground/70',
+                        )}
+                      >
+                        Más
+                      </span>
+                    </button>
+                  </li>
+                )}
               </ul>
             </div>
           </nav>
         </div>
       </div>
 
+      {/* Sub-category sheet (existing pattern) */}
       <MobileCategorySheet
         open={Boolean(sheetGroup) && sheetItems.length > 1}
         onOpenChange={(next) => {
@@ -198,6 +365,15 @@ export function MobileBottomNav() {
         description={sheetGroup?.mobileDescription}
         icon={sheetGroup?.mobileIcon}
         items={sheetItems}
+      />
+
+      {/* "Más" sheet — overflow categories */}
+      <MoreSheet
+        open={moreSheetOpen}
+        onOpenChange={setMoreSheetOpen}
+        tabs={moreTabs}
+        navCtx={navCtx}
+        onTabClick={handleMoreTabClick}
       />
     </>
   )
