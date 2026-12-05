@@ -636,12 +636,12 @@ export default function Tienda() {
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
             <span className="hidden sm:inline">Carrito</span>
-            {summary.itemCount > 0 && (
+            {summary.productCount > 0 && (
               <span
-                key={summary.itemCount}
+                key={summary.productCount}
                 className="tienda-pop tienda-accent-bg absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full px-1 text-[11px] font-bold"
               >
-                {summary.itemCount}
+                {summary.productCount}
               </span>
             )}
           </button>
@@ -1050,6 +1050,16 @@ function CartBody({
   const hasZones = zones.length > 0
   const selectedZone = deliveryMethod === 'shipping' ? deliverySummary?.selected ?? null : null
 
+  // Municipio con un único precio fijo (zona='General'): auto-seleccionar y ocultar el selector.
+  const isGeneralFlat = Boolean(
+    deliveryMunicipio
+    && deliverySummary.zonasForMunicipio.length === 1
+    && deliverySummary.zonasForMunicipio[0]?.zona === 'General',
+  )
+  useEffect(() => {
+    if (isGeneralFlat) setDeliveryZonaId(String(deliverySummary.zonasForMunicipio[0].id))
+  }, [isGeneralFlat, deliverySummary.zonasForMunicipio, setDeliveryZonaId])
+
   // Totales: la mensajería es su propia línea; el total agrupa por moneda.
   const totalByCurrency = useMemo(() => {
     const productTotals = Object.fromEntries((summary.totals || []).map((t) => [t.currency, t.amount]))
@@ -1198,7 +1208,7 @@ function CartBody({
               {deliveryMethod === 'shipping' && (
                 <div className="space-y-3">
                   {hasZones && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <div className={cn('grid grid-cols-1 gap-3', !isGeneralFlat && 'sm:grid-cols-2')}>
                       <div className="space-y-1.5">
                         <label htmlFor="cart-municipio" className="tienda-ink text-sm font-medium">Municipio</label>
                         <select id="cart-municipio" className={inputCls} style={inputStyle}
@@ -1210,22 +1220,24 @@ function CartBody({
                           ))}
                         </select>
                       </div>
-                      <div className="space-y-1.5">
-                        <label htmlFor="cart-zona" className="tienda-ink text-sm font-medium">Zona</label>
-                        <select id="cart-zona" className={inputCls} style={inputStyle}
-                          value={deliveryZonaId}
-                          disabled={!deliveryMunicipio}
-                          onChange={(e) => setDeliveryZonaId(e.target.value)}>
-                          <option value="">
-                            {deliveryMunicipio ? 'Otra zona (a consultar)' : 'Elige primero el municipio'}
-                          </option>
-                          {deliverySummary.zonasForMunicipio.map((z) => (
-                            <option key={z.id} value={z.id}>
-                              {z.zona} — {formatCatalogPrice(z.fee, z.currency)}
+                      {!isGeneralFlat && (
+                        <div className="space-y-1.5">
+                          <label htmlFor="cart-zona" className="tienda-ink text-sm font-medium">Zona</label>
+                          <select id="cart-zona" className={inputCls} style={inputStyle}
+                            value={deliveryZonaId}
+                            disabled={!deliveryMunicipio}
+                            onChange={(e) => setDeliveryZonaId(e.target.value)}>
+                            <option value="">
+                              {deliveryMunicipio ? 'Otra zona (a consultar)' : 'Elige primero el municipio'}
                             </option>
-                          ))}
-                        </select>
-                      </div>
+                            {deliverySummary.zonasForMunicipio.map((z) => (
+                              <option key={z.id} value={z.id}>
+                                {z.zona} — {formatCatalogPrice(z.fee, z.currency)}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
                   )}
 
@@ -1267,9 +1279,22 @@ function CartBody({
                   value={customerName} onChange={(e) => setCustomerName(e.target.value)} />
               </div>
               <div className="space-y-1.5">
-                <label htmlFor="cart-contact" className="tienda-ink text-sm font-medium">Teléfono o correo</label>
-                <input id="cart-contact" className={inputCls} style={inputStyle} autoComplete="tel" maxLength={200} required
-                  value={customerContact} onChange={(e) => setCustomerContact(e.target.value)} />
+                <label htmlFor="cart-contact" className="tienda-ink text-sm font-medium">Teléfono</label>
+                <input
+                  id="cart-contact"
+                  type="tel"
+                  inputMode="tel"
+                  className={inputCls}
+                  style={inputStyle}
+                  autoComplete="tel"
+                  maxLength={20}
+                  placeholder="Ej: 55123456"
+                  pattern="[0-9\s\+\-\(\)]{7,20}"
+                  title="Escribe un número de teléfono válido (mínimo 7 dígitos)"
+                  required
+                  value={customerContact}
+                  onChange={(e) => setCustomerContact(e.target.value)}
+                />
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="cart-notes" className="tienda-ink text-sm font-medium">
@@ -1285,7 +1310,6 @@ function CartBody({
           </div>
 
           <div className="border-t p-4" style={{ borderColor: 'var(--store-border)' }}>
-            <p className="tienda-muted mb-2.5 text-xs">Enviar no es comprar. El negocio confirma disponibilidad y pago.</p>
             <button
               type="submit"
               className="tienda-btn flex h-12 w-full items-center justify-center gap-2 text-sm disabled:opacity-50"
