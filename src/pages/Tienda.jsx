@@ -27,6 +27,15 @@ function readableOnAccent(hex) {
   return L > 0.42 ? '#1c1917' : '#ffffff'
 }
 
+function mapEmbedUrl(lat, lng) {
+  const d = 0.01
+  return (
+    `https://www.openstreetmap.org/export/embed.html` +
+    `?bbox=${(lng - d).toFixed(5)},${(lat - d).toFixed(5)},${(lng + d).toFixed(5)},${(lat + d).toFixed(5)}` +
+    `&layer=mapnik&marker=${lat},${lng}`
+  )
+}
+
 /* ── Reveal al entrar en viewport ─────────────────────────────────────── */
 
 function RevealOnView({ children, className, delay = 0, as: Tag = 'div' }) {
@@ -211,7 +220,125 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
   )
 }
 
-/* ── Página ───────────────────────────────────────────────────────────── */
+/* ── Cobertura de envio ───────────────────────────────────────────────── */
+
+function DeliveryZonesBelt({ zones }) {
+  const municipios = useMemo(() => {
+    const map = {}
+    for (const z of zones) {
+      if (!map[z.municipio]) map[z.municipio] = []
+      map[z.municipio].push(z)
+    }
+    return Object.entries(map).sort(([a], [b]) => a.localeCompare(b, 'es'))
+  }, [zones])
+
+  if (!municipios.length) return null
+
+  return (
+    <RevealOnView>
+      <section className="border-b" style={{ borderColor: 'var(--store-border)' }}>
+        <div className="mx-auto max-w-6xl px-4 py-5 sm:px-6">
+          <div className="mb-3 flex items-center gap-2">
+            <Truck className="h-4 w-4 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+            <span className="tienda-ink text-sm font-semibold">Enviamos a estas zonas</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {municipios.map(([municipio, zns]) => {
+              const minFee = Math.min(...zns.map((z) => Number(z.fee)))
+              const currency = zns[0].currency
+              const isFlat = zns.length === 1 && zns[0].zona === 'General'
+              return (
+                <div
+                  key={municipio}
+                  className="tienda-accent-soft flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm"
+                >
+                  <MapPin className="h-3.5 w-3.5 shrink-0 opacity-70" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+                  <span className="tienda-ink font-medium">{municipio}</span>
+                  <span className="tienda-muted text-xs">
+                    {isFlat
+                      ? formatCatalogPrice(minFee, currency)
+                      : `desde ${formatCatalogPrice(minFee, currency)}`}
+                  </span>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      </section>
+    </RevealOnView>
+  )
+}
+
+/* ── Mapa de ubicacion ────────────────────────────────────────────────── */
+
+function StoreMapSection({ lat, lng, address, hours }) {
+  if (!lat || !lng) return null
+  const url = mapEmbedUrl(lat, lng)
+
+  return (
+    <RevealOnView>
+      <section className="border-t" style={{ borderColor: 'var(--store-border)' }}>
+        <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+          <div className="mb-4 flex items-center gap-2">
+            <MapPin className="h-5 w-5 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+            <h2 className="tienda-display tienda-ink text-xl font-bold">{"Donde estamos"}</h2>
+          </div>
+          <div className="overflow-hidden rounded-2xl border" style={{ borderColor: 'var(--store-border)' }}>
+            <iframe
+              title="Ubicacion de la tienda"
+              src={url}
+              width="100%"
+              height="320"
+              loading="lazy"
+              className="block w-full"
+              style={{ border: 0 }}
+            />
+          </div>
+          {(address || hours) && (
+            <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:gap-6">
+              {address && (
+                <div className="flex items-start gap-2">
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+                  <span className="tienda-ink text-sm">{address}</span>
+                </div>
+              )}
+              {hours && (
+                <div className="flex items-start gap-2">
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
+                  <span className="tienda-ink whitespace-pre-line text-sm">{hours}</span>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+    </RevealOnView>
+  )
+}
+
+/* ── Bubble WhatsApp flotante ─────────────────────────────────────────── */
+
+function WhatsAppBubble({ waNumber, businessName, hidden }) {
+  if (!waNumber || hidden) return null
+  const body = `Hola, vengo de la tienda *${businessName}*.`
+  const url = `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
+
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noreferrer"
+      aria-label="Contactar por WhatsApp"
+      className="fixed bottom-5 right-5 z-20 flex h-14 w-14 items-center justify-center rounded-full text-white shadow-lg transition-transform hover:scale-110 sm:h-auto sm:w-auto sm:gap-2 sm:rounded-full sm:px-5 sm:py-3.5"
+      style={{ background: '#25D366' }}
+    >
+      <MessageCircle className="h-6 w-6 shrink-0 sm:h-5 sm:w-5" aria-hidden="true" />
+      <span className="hidden text-sm font-semibold sm:inline">WhatsApp</span>
+    </a>
+  )
+}
+
+/* ── Pagina ───────────────────────────────────────────────────────────── */
 
 function StoreLoading() {
   return (
@@ -275,6 +402,8 @@ export default function Tienda() {
   }, [data])
   const accent = data?.store_color || '#006c4e'
   const onAccent = useMemo(() => readableOnAccent(accent), [accent])
+  const storeLat = data?.store_lat ? Number(data.store_lat) : null
+  const storeLng = data?.store_lng ? Number(data.store_lng) : null
 
   // Título y favicon personalizados de la tienda (se restauran al salir).
   useEffect(() => {
@@ -447,9 +576,18 @@ export default function Tienda() {
       {/* Header sticky */}
       <header className="tienda-surface sticky top-0 z-40 border-b" style={{ borderColor: 'var(--store-border)' }}>
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <a href={`/tienda/${data.slug}`} className="tienda-display tienda-ink min-w-0 truncate text-lg font-extrabold sm:text-xl">
-            {data.business_name}
-          </a>
+          <div className="flex min-w-0 items-center gap-2.5">
+            {data.logo_url && (
+              <img
+                src={data.logo_url}
+                alt={data.business_name}
+                className="h-8 w-8 shrink-0 rounded-lg object-cover"
+              />
+            )}
+            <a href={`/tienda/${data.slug}`} className="tienda-display tienda-ink min-w-0 truncate text-lg font-extrabold sm:text-xl">
+              {data.business_name}
+            </a>
+          </div>
           <button
             type="button"
             className="tienda-btn-outline relative flex h-10 items-center gap-2 px-3.5 text-sm font-semibold"
@@ -531,6 +669,11 @@ export default function Tienda() {
         </div>
       </section>
 
+      {/* Cobertura de envio */}
+      {deliveryShipping && zones.length > 0 && (
+        <DeliveryZonesBelt zones={zones} />
+      )}
+
       {/* Buscador + categorías */}
       <div id="productos" className="mx-auto max-w-6xl px-4 pt-7 sm:px-6">
         <div className="relative max-w-xl">
@@ -604,6 +747,14 @@ export default function Tienda() {
           </div>
         )}
       </main>
+
+      {/* Mapa de ubicacion */}
+      <StoreMapSection
+        lat={storeLat}
+        lng={storeLng}
+        address={data.store_address}
+        hours={data.store_hours}
+      />
 
       {/* Footer con contacto */}
       <footer className="mt-8 border-t" style={{ borderColor: 'var(--store-border)' }}>
@@ -683,6 +834,13 @@ export default function Tienda() {
           <p className="tienda-muted text-xs">Hecho con GESTIA</p>
         </div>
       </footer>
+
+      {/* Bubble WhatsApp */}
+      <WhatsAppBubble
+        waNumber={waNumber}
+        businessName={data.business_name}
+        hidden={summary.productCount > 0 && !cartOpen && !detail}
+      />
 
       {/* Barra flotante del carrito (móvil y desktop) */}
       {summary.productCount > 0 && !cartOpen && !detail && (

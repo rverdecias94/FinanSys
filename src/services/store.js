@@ -32,7 +32,8 @@ export async function submitStoreOrder({
 const STORE_SETTINGS_COLUMNS =
   'store_enabled, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
   'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
-  'delivery_pickup, delivery_shipping, store_income_accounts, catalog_slug, catalog_enabled'
+  'delivery_pickup, delivery_shipping, store_income_accounts, catalog_slug, catalog_enabled, ' +
+  'store_lat, store_lng'
 
 // Aceptar un pedido = venta real (ingreso + stock + COGS), atómico e idempotente.
 export async function acceptStoreOrder(orderId) {
@@ -89,6 +90,8 @@ export async function getStoreSettings(businessId) {
     store_income_accounts: {},
     catalog_slug: '',
     catalog_enabled: false,
+    store_lat: null,
+    store_lng: null,
   }
 }
 
@@ -251,4 +254,37 @@ export async function saveStoreZone({ businessId, id, municipio, zona, fee, curr
 export async function deleteStoreZone(id) {
   const { error } = await supabase.from('delivery_zones').delete().eq('id', id)
   if (error) throw error
+}
+
+export async function deleteStoreZonesByMunicipio(businessId, municipio) {
+  const { error } = await supabase
+    .from('delivery_zones')
+    .delete()
+    .eq('user_id', businessId)
+    .eq('municipio', municipio)
+  if (error) throw error
+}
+
+export async function toggleStoreZonesMunicipio(businessId, municipio, active) {
+  const { error } = await supabase
+    .from('delivery_zones')
+    .update({ active: Boolean(active) })
+    .eq('user_id', businessId)
+    .eq('municipio', municipio)
+  if (error) throw error
+}
+
+export async function saveStoreLocation({ businessId, lat, lng }) {
+  if (!businessId) throw new Error('No se pudo identificar el negocio')
+  const { data, error } = await supabase
+    .from('business_settings')
+    .upsert({
+      user_id: businessId,
+      store_lat: lat ?? null,
+      store_lng: lng ?? null,
+    }, { onConflict: 'user_id' })
+    .select('store_lat, store_lng')
+    .single()
+  if (error) throw error
+  return data
 }
