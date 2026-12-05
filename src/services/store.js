@@ -30,10 +30,10 @@ export async function submitStoreOrder({
 }
 
 const STORE_SETTINGS_COLUMNS =
-  'store_enabled, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
+  'store_enabled, store_name, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
   'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
   'delivery_pickup, delivery_shipping, store_income_accounts, catalog_slug, catalog_enabled, ' +
-  'store_lat, store_lng'
+  'store_lat, store_lng, store_ticker'
 
 // Aceptar un pedido = venta real (ingreso + stock + COGS), atómico e idempotente.
 export async function acceptStoreOrder(orderId) {
@@ -75,6 +75,7 @@ export async function getStoreSettings(businessId) {
   if (error) throw error
   return data || {
     store_enabled: false,
+    store_name: '',
     store_whatsapp: '',
     store_color: '#006c4e',
     store_banner_url: null,
@@ -92,13 +93,14 @@ export async function getStoreSettings(businessId) {
     catalog_enabled: false,
     store_lat: null,
     store_lng: null,
+    store_ticker: '',
   }
 }
 
 export async function saveStoreSettings({
-  businessId, published, slug, whatsapp, color, tagline,
+  businessId, published, slug, storeName, whatsapp, color, tagline,
   address, phone, email, hours, instagram, facebook,
-  deliveryPickup, deliveryShipping, incomeAccounts,
+  deliveryPickup, deliveryShipping, incomeAccounts, ticker,
 }) {
   if (!businessId) throw new Error('No se pudo identificar el negocio')
 
@@ -120,6 +122,7 @@ export async function saveStoreSettings({
       catalog_slug: cleanSlug,
       catalog_enabled: Boolean(published),
       store_enabled: Boolean(published),
+      store_name: clean(storeName),
       store_whatsapp: clean(whatsapp),
       store_color: color || '#006c4e',
       store_tagline: clean(tagline),
@@ -132,6 +135,7 @@ export async function saveStoreSettings({
       delivery_pickup: Boolean(deliveryPickup),
       delivery_shipping: Boolean(deliveryShipping),
       store_income_accounts: cleanAccounts,
+      store_ticker: clean(ticker),
     }, { onConflict: 'user_id' })
     .select(STORE_SETTINGS_COLUMNS)
     .single()

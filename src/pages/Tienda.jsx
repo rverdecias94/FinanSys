@@ -220,6 +220,36 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
   )
 }
 
+/* ── Cinta publicitaria ───────────────────────────────────────────────── */
+
+function TickerBelt({ text }) {
+  const items = useMemo(
+    () => (text || '').split('\n').map((s) => s.trim()).filter(Boolean),
+    [text],
+  )
+  if (!items.length) return null
+
+  const duration = Math.max(12, items.reduce((acc, s) => acc + s.length, 0) * 0.28)
+  const all = [...items, ...items]
+
+  return (
+    <div className="tienda-accent-bg overflow-hidden">
+      <style>{`@keyframes tienda-ticker{from{transform:translateX(0)}to{transform:translateX(-50%)}}`}</style>
+      <div
+        className="inline-flex whitespace-nowrap py-2.5"
+        style={{ animation: `tienda-ticker ${duration}s linear infinite` }}
+      >
+        {all.map((item, i) => (
+          <span key={i} className="inline-flex shrink-0 items-center gap-4 px-6 text-sm font-medium" style={{ color: 'var(--store-on-accent)' }}>
+            <span aria-hidden="true" style={{ opacity: 0.6 }}>&#9670;</span>
+            {item}
+          </span>
+        ))}
+      </div>
+    </div>
+  )
+}
+
 /* ── Cobertura de envio ───────────────────────────────────────────────── */
 
 function DeliveryZonesBelt({ zones }) {
@@ -244,9 +274,25 @@ function DeliveryZonesBelt({ zones }) {
           </div>
           <div className="flex flex-wrap gap-2">
             {municipios.map(([municipio, zns]) => {
-              const minFee = Math.min(...zns.map((z) => Number(z.fee)))
+              const fees = zns.map((z) => Number(z.fee))
+              const minFee = Math.min(...fees)
+              const maxFee = Math.max(...fees)
               const currency = zns[0].currency
+              const allSameCurrency = zns.every((z) => z.currency === currency)
               const isFlat = zns.length === 1 && zns[0].zona === 'General'
+              const hasRange = !isFlat && allSameCurrency && maxFee > minFee
+
+              let priceLabel
+              if (isFlat) {
+                priceLabel = formatCatalogPrice(minFee, currency)
+              } else if (hasRange) {
+                priceLabel = `${formatCatalogPrice(minFee, currency)} – ${formatCatalogPrice(maxFee, currency)}`
+              } else if (allSameCurrency) {
+                priceLabel = `desde ${formatCatalogPrice(minFee, currency)}`
+              } else {
+                priceLabel = 'varios precios'
+              }
+
               return (
                 <div
                   key={municipio}
@@ -254,11 +300,7 @@ function DeliveryZonesBelt({ zones }) {
                 >
                   <MapPin className="h-3.5 w-3.5 shrink-0 opacity-70" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
                   <span className="tienda-ink font-medium">{municipio}</span>
-                  <span className="tienda-muted text-xs">
-                    {isFlat
-                      ? formatCatalogPrice(minFee, currency)
-                      : `desde ${formatCatalogPrice(minFee, currency)}`}
-                  </span>
+                  <span className="tienda-muted text-xs">{priceLabel}</span>
                 </div>
               )
             })}
@@ -413,12 +455,8 @@ export default function Tienda() {
     const iconEl = document.querySelector("link[rel~='icon']")
     const prevHref = iconEl?.getAttribute('href') ?? null
 
-    if (data.logo_url) {
-      document.title = name
-      if (iconEl) iconEl.setAttribute('href', data.logo_url)
-    } else {
-      document.title = `Gestia | ${name}`
-    }
+    document.title = name
+    if (data.logo_url && iconEl) iconEl.setAttribute('href', data.logo_url)
 
     return () => {
       document.title = prevTitle
@@ -647,6 +685,9 @@ export default function Tienda() {
           </a>
         </div>
       </section>
+
+      {/* Cinta publicitaria */}
+      <TickerBelt text={data.store_ticker} />
 
       {/* Franja de confianza */}
       <section className="border-b" style={{ borderColor: 'var(--store-border)' }}>

@@ -454,6 +454,8 @@ function ZonesEditor({ businessId, currencyCodes }) {
 
 function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
   const [published, setPublished] = useState(settings.store_enabled || false)
+  const [storeName, setStoreName] = useState(settings.store_name || '')
+  const [ticker, setTicker] = useState(settings.store_ticker || '')
   const [slug, setSlug] = useState(settings.catalog_slug || '')
   const [whatsapp, setWhatsapp] = useState(settings.store_whatsapp || '')
   const [color, setColor] = useState(settings.store_color || '#006c4e')
@@ -527,6 +529,8 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
 
   const isDirty =
     published !== settings.store_enabled ||
+    storeName !== (settings.store_name || '') ||
+    ticker !== (settings.store_ticker || '') ||
     slug !== (settings.catalog_slug || '') ||
     whatsapp !== (settings.store_whatsapp || '') ||
     color !== (settings.store_color || '#006c4e') ||
@@ -545,9 +549,9 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
 
   const saveMutation = useMutation({
     mutationFn: () => saveStoreSettings({
-      businessId, published, slug, whatsapp, color, tagline,
+      businessId, published, slug, storeName, whatsapp, color, tagline,
       address, phone, email, hours, instagram, facebook,
-      deliveryPickup, deliveryShipping, incomeAccounts,
+      deliveryPickup, deliveryShipping, incomeAccounts, ticker,
     }),
     onSuccess: (data) => {
       onSaved(data)
@@ -604,6 +608,21 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-5">
+          {/* Nombre publico */}
+          <div className="space-y-1.5">
+            <Label htmlFor="store-name">Nombre de la tienda</Label>
+            <Input
+              id="store-name"
+              placeholder="Ej: El Impacto"
+              maxLength={80}
+              value={storeName}
+              onChange={(e) => setStoreName(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Nombre que ven los clientes en la tienda. Si lo dejas en blanco se usa el nombre del negocio en Gestia.
+            </p>
+          </div>
+
           {/* Enlace de la tienda */}
           <div className="space-y-2">
             <Label htmlFor="store-slug">Enlace de tu tienda</Label>
@@ -781,6 +800,23 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
             />
+          </div>
+
+          {/* Cinta publicitaria */}
+          <div className="space-y-1.5">
+            <Label htmlFor="store-ticker">Cinta publicitaria</Label>
+            <textarea
+              id="store-ticker"
+              rows={3}
+              maxLength={800}
+              placeholder={"Envios gratis los sabados\nNuevos productos cada semana\nPregunta por ofertas"}
+              className="w-full resize-none rounded-md border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              value={ticker}
+              onChange={(e) => setTicker(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Cada linea es un anuncio que desfila en la tienda de derecha a izquierda. Deja en blanco para no mostrar cinta.
+            </p>
           </div>
 
           {/* Color */}
