@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getStore, submitStoreOrder } from '@/services/store'
+import { generateStorePalette } from '@/utils/storeColorPalette'
 import { formatCatalogPrice, summarizeCatalogCart } from '@/utils/publicCatalog'
 import { buildDeliverySummary, cartTotals } from '@/utils/cartDelivery'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
@@ -175,7 +176,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
             Agotado
           </span>
         ) : lowQty != null && (
-          <span className="absolute left-2 top-2 rounded-full bg-amber-500 px-2.5 py-1 text-[11px] font-semibold text-white">
+          <span className="tienda-highlight-bg absolute left-2 top-2 rounded-full px-2.5 py-1 text-[11px] font-semibold">
             {lowQty === 1 ? 'Última unidad' : `Quedan ${lowQty}`}
           </span>
         )}
@@ -186,7 +187,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
           <p className="tienda-muted truncate text-[11px] font-medium uppercase tracking-wide">{product.category}</p>
         )}
         <h3 className="tienda-ink line-clamp-2 text-[15px] font-semibold leading-snug">{product.name}</h3>
-        <p className="tienda-ink mt-0.5 text-[15px] font-bold tabular-nums">
+        <p className="tienda-highlight mt-0.5 text-[15px] font-bold tabular-nums">
           {formatCatalogPrice(product.unit_price, product.currency)}
           <span className="tienda-muted ml-1 text-xs font-normal">/ {stockUnitShort(product.stock_unit)}</span>
         </p>
@@ -444,23 +445,31 @@ export default function Tienda() {
   }, [data])
   const accent = data?.store_color || '#006c4e'
   const onAccent = useMemo(() => readableOnAccent(accent), [accent])
+  const palette = useMemo(() => generateStorePalette(accent), [accent])
   const storeLat = data?.store_lat ? Number(data.store_lat) : null
   const storeLng = data?.store_lng ? Number(data.store_lng) : null
 
   // Título y favicon personalizados de la tienda (se restauran al salir).
+  // Se agrega un <link rel="icon"> nuevo al final del <head> para que el
+  // navegador lo tome con prioridad sobre los del index.html base.
   useEffect(() => {
     if (!data) return
     const name = data.business_name || 'Tienda'
     const prevTitle = document.title
-    const iconEl = document.querySelector("link[rel~='icon']")
-    const prevHref = iconEl?.getAttribute('href') ?? null
-
     document.title = name
-    if (data.logo_url && iconEl) iconEl.setAttribute('href', data.logo_url)
+
+    let addedLink = null
+    if (data.logo_url) {
+      addedLink = document.createElement('link')
+      addedLink.rel = 'icon'
+      addedLink.type = 'image/png'
+      addedLink.href = data.logo_url
+      document.head.appendChild(addedLink)
+    }
 
     return () => {
       document.title = prevTitle
-      if (iconEl && prevHref !== null) iconEl.setAttribute('href', prevHref)
+      if (addedLink && addedLink.parentNode) addedLink.parentNode.removeChild(addedLink)
     }
   }, [data])
 
@@ -573,7 +582,7 @@ export default function Tienda() {
     return `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
   }, [waNumber, data, orderResult])
 
-  const rootStyle = { '--store-accent': accent, '--store-on-accent': onAccent }
+  const rootStyle = palette
 
   if (storeQuery.isLoading) return <StoreLoading />
 
@@ -614,14 +623,7 @@ export default function Tienda() {
       {/* Header sticky */}
       <header className="tienda-surface sticky top-0 z-40 border-b" style={{ borderColor: 'var(--store-border)' }}>
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {data.logo_url && (
-              <img
-                src={data.logo_url}
-                alt={data.business_name}
-                className="h-8 w-8 shrink-0 rounded-lg object-cover"
-              />
-            )}
+          <div className="flex min-w-0 items-center">
             <a href={`/tienda/${data.slug}`} className="tienda-display tienda-ink min-w-0 truncate text-lg font-extrabold sm:text-xl">
               {data.business_name}
             </a>
