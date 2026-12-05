@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Bell, Check, ChevronDown, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
@@ -20,6 +20,7 @@ import {
   uploadStoreBanner, uploadProductImage,
   acceptStoreOrder, rejectStoreOrder, listStoreAccounts,
   listStoreZones, saveStoreZone, deleteStoreZone,
+  deleteStoreZonesByMunicipio, toggleStoreZonesMunicipio, saveStoreLocation,
 } from '@/services/store'
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
@@ -28,6 +29,28 @@ import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
 
 const supportsNotifications = typeof Notification !== 'undefined'
+
+function parseCoords(input) {
+  if (!input?.trim()) return null
+  const direct = input.match(/(-?\d+\.?\d+)\s*[,\s]\s*(-?\d+\.?\d+)/)
+  if (direct) {
+    const lat = parseFloat(direct[1])
+    const lng = parseFloat(direct[2])
+    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng }
+  }
+  const urlMatch = input.match(/@(-?\d+\.?\d+),(-?\d+\.?\d+)/)
+  if (urlMatch) return { lat: parseFloat(urlMatch[1]), lng: parseFloat(urlMatch[2]) }
+  return null
+}
+
+function mapEmbedUrl(lat, lng) {
+  const d = 0.01
+  return (
+    `https://www.openstreetmap.org/export/embed.html` +
+    `?bbox=${(lng - d).toFixed(5)},${(lat - d).toFixed(5)},${(lng + d).toFixed(5)},${(lat + d).toFixed(5)}` +
+    `&layer=mapnik&marker=${lat},${lng}`
+  )
+}
 
 const ORDER_STATUS = {
   pending:  { label: 'Pendiente',    variant: 'outline' },
@@ -105,134 +128,323 @@ function ZonesEditor({ businessId, currencyCodes }) {
   })
   const zones = useMemo(() => zonesQuery.data || [], [zonesQuery.data])
   const defaultCurrency = currencyCodes[0] || 'CUP'
-  const [draft, setDraft] = useState({ municipio: '', zona: '', fee: '', currency: defaultCurrency })
 
-  useEffect(() => {
-    if (currencyCodes.length && !currencyCodes.includes(draft.currency)) {
-      setDraft((d) => ({ ...d, currency: currencyCodes[0] }))
+  // Group flat list by municipio for display
+  const grouped = useMemo(() => {
+    const map = new Map()
+    for (const z of zones) {
+      if (!map.has(z.municipio)) map.set(z.municipio, [])
+      map.get(z.municipio).push(z)
     }
-  }, [currencyCodes])
-  const [rowEdits, setRowEdits] = useState({})
+    return [...map.entries()].map(([municipio, zoneList]) => ({ municipio, zoneList }))
+  }, [zones])
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: zonesKey })
-  const currentEdit = (z) => rowEdits[z.id] ?? { fee: String(z.fee ?? ''), currency: z.currency }
-  const patchEdit = (z, patch) => setRowEdits((p) => ({ ...p, [z.id]: { ...currentEdit(z), ...patch } }))
-  const rowChanged = (z) => {
-    const e = rowEdits[z.id]
-    if (!e) return false
-    return String(z.fee) !== String(e.fee) || z.currency !== e.currency
-  }
 
-  const addMutation = useMutation({
-    mutationFn: () => saveStoreZone({ businessId, ...draft }),
-    onSuccess: () => {
-      setDraft({ municipio: '', zona: '', fee: '', currency: defaultCurrency })
-      invalidate()
-      notify.success('Zona añadida')
-    },
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
-  })
-  const saveRowMutation = useMutation({
+  const saveZoneMutation = useMutation({
     mutationFn: (vars) => saveStoreZone({ businessId, ...vars }),
-    onSuccess: (_d, vars) => {
-      setRowEdits((p) => { const n = { ...p }; delete n[vars.id]; return n })
-      invalidate()
-      notify.success('Zona actualizada')
-    },
+    onSuccess: () => { invalidate(); notify.success('Zona guardada') },
     onError: (err) => notify.error(getSupabaseErrorMessage(err)),
   })
-  const deleteMutation = useMutation({
+  const deleteZoneMutation = useMutation({
     mutationFn: (id) => deleteStoreZone(id),
     onSuccess: () => { invalidate(); notify.success('Zona eliminada') },
     onError: (err) => notify.error(getSupabaseErrorMessage(err)),
   })
+  const deleteMunicipioMutation = useMutation({
+    mutationFn: (mun) => deleteStoreZonesByMunicipio(businessId, mun),
+    onSuccess: () => { invalidate(); notify.success('Municipio eliminado') },
+    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+  })
+  const toggleMunicipioMutation = useMutation({
+    mutationFn: ({ municipio, active }) => toggleStoreZonesMunicipio(businessId, municipio, active),
+    onSuccess: () => invalidate(),
+    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+  })
+
+  const saving = saveZoneMutation.isPending
+
+  // Add zone to existing municipio (inline expand)
+  const [expandAdd, setExpandAdd] = useState(null)
+  const [addZona, setAddZona] = useState('')
+  const [addFee, setAddFee] = useState('')
+  const [addCurrency, setAddCurrency] = useState(defaultCurrency)
+  const startAddTo = (mun) => { setExpandAdd(mun); setAddZona(''); setAddFee(''); setAddCurrency(defaultCurrency) }
+  const submitAddZone = async (mun) => {
+    try {
+      await saveZoneMutation.mutateAsync({ municipio: mun, zona: addZona, fee: addFee, currency: addCurrency })
+      setExpandAdd(null)
+    } catch {}
+  }
+
+  // Inline edit zone fee/currency (click on zone chip)
+  const [editId, setEditId] = useState(null)
+  const [editFee, setEditFee] = useState('')
+  const [editCurrency, setEditCurrency] = useState('')
+  const startEdit = (zone) => { setEditId(zone.id); setEditFee(String(zone.fee)); setEditCurrency(zone.currency) }
+  const submitEdit = async (zone) => {
+    try {
+      await saveZoneMutation.mutateAsync({
+        id: zone.id, municipio: zone.municipio, zona: zone.zona,
+        fee: editFee, currency: editCurrency, active: zone.active,
+      })
+      setEditId(null)
+    } catch {}
+  }
+
+  // New municipio form
+  const [newMunicipio, setNewMunicipio] = useState('')
+  const [newMode, setNewMode] = useState('flat') // 'flat' | 'zones'
+  const [newFlatFee, setNewFlatFee] = useState('')
+  const [newFlatCurrency, setNewFlatCurrency] = useState(defaultCurrency)
+  const [newZoneRows, setNewZoneRows] = useState([{ zona: '', fee: '', currency: defaultCurrency }])
+  const addZoneRow = () => setNewZoneRows((r) => [...r, { zona: '', fee: '', currency: defaultCurrency }])
+  const removeZoneRow = (i) => setNewZoneRows((r) => r.filter((_, idx) => idx !== i))
+  const updateZoneRow = (i, patch) => setNewZoneRows((r) => r.map((row, idx) => (idx === i ? { ...row, ...patch } : row)))
+
+  const canAddMunicipio = newMunicipio.trim() && (
+    newMode === 'flat'
+      ? newFlatFee !== ''
+      : newZoneRows.some((r) => r.zona.trim() && r.fee !== '')
+  )
+
+  const submitNewMunicipio = async () => {
+    if (!canAddMunicipio) return
+    try {
+      if (newMode === 'flat') {
+        await saveZoneMutation.mutateAsync({
+          municipio: newMunicipio.trim(), zona: 'General', fee: newFlatFee, currency: newFlatCurrency,
+        })
+      } else {
+        const valid = newZoneRows.filter((r) => r.zona.trim() && r.fee !== '')
+        for (const row of valid) {
+          await saveZoneMutation.mutateAsync({
+            municipio: newMunicipio.trim(), zona: row.zona.trim(), fee: row.fee, currency: row.currency,
+          })
+        }
+      }
+      setNewMunicipio('')
+      setNewFlatFee('')
+      setNewZoneRows([{ zona: '', fee: '', currency: defaultCurrency }])
+    } catch {}
+  }
+
+  if (zonesQuery.isLoading) {
+    return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" /></div>
+  }
 
   return (
     <div className="space-y-3">
-      {zonesQuery.isLoading ? (
-        <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" /></div>
-      ) : zones.length === 0 ? (
-        <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-          Aún no has añadido zonas. Mientras no haya zonas, el cliente verá “a consultar” y coordinas el costo por WhatsApp.
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {zones.map((z) => {
-            const e = currentEdit(z)
+      {/* Grouped list */}
+      {grouped.length > 0 && (
+        <ul className="divide-y overflow-hidden rounded-xl border">
+          {grouped.map(({ municipio, zoneList }) => {
+            const allActive = zoneList.every((z) => z.active)
             return (
-              <li key={z.id} className="rounded-md border p-3">
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium">{z.municipio}</p>
-                    <p className="truncate text-xs text-muted-foreground">{z.zona}</p>
-                  </div>
-                  <div className="flex items-center gap-2">
+              <li key={municipio} className="space-y-2 p-3 sm:p-4">
+                {/* Municipio header */}
+                <div className="flex items-center gap-2">
+                  <p className="min-w-0 flex-1 truncate text-sm font-semibold">{municipio}</p>
+                  <button
+                    type="button"
+                    onClick={() => startAddTo(municipio)}
+                    className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70"
+                    aria-label={`Añadir zona a ${municipio}`}
+                  >
+                    <Plus className="h-3 w-3" aria-hidden="true" />Zona
+                  </button>
+                  <Switch
+                    checked={allActive}
+                    onCheckedChange={(v) => toggleMunicipioMutation.mutate({ municipio, active: v })}
+                    aria-label={`${municipio} activo`}
+                  />
+                  <Button
+                    type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-destructive"
+                    onClick={() => deleteMunicipioMutation.mutate(municipio)}
+                    aria-label={`Eliminar municipio ${municipio}`}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </div>
+
+                {/* Zone chips */}
+                <div className="flex flex-wrap gap-1.5 pl-0.5">
+                  {zoneList.map((zone) =>
+                    editId === zone.id ? (
+                      /* Editing this zone */
+                      <div key={zone.id} className="flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
+                        <span className="shrink-0 text-[11px] text-muted-foreground">
+                          {zone.zona === 'General' ? 'Tarifa única' : zone.zona}:
+                        </span>
+                        <input
+                          type="number" inputMode="decimal" min="0" step="0.01"
+                          value={editFee}
+                          onChange={(e) => setEditFee(e.target.value)}
+                          className="h-5 w-16 rounded border bg-background px-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                          aria-label="Precio"
+                        />
+                        <select
+                          value={editCurrency}
+                          onChange={(e) => setEditCurrency(e.target.value)}
+                          className="h-5 rounded border bg-background px-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
+                        >
+                          {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
+                        </select>
+                        <button type="button" onClick={() => submitEdit(zone)} disabled={saving}
+                          className="text-primary hover:text-primary/80 disabled:opacity-50" aria-label="Guardar">
+                          <Check className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                        <button type="button" onClick={() => setEditId(null)}
+                          className="text-muted-foreground hover:text-foreground" aria-label="Cancelar">
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ) : (
+                      /* Zone chip — click to edit, × to delete */
+                      <button
+                        key={zone.id}
+                        type="button"
+                        onClick={() => startEdit(zone)}
+                        className={`group inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors hover:bg-muted ${!zone.active ? 'opacity-45' : ''}`}
+                        aria-label={`Editar zona ${zone.zona === 'General' ? 'tarifa única' : zone.zona}`}
+                      >
+                        <span className="font-medium">{zone.zona === 'General' ? 'Tarifa única' : zone.zona}</span>
+                        <span className="text-muted-foreground">{formatCatalogPrice(zone.fee, zone.currency)}</span>
+                        <span
+                          role="button"
+                          aria-label={`Eliminar zona ${zone.zona}`}
+                          onClick={(e) => { e.stopPropagation(); deleteZoneMutation.mutate(zone.id) }}
+                          className="cursor-pointer text-muted-foreground/50 transition-colors hover:text-destructive"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </span>
+                      </button>
+                    )
+                  )}
+                </div>
+
+                {/* Inline add-zone form */}
+                {expandAdd === municipio && (
+                  <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-2">
+                    <div className="min-w-28 flex-1">
+                      <Input
+                        placeholder="Zona / reparto" value={addZona}
+                        onChange={(e) => setAddZona(e.target.value)}
+                        className="h-8 text-sm" aria-label="Zona"
+                      />
+                    </div>
                     <Input
                       type="number" inputMode="decimal" min="0" step="0.01"
-                      className="h-9 w-24"
-                      value={e.fee}
-                      onChange={(ev) => patchEdit(z, { fee: ev.target.value })}
-                      aria-label={`Precio de ${z.municipio} ${z.zona}`}
+                      placeholder="Precio" value={addFee}
+                      onChange={(e) => setAddFee(e.target.value)}
+                      className="h-8 w-24 text-sm" aria-label="Precio"
                     />
                     <select
-                      className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      value={e.currency}
-                      onChange={(ev) => patchEdit(z, { currency: ev.target.value })}
-                      aria-label={`Moneda de ${z.municipio} ${z.zona}`}
+                      value={addCurrency} onChange={(e) => setAddCurrency(e.target.value)}
+                      className="h-8 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
-                    <Switch
-                      checked={z.active}
-                      onCheckedChange={(v) => saveRowMutation.mutate({ id: z.id, municipio: z.municipio, zona: z.zona, fee: z.fee, currency: z.currency, active: v })}
-                      aria-label={`Zona activa: ${z.municipio} ${z.zona}`}
-                    />
-                    <Button
-                      type="button" variant="ghost" size="icon" className="h-9 w-9 text-destructive"
-                      onClick={() => deleteMutation.mutate(z.id)}
-                      aria-label={`Eliminar ${z.municipio} ${z.zona}`}
-                    >
-                      <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </div>
-                {rowChanged(z) && (
-                  <div className="mt-2 flex justify-end">
-                    <Button
-                      type="button" size="sm"
-                      disabled={saveRowMutation.isPending}
-                      onClick={() => saveRowMutation.mutate({ id: z.id, municipio: z.municipio, zona: z.zona, fee: e.fee, currency: e.currency, active: z.active })}
-                    >
-                      Guardar cambios
-                    </Button>
+                    <div className="flex gap-1.5">
+                      <Button type="button" size="sm" className="h-8"
+                        disabled={saving || !addZona.trim() || addFee === ''}
+                        onClick={() => submitAddZone(municipio)}>
+                        Añadir
+                      </Button>
+                      <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setExpandAdd(null)}>
+                        Cancelar
+                      </Button>
+                    </div>
                   </div>
                 )}
-                {!z.active && <p className="mt-1 text-xs text-amber-600">Inactiva: no se ofrece a los clientes.</p>}
               </li>
             )
           })}
         </ul>
       )}
 
-      {/* Añadir zona */}
-      <div className="space-y-2 rounded-md border border-dashed p-3">
-        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          <Input placeholder="Municipio" value={draft.municipio} className="h-9"
-            onChange={(ev) => setDraft((d) => ({ ...d, municipio: ev.target.value }))} aria-label="Municipio de la nueva zona" />
-          <Input placeholder="Zona / reparto" value={draft.zona} className="h-9"
-            onChange={(ev) => setDraft((d) => ({ ...d, zona: ev.target.value }))} aria-label="Nombre de la nueva zona" />
+      {grouped.length === 0 && (
+        <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          Sin zonas. El cliente verá "a consultar" y lo coordinas por WhatsApp.
+        </p>
+      )}
+
+      {/* Add new municipio */}
+      <div className="space-y-3 rounded-xl border border-dashed p-4">
+        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Añadir municipio</p>
+        <Input
+          placeholder="Nombre del municipio" value={newMunicipio}
+          onChange={(e) => setNewMunicipio(e.target.value)}
+          className="h-9" aria-label="Municipio"
+        />
+
+        {/* Mode toggle */}
+        <div className="flex gap-1 rounded-lg bg-muted p-1">
+          {[{ key: 'flat', label: 'Precio único' }, { key: 'zones', label: 'Por zonas' }].map(({ key, label }) => (
+            <button
+              key={key} type="button" onClick={() => setNewMode(key)}
+              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                newMode === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <div className="flex items-center gap-2">
-          <Input type="number" inputMode="decimal" min="0" step="0.01" placeholder="Precio" value={draft.fee} className="h-9 w-28"
-            onChange={(ev) => setDraft((d) => ({ ...d, fee: ev.target.value }))} aria-label="Precio de la nueva zona" />
-          <select className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-            value={draft.currency} onChange={(ev) => setDraft((d) => ({ ...d, currency: ev.target.value }))} aria-label="Moneda de la nueva zona">
-            {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <Button type="button" size="sm" className="ml-auto gap-1.5"
-            disabled={addMutation.isPending || !draft.municipio.trim() || !draft.zona.trim() || draft.fee === ''}
-            onClick={() => addMutation.mutate()}>
-            <Plus className="h-4 w-4" aria-hidden="true" /> Añadir
+
+        {newMode === 'flat' ? (
+          <div className="flex gap-2">
+            <Input
+              type="number" inputMode="decimal" min="0" step="0.01"
+              placeholder="Precio" value={newFlatFee}
+              onChange={(e) => setNewFlatFee(e.target.value)}
+              className="h-9 flex-1" aria-label="Precio único para todo el municipio"
+            />
+            <select
+              value={newFlatCurrency} onChange={(e) => setNewFlatCurrency(e.target.value)}
+              className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+              aria-label="Moneda"
+            >
+              {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            {newZoneRows.map((row, i) => (
+              <div key={i} className="flex flex-wrap items-center gap-2">
+                <Input
+                  placeholder="Zona / reparto" value={row.zona}
+                  onChange={(e) => updateZoneRow(i, { zona: e.target.value })}
+                  className="h-9 min-w-28 flex-1" aria-label={`Zona ${i + 1}`}
+                />
+                <Input
+                  type="number" inputMode="decimal" min="0" step="0.01"
+                  placeholder="Precio" value={row.fee}
+                  onChange={(e) => updateZoneRow(i, { fee: e.target.value })}
+                  className="h-9 w-24" aria-label={`Precio zona ${i + 1}`}
+                />
+                <select
+                  value={row.currency} onChange={(e) => updateZoneRow(i, { currency: e.target.value })}
+                  className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                >
+                  {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
+                </select>
+                {newZoneRows.length > 1 && (
+                  <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" onClick={() => removeZoneRow(i)}>
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+            ))}
+            <Button type="button" variant="ghost" size="sm" className="gap-1 text-xs text-muted-foreground" onClick={addZoneRow}>
+              <Plus className="h-3.5 w-3.5" aria-hidden="true" />Añadir otra zona
+            </Button>
+          </div>
+        )}
+
+        <div className="flex justify-end">
+          <Button type="button" size="sm" className="gap-1.5" disabled={!canAddMunicipio || saving} onClick={submitNewMunicipio}>
+            <Plus className="h-4 w-4" aria-hidden="true" />Añadir municipio
           </Button>
         </div>
       </div>
@@ -257,6 +469,29 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
   const [incomeAccounts, setIncomeAccounts] = useState(settings.store_income_accounts || {})
   const [bannerUploading, setBannerUploading] = useState(false)
   const bannerRef = useRef(null)
+
+  const [locationInput, setLocationInput] = useState(() => {
+    if (settings.store_lat != null && settings.store_lng != null) {
+      return `${Number(settings.store_lat).toFixed(6)}, ${Number(settings.store_lng).toFixed(6)}`
+    }
+    return ''
+  })
+  const [parsedCoords, setParsedCoords] = useState(() => {
+    if (settings.store_lat != null && settings.store_lng != null) {
+      return { lat: Number(settings.store_lat), lng: Number(settings.store_lng) }
+    }
+    return null
+  })
+  const handleLocationChange = (value) => {
+    setLocationInput(value)
+    setParsedCoords(parseCoords(value))
+  }
+
+  const saveLocationMutation = useMutation({
+    mutationFn: () => saveStoreLocation({ businessId, lat: parsedCoords?.lat ?? null, lng: parsedCoords?.lng ?? null }),
+    onSuccess: (data) => { onSaved(data); notify.success('Ubicación guardada') },
+    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
+  })
 
   const accountsQuery = useQuery({
     queryKey: ['store-accounts', businessId],
@@ -635,7 +870,7 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
               <img
                 src={settings.store_banner_url}
                 alt="Banner de la tienda"
-                className="h-32 w-full object-cover sm:h-44"
+                className="h-44 w-full object-cover sm:h-64"
               />
             </div>
           )}
@@ -655,6 +890,73 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
               ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />Subiendo…</>
               : <><Upload className="mr-2 h-4 w-4" aria-hidden="true" />{settings.store_banner_url ? 'Cambiar banner' : 'Subir banner'}</>
             }
+          </Button>
+        </CardContent>
+      </Card>
+
+      {/* Ubicación de la tienda */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <MapPin className="h-4 w-4" aria-hidden="true" />
+            Ubicación en el mapa
+          </CardTitle>
+          <CardDescription>
+            Muestra dónde está tu tienda con un mapa interactivo.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-4">
+          <div className="rounded-lg border bg-muted/30 px-4 py-3 space-y-2">
+            <p className="text-sm font-medium">¿Cómo obtener las coordenadas?</p>
+            <ol className="list-decimal list-inside space-y-1 text-xs text-muted-foreground">
+              <li>Abre <strong>Google Maps</strong> (maps.google.com) en tu celular o computadora.</li>
+              <li>Busca o ubica la dirección de tu tienda.</li>
+              <li>Mantén presionado ese punto en el mapa (toca prolongado en móvil, clic derecho en computadora).</li>
+              <li>Aparecen dos números separados por coma, como <strong>23.1234, -82.3456</strong>. Toca esos números para copiarlos.</li>
+              <li>Pega los números en el campo de abajo y pulsa <strong>Guardar ubicación</strong>.</li>
+            </ol>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="store-coords">Coordenadas de la tienda</Label>
+            <Input
+              id="store-coords"
+              placeholder="23.1234, -82.3456"
+              value={locationInput}
+              onChange={(e) => handleLocationChange(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            {locationInput.trim() && !parsedCoords && (
+              <p className="text-sm text-destructive">
+                Formato no reconocido. Las URLs cortas (maps.app.goo.gl) no funcionan — copia los números directamente desde Google Maps (ej: 23.1234, -82.3456).
+              </p>
+            )}
+          </div>
+
+          {parsedCoords && (
+            <div className="overflow-hidden rounded-xl border">
+              <iframe
+                key={`${parsedCoords.lat},${parsedCoords.lng}`}
+                src={mapEmbedUrl(parsedCoords.lat, parsedCoords.lng)}
+                width="100%"
+                height="340"
+                style={{ border: 0, display: 'block' }}
+                loading="lazy"
+                title="Mapa de la tienda"
+                aria-label="Mapa de ubicación de la tienda"
+              />
+            </div>
+          )}
+
+          <Button
+            variant="outline"
+            disabled={!parsedCoords || saveLocationMutation.isPending}
+            loading={saveLocationMutation.isPending}
+            onClick={() => saveLocationMutation.mutate()}
+          >
+            <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
+            Guardar ubicación
           </Button>
         </CardContent>
       </Card>
