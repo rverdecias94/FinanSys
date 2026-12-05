@@ -106,6 +106,12 @@ function ZonesEditor({ businessId, currencyCodes }) {
   const zones = useMemo(() => zonesQuery.data || [], [zonesQuery.data])
   const defaultCurrency = currencyCodes[0] || 'CUP'
   const [draft, setDraft] = useState({ municipio: '', zona: '', fee: '', currency: defaultCurrency })
+
+  useEffect(() => {
+    if (currencyCodes.length && !currencyCodes.includes(draft.currency)) {
+      setDraft((d) => ({ ...d, currency: currencyCodes[0] }))
+    }
+  }, [currencyCodes])
   const [rowEdits, setRowEdits] = useState({})
 
   const invalidate = () => queryClient.invalidateQueries({ queryKey: zonesKey })

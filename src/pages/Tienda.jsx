@@ -1048,7 +1048,9 @@ function CartBody({
                   ) : (
                     <p className="tienda-muted text-xs leading-relaxed">
                       {hasZones
-                        ? 'Esa zona no está en la lista: el costo de la mensajería te lo confirmaremos por WhatsApp.'
+                        ? (deliveryMunicipio
+                            ? 'Esa zona no está en la lista: el costo de la mensajería te lo confirmaremos por WhatsApp.'
+                            : 'Elige tu municipio y zona para ver el costo del envío.')
                         : 'El costo de la mensajería se coordina aparte y te lo confirmaremos por WhatsApp.'}
                     </p>
                   )}
