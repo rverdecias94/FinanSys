@@ -1,4 +1,4 @@
-/* global self, clients */
+/* global clients */
 /**
  * Handlers Web Push para el service worker de Gestia.
  * Se importa desde vite-plugin-pwa (workbox.importScripts).

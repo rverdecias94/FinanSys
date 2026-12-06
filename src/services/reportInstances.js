@@ -64,7 +64,6 @@ export async function saveReportInstance({
 } = {}) {
   if (!document?.type || !document?.title) throw new Error('document.type y document.title son obligatorios')
   const effectiveUserId = getEffectiveUserId(userId, businessId)
-  const contentHash = await hashReportDocument(document)
   const year = document.period?.to
     ? new Date(document.period.to).getFullYear()
     : new Date().getFullYear()

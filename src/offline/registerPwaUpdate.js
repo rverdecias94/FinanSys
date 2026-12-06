@@ -1,3 +1,4 @@
+/* global __GESTIA_BUILD_ID__ */
 import { registerSW } from 'virtual:pwa-register'
 
 /** Flag leída en App tras el reload automático. */

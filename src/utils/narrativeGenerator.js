@@ -393,7 +393,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     }
 
     // Heurística suave: posible inconsistencia de clasificación (aviso; no modifica registros)
-    ;(d.expenseTxs || []).forEach((t) => {
+    (d.expenseTxs || []).forEach((t) => {
       const cat = (t.category || '').toLowerCase()
       if (/venta|ingreso|cobro/.test(cat) && t.type === 'expense') {
         risks.push(

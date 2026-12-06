@@ -38,7 +38,7 @@ export function productCurrency(m) {
 }
 
 /** UDM no está en el modelo de products; no se inventa. */
-export function productUom(_m) {
+export function productUom() {
   return null
 }
 

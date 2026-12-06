@@ -117,7 +117,7 @@ export async function listAccountTransfers({ userId, businessId } = {}) {
 
 export async function createAccountTransfer({
   fromAccountId, toAccountId, amount, date, note, clientUuid,
-} = {}, userId, businessId) {
+} = {}) {
   const { data, error } = await supabase.rpc('create_account_transfer', {
     p_from_account_id: Number(fromAccountId),
     p_to_account_id: Number(toAccountId),
@@ -130,7 +130,7 @@ export async function createAccountTransfer({
   return data
 }
 
-export async function voidAccountTransfer(transferId, userId, businessId) {
+export async function voidAccountTransfer(transferId) {
   const { data, error } = await supabase.rpc('void_account_transfer', {
     p_transfer_id: Number(transferId),
   })
