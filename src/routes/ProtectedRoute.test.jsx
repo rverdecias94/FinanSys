@@ -16,7 +16,7 @@ vi.mock('@/context/BusinessContext', () => ({
   useBusiness: () => ({ loading: false })
 }))
 
-vi.mock('@/services/planRequests', () => ({
+vi.mock('@/services/permissions', () => ({
   isSystemAdmin: vi.fn().mockResolvedValue(false)
 }))
 

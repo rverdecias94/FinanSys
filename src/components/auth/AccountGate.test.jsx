@@ -10,7 +10,7 @@ vi.mock('@tanstack/react-query', () => ({ useQuery: vi.fn() }))
 vi.mock('@/hooks/useSession', () => ({ useSession: vi.fn() }))
 vi.mock('@/context/SubscriptionContext', () => ({ useSubscription: vi.fn() }))
 vi.mock('@/hooks/useAccountStatus', () => ({ useAccountStatus: vi.fn() }))
-vi.mock('@/services/planRequests', () => ({ isSystemAdmin: vi.fn() }))
+vi.mock('@/services/permissions', () => ({ isSystemAdmin: vi.fn() }))
 vi.mock('react-router-dom', () => ({
   Navigate: ({ to }) => <div data-testid="nav" data-to={to} />,
 }))

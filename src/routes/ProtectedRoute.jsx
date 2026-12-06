@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/hooks/useSession'
 import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
-import { isSystemAdmin } from '@/services/planRequests'
+import { isSystemAdmin } from '@/services/permissions'
 import { FullPageSkeleton, PageContentSkeleton } from '@/components/common/pageSkeletons'
 
 /**

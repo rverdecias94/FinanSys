@@ -3,7 +3,6 @@ import {
   approvePlanChangeRequest,
   cancelMyPendingPlanChangeRequest,
   expirePastDueSubscriptions,
-  isSystemAdmin,
   listPlanChangeRequests,
   rejectPlanChangeRequest,
   requestPlanChange
@@ -84,11 +83,6 @@ describe('planRequests service', () => {
     expect(q.gte).toHaveBeenCalledWith('created_at', '2026-01-01T00:00:00.000Z')
     expect(q.lte).toHaveBeenCalledWith('created_at', '2026-01-31T23:59:59.999Z')
     expect(q.range).toHaveBeenCalledWith(10, 19)
-  })
-
-  it('isSystemAdmin returns boolean from RPC', async () => {
-    supabase.rpc.mockResolvedValueOnce({ data: true, error: null })
-    await expect(isSystemAdmin()).resolves.toBe(true)
   })
 
   it('approve/reject/cancel/expire call expected RPCs', async () => {

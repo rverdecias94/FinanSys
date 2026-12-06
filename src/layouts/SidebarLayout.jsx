@@ -14,7 +14,7 @@ import { RouteOutletSkeleton } from '@/components/common/pageSkeletons'
 import { supabase } from '@/config/supabase'
 import { useSubscription } from '@/context/SubscriptionContext'
 import PermissionGuard from '@/components/SubscriptionGuard' // Actually PermissionGuard
-import { isSystemAdmin } from '@/services/planRequests'
+import { isSystemAdmin } from '@/services/permissions'
 import { OfflineBanner } from '@/components/common/OfflineBanner'
 import { PaymentReminderBanner } from '@/components/common/PaymentReminderBanner'
 import { AccountGate } from '@/components/auth/AccountGate'

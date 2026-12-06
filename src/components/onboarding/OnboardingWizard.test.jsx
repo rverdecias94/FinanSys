@@ -10,7 +10,7 @@ vi.mock('@/context/BusinessContext', () => ({ useBusiness: vi.fn(() => ({ busine
 vi.mock('@/context/SubscriptionContext', () => ({ useSubscription: vi.fn(() => ({ paymentState: 'ok' })) }))
 vi.mock('@/hooks/useAccountStatus', () => ({ useAccountStatus: vi.fn(() => 'active') }))
 vi.mock('@/hooks/useOnboardingStatus', () => ({ useOnboardingStatus: vi.fn(() => ({ needsOnboarding: true, loading: false })) }))
-vi.mock('@/services/planRequests', () => ({ isSystemAdmin: vi.fn().mockResolvedValue(false) }))
+vi.mock('@/services/permissions', () => ({ isSystemAdmin: vi.fn().mockResolvedValue(false) }))
 vi.mock('@/services/finanzas', () => ({ updateBalanceConfig: vi.fn().mockResolvedValue(null) }))
 vi.mock('@/services/businessSettings', () => ({
   getBusinessSettings: vi.fn().mockResolvedValue(null),

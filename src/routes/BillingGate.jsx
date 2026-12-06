@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/hooks/useSession'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { useAccountStatus } from '@/hooks/useAccountStatus'
-import { isSystemAdmin } from '@/services/planRequests'
+import { isSystemAdmin } from '@/services/permissions'
 import { PageContentSkeleton } from '@/components/common/pageSkeletons'
 
 /**

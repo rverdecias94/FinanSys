@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/hooks/useSession'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { useAccountStatus } from '@/hooks/useAccountStatus'
-import { isSystemAdmin } from '@/services/planRequests'
+import { isSystemAdmin } from '@/services/permissions'
 
 /**
  * Redundancia defensiva dentro del layout: si alguien llega al panel con pago

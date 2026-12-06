@@ -8,9 +8,9 @@ import { useAccountStatus } from '@/hooks/useAccountStatus'
 import {
   getPaymentContact,
   getPendingPlanRequest,
-  isSystemAdmin,
   requestPlanChange,
 } from '@/services/planRequests'
+import { isSystemAdmin } from '@/services/permissions'
 import { getBusinessSettings } from '@/services/businessSettings'
 import PagoAtrasado from './PagoAtrasado'
 
@@ -26,12 +26,12 @@ vi.mock('@/components/config/DowngradeToFreeDialog', () => ({ DowngradeToFreeDia
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 vi.mock('@/services/businessSettings', () => ({ getBusinessSettings: vi.fn() }))
 vi.mock('@/services/planRequests', () => ({
-  isSystemAdmin: vi.fn(),
   getPendingPlanRequest: vi.fn(),
   getPaymentContact: vi.fn(),
   requestPlanChange: vi.fn(),
   cancelMyPendingPlanChangeRequest: vi.fn(),
 }))
+vi.mock('@/services/permissions', () => ({ isSystemAdmin: vi.fn() }))
 
 function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })

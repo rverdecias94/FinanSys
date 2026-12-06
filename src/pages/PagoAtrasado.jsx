@@ -14,9 +14,9 @@ import {
   cancelMyPendingPlanChangeRequest,
   getPaymentContact,
   getPendingPlanRequest,
-  isSystemAdmin,
   requestPlanChange,
 } from '@/services/planRequests'
+import { isSystemAdmin } from '@/services/permissions'
 import { getBusinessSettings } from '@/services/businessSettings'
 import { DowngradeToFreeDialog } from '@/components/config/DowngradeToFreeDialog'
 import { RenewalRequestDialog } from '@/components/billing/RenewalRequestDialog'
