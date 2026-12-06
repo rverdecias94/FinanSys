@@ -127,6 +127,7 @@ export default defineConfig({
   },
   test: {
     globals: true,
+    exclude: ['**/node_modules/**', '**/dist/**', '**/.claude/**', '**/.git/**'],
     environment: 'jsdom',
     setupFiles: ['./src/tests/setupTests.js'],
     // El entorno jsdom de este equipo es lento (setup/environment ~30-60s); el

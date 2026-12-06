@@ -13,6 +13,28 @@ vi.mock('@/services/notifications', () => ({
 
 import { notify } from '@/services/notifications'
 
+// Los hooks de conexión/cola se mockean como passthrough (impl real por defecto,
+// restaurada en beforeEach). Los dos tests de toast los sobrescriben para fijar
+// (online, pending) de forma determinista: el toast depende solo de esas entradas,
+// y así no dependemos del orden interno de resumePausedMutations de react-query.
+// El conteo real contra el MutationCache sigue cubierto por el test de la línea ~64.
+const hookReals = vi.hoisted(() => ({ online: null, pending: null }))
+
+vi.mock('@/hooks/useOnlineStatus', async (importOriginal) => {
+  const actual = await importOriginal()
+  hookReals.online = actual.useOnlineStatus
+  return { useOnlineStatus: vi.fn(actual.useOnlineStatus) }
+})
+
+vi.mock('@/hooks/usePendingMutationsCount', async (importOriginal) => {
+  const actual = await importOriginal()
+  hookReals.pending = actual.usePendingMutationsCount
+  return { usePendingMutationsCount: vi.fn(actual.usePendingMutationsCount) }
+})
+
+import { useOnlineStatus } from '@/hooks/useOnlineStatus'
+import { usePendingMutationsCount } from '@/hooks/usePendingMutationsCount'
+
 function setOnline(value) {
   act(() => {
     onlineManager.setOnline(value)
@@ -31,6 +53,9 @@ describe('OfflineBanner', () => {
   beforeEach(() => {
     setOnline(true)
     vi.clearAllMocks()
+    // Restaurar passthrough (los tests de toast sobrescriben con mockReturnValue).
+    useOnlineStatus.mockImplementation(hookReals.online)
+    usePendingMutationsCount.mockImplementation(hookReals.pending)
   })
 
   afterEach(() => {
@@ -77,17 +102,20 @@ describe('OfflineBanner', () => {
   })
 
   it('al reconectar muestra banner verde y toast de sincronización si hay cola', () => {
-    setOnline(false)
+    // Offline con 1 pendiente → online: transición que dispara el flash verde y el toast.
+    useOnlineStatus.mockReturnValue(false)
+    usePendingMutationsCount.mockReturnValue(1)
     const queryClient = new QueryClient()
-    const mutation = queryClient.getMutationCache().build(queryClient, {
-      mutationKey: ['transactions', 'create'],
-      mutationFn: vi.fn(),
-    })
-    mutation.state.status = 'pending'
-    mutation.state.isPaused = true
+    const { rerender } = renderBanner(queryClient)
 
-    renderBanner(queryClient)
-    setOnline(true)
+    useOnlineStatus.mockReturnValue(true)
+    act(() => {
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <OfflineBanner />
+        </QueryClientProvider>,
+      )
+    })
 
     expect(screen.getByRole('status')).toHaveTextContent(/vuelves a tener conexión/i)
     expect(notify.loading).toHaveBeenCalledWith(
@@ -97,34 +125,21 @@ describe('OfflineBanner', () => {
   })
 
   it('al vaciar la cola cierra el toast loading y muestra success con duración finita', () => {
-    setOnline(false)
+    // Online con cola (1) → cola vaciada (0): loading y luego dismiss + success.
+    useOnlineStatus.mockReturnValue(true)
+    usePendingMutationsCount.mockReturnValue(1)
     const queryClient = new QueryClient()
-    const mutation = queryClient.getMutationCache().build(queryClient, {
-      mutationKey: ['transactions', 'create'],
-      mutationFn: vi.fn(),
-    })
-    mutation.state.status = 'pending'
-    mutation.state.isPaused = true
-
     const { rerender } = renderBanner(queryClient)
-    setOnline(true)
+
     expect(notify.loading).toHaveBeenCalled()
 
-    // Simula fin de sync: mutación ya no pending
-    mutation.state.status = 'success'
-    mutation.state.isPaused = false
+    usePendingMutationsCount.mockReturnValue(0)
     act(() => {
-      queryClient.getMutationCache().notify({ type: 'updated', mutation })
-    })
-    rerender(
-      <QueryClientProvider client={queryClient}>
-        <OfflineBanner />
-      </QueryClientProvider>,
-    )
-
-    // El efecto reacciona al contador 0
-    act(() => {
-      queryClient.getMutationCache().notify({ type: 'updated', mutation })
+      rerender(
+        <QueryClientProvider client={queryClient}>
+          <OfflineBanner />
+        </QueryClientProvider>,
+      )
     })
 
     expect(notify.dismiss).toHaveBeenCalledWith(SYNC_TOAST_ID)

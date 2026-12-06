@@ -19,11 +19,19 @@ vi.mock('@/config/supabase', () => {
   }
 })
 
+// IMPORTANTE: devolver SIEMPRE la MISMA referencia de session/business. El efecto de
+// SubscriptionProvider depende de `[session, businessId, businessLoading]`; si el mock
+// crea un objeto `session` nuevo en cada render, esa dependencia cambia en cada render
+// → el efecto se re-ejecuta → setState → re-render → bucle infinito → el worker agota el
+// heap (OOM). En producción `session` viene de useState (referencia estable), así que
+// fijar la referencia aquí reproduce el comportamiento real, no lo enmascara.
+const SESSION = { session: { user: { id: 'u1' } }, loading: false }
 vi.mock('@/hooks/useSession', () => ({
-  useSession: () => ({ session: { user: { id: 'u1' } }, loading: false }),
+  useSession: () => SESSION,
 }))
+const BUSINESS = { businessId: 'u1', isOwner: true, loading: false }
 vi.mock('@/context/BusinessContext', () => ({
-  useBusiness: () => ({ businessId: 'u1', isOwner: true, loading: false }),
+  useBusiness: () => BUSINESS,
 }))
 vi.mock('@/services/planRequests', () => ({
   getPendingPlanRequest: vi.fn().mockResolvedValue(null),

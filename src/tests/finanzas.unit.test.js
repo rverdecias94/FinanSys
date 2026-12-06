@@ -21,6 +21,7 @@ vi.mock('@/config/supabase', () => {
     const q = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
+      neq: vi.fn().mockReturnThis(),
       then: (resolve) => Promise.resolve(resolve({ data: mockState.transactions, error: null })),
     }
     return q
