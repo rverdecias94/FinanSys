@@ -58,6 +58,7 @@ const formSchema = z.object({
   end_date: z.date().nullable().optional(),
   notes: z.string().optional(),
   is_active: z.boolean(),
+  execution_mode: z.enum(['auto', 'reminder']),
 })
 
 /** Parsea YYYY-MM-DD (o Date) en fecha local sin corrimiento UTC. */
@@ -113,11 +114,13 @@ export function RecurringModal({
       end_date: null,
       notes: '',
       is_active: true,
+      execution_mode: 'auto',
     },
   })
 
   const type = form.watch('type')
   const currency = form.watch('currency')
+  const executionMode = form.watch('execution_mode')
   const nextRun = form.watch('next_run')
   const nextRunLocked = isDateInClosedPeriod(nextRun, closedThrough)
   const categoryOptions = useMemo(() => {
@@ -161,6 +164,7 @@ export function RecurringModal({
         end_date: parseLocalDate(item.end_date),
         notes: item.notes || '',
         is_active: item.is_active !== false,
+        execution_mode: item.execution_mode === 'reminder' ? 'reminder' : 'auto',
       })
     } else {
       const d = pickDefaultAccount(accounts, defaultCurrency)
@@ -187,6 +191,7 @@ export function RecurringModal({
           ? 'Pago de salario (no calcula impuestos ni aportes).'
           : '',
         is_active: true,
+        execution_mode: 'auto',
       })
     }
   }, [open, item, defaultCurrency, form, accounts, payrollPreset, payrollContactId, payrollContact])
@@ -218,6 +223,7 @@ export function RecurringModal({
       end_date: toIsoDate(values.end_date),
       notes: values.notes?.trim() || null,
       is_active: values.is_active,
+      execution_mode: values.execution_mode || 'auto',
     })
   }
 
@@ -235,7 +241,9 @@ export function RecurringModal({
           <DialogDescription>
             {payrollPreset
               ? 'Registra el pago en caja de forma periódica. No calcula impuestos ni aportes.'
-              : 'Ejemplos: alquiler, nómina, internet. Gestia lo anotará solo cuando llegue la fecha.'}
+              : executionMode === 'reminder'
+                ? 'Gestia te avisará cuando llegue la fecha para que lo registres tú.'
+                : 'Ejemplos: alquiler, nómina, internet. Gestia lo anotará solo cuando llegue la fecha.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -549,12 +557,57 @@ export function RecurringModal({
 
             <FormField
               control={form.control}
+              name="execution_mode"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>¿Cómo funciona?</FormLabel>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    <button
+                      type="button"
+                      onClick={() => field.onChange('auto')}
+                      className={`rounded-lg border p-3 text-left transition-colors ${
+                        field.value === 'auto'
+                          ? 'border-primary bg-primary/5'
+                          : 'border-border hover:border-primary/40'
+                      }`}
+                    >
+                      <div className="text-sm font-medium">Se registra solo</div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        Gestia lo anota cuando llega la fecha
+                      </div>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => field.onChange('reminder')}
+                      className={`rounded-lg border p-3 text-left transition-colors ${
+                        field.value === 'reminder'
+                          ? 'border-primary bg-primary/5'
+                          : 'border-border hover:border-primary/40'
+                      }`}
+                    >
+                      <div className="text-sm font-medium">Recordatorio</div>
+                      <div className="mt-0.5 text-xs text-muted-foreground">
+                        Te avisa para que lo registres tú
+                      </div>
+                    </button>
+                  </div>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <FormField
+              control={form.control}
               name="is_active"
               render={({ field }) => (
                 <FormItem className="flex items-center justify-between rounded-lg border p-3">
                   <div className="space-y-0.5 pr-3">
                     <FormLabel className="text-base">Activa</FormLabel>
-                    <FormDescription>Si la pausas, Gestia no la anota sola.</FormDescription>
+                    <FormDescription>
+                      {executionMode === 'reminder'
+                        ? 'Si la pausas, Gestia no te avisará.'
+                        : 'Si la pausas, Gestia no la anota sola.'}
+                    </FormDescription>
                   </div>
                   <FormControl>
                     <Switch checked={field.value} onCheckedChange={field.onChange} />

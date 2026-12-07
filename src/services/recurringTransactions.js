@@ -54,6 +54,8 @@ export async function createRecurringTransaction(payload, userId, businessId) {
     notes: payload.notes || null,
     is_active: payload.is_active !== false,
     client_uuid: clientUuid,
+    execution_mode: payload.execution_mode === 'reminder' ? 'reminder' : 'auto',
+    execution_time: payload.execution_time || null,
   }
 
   const row = await withCrud({ action: 'create', table: 'recurring_transactions' }, async () => {
@@ -118,6 +120,8 @@ export async function updateRecurringTransaction(id, payload, userId, businessId
     notes: payload.notes || null,
     is_active: payload.is_active !== false,
     updated_at: new Date().toISOString(),
+    execution_mode: payload.execution_mode === 'reminder' ? 'reminder' : 'auto',
+    execution_time: payload.execution_time || null,
   }
 
   const data = await withCrud({ action: 'update', table: 'recurring_transactions' }, async () => {
@@ -268,4 +272,95 @@ export async function runRecurringNow(id) {
   })
   if (error) throw error
   return data
+}
+
+// ── Recordatorios ────────────────────────────────────────────
+
+/** Plantillas en modo recordatorio vencidas hoy o antes. */
+export async function listDueReminderTemplates({ userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const today = todayLocalIso()
+  const { data, error } = await supabase
+    .from('recurring_transactions')
+    .select('id, next_run, description, amount, currency, category, is_active, execution_mode, contact:contacts(id, name)')
+    .eq('user_id', effectiveUserId)
+    .eq('is_active', true)
+    .eq('execution_mode', 'reminder')
+    .lte('next_run', today)
+  if (error) throw error
+  return data || []
+}
+
+/** Crea el evento de recordatorio si no existe (idempotente). */
+export async function upsertReminderEvent({ userId, businessId, recurringId, dueDate } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { error } = await supabase
+    .from('recurring_reminders')
+    .insert({
+      user_id: effectiveUserId,
+      recurring_id: recurringId,
+      due_date: dueDate,
+      state: 'pending',
+    })
+    .select('id')
+    .single()
+  // 23505 = unique_violation → ya existe, no es error
+  if (error && error.code !== '23505') throw error
+}
+
+/** Recordatorios pendientes/pospuestos/aplazados que ya es hora de mostrar. */
+export async function listActionableReminders({ userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { data, error } = await supabase
+    .from('recurring_reminders')
+    .select(`
+      id, recurring_id, due_date, state, snooze_until, postponed_to, created_at,
+      recurring:recurring_transactions!recurring_id(
+        id, description, amount, currency, category,
+        contact:contacts!contact_id(id, name)
+      )
+    `)
+    .eq('user_id', effectiveUserId)
+    .in('state', ['pending', 'snoozed', 'postponed'])
+    .order('created_at', { ascending: true })
+  if (error) throw error
+
+  const now = new Date()
+  const today = todayLocalIso()
+  return (data || []).filter((r) => {
+    if (r.state === 'pending') return true
+    if (r.state === 'snoozed') return r.snooze_until && new Date(r.snooze_until) <= now
+    if (r.state === 'postponed') return r.postponed_to && r.postponed_to <= today
+    return false
+  })
+}
+
+export async function resolveReminder(id, { userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { error } = await supabase
+    .from('recurring_reminders')
+    .update({ state: 'resolved', resolved_at: new Date().toISOString() })
+    .eq('id', id)
+    .eq('user_id', effectiveUserId)
+  if (error) throw error
+}
+
+export async function snoozeReminder(id, snoozeUntil, { userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { error } = await supabase
+    .from('recurring_reminders')
+    .update({ state: 'snoozed', snooze_until: snoozeUntil })
+    .eq('id', id)
+    .eq('user_id', effectiveUserId)
+  if (error) throw error
+}
+
+export async function postponeReminder(id, postponedTo, { userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { error } = await supabase
+    .from('recurring_reminders')
+    .update({ state: 'postponed', postponed_to: postponedTo })
+    .eq('id', id)
+    .eq('user_id', effectiveUserId)
+  if (error) throw error
 }

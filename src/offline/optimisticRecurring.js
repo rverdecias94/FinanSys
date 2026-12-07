@@ -25,6 +25,8 @@ export function serializeRecurringPayload(payload = {}) {
     notes: payload.notes || null,
     is_active: payload.is_active !== false,
     client_uuid: payload.client_uuid || null,
+    execution_mode: payload.execution_mode === 'reminder' ? 'reminder' : 'auto',
+    execution_time: payload.execution_time || null,
   }
   return JSON.parse(JSON.stringify(out))
 }

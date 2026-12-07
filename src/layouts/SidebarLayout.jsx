@@ -28,6 +28,8 @@ import { NAV_GROUPS, groupContainsPath, visibleGroupItems } from '@/navigation/n
 import { usePermissions } from '@/context/PermissionContext'
 import { useRepairRecurringPostings } from '@/hooks/useRepairRecurringPostings'
 import { useEnsureMonthlyPeriodLock } from '@/hooks/useEnsureMonthlyPeriodLock'
+import { useRecurringReminders } from '@/hooks/useRecurringReminders'
+import { RecurringReminderModal } from '@/components/finanzas/RecurringReminderModal'
 
 const SIDEBAR_COLLAPSED_KEY = 'gestia.sidebarCollapsed'
 const SIDEBAR_GROUPS_KEY = 'gestia.sidebarGroupsOpen'
@@ -159,6 +161,7 @@ export default function SidebarLayout() {
   const email = session?.user?.email || 'Usuario Local'
   const mainRef = useRef(null)
   useEnsureMonthlyPeriodLock()
+  const recurringReminderState = useRecurringReminders()
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
@@ -538,6 +541,7 @@ export default function SidebarLayout() {
         <AccountGate />
         <OnboardingWizard />
         <LegalConsentGate />
+        <RecurringReminderModal {...recurringReminderState} />
       </div>
     </TooltipProvider>
   )
