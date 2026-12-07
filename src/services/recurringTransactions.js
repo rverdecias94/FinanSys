@@ -5,6 +5,7 @@ import { listAccounts } from '@/services/accounts'
 import { getRateForDate } from '@/services/exchangeRates'
 import { notify } from '@/services/notifications'
 import { isDateInClosedPeriod } from '@/utils/periodLock'
+import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
   alignResultMessage,
   planRecurringPostingAlign,
@@ -81,7 +82,7 @@ export async function createRecurringTransaction(payload, userId, businessId) {
   // Alta con «desde hoy»: materializar vencidas y avanzar next_run (p. ej. mensual → próximo mes).
   if (row?.id && !row.idempotent && typeof navigator !== 'undefined' && navigator.onLine) {
     const start = String(row.next_run || '').slice(0, 10)
-    const today = new Date().toISOString().slice(0, 10)
+    const today = todayLocalIso()
     if (start && start <= today) {
       try {
         await generateDueRecurring()
@@ -251,13 +252,20 @@ export async function deleteRecurringTransaction(id, userId, businessId) {
 
 /** Materializa vencidos del negocio. Seguro llamar al abrir Finanzas. */
 export async function generateDueRecurring() {
-  const { data, error } = await supabase.rpc('generate_due_recurring_transactions')
+  // p_today = fecha local del titular: evita que una recurrente se adelante por la
+  // noche (el servidor usa UTC, un día por delante de Cuba a esa hora).
+  const { data, error } = await supabase.rpc('generate_due_recurring_transactions', {
+    p_today: todayLocalIso(),
+  })
   if (error) throw error
   return data || { created: 0, skipped: 0, limit_hit: false }
 }
 
 export async function runRecurringNow(id) {
-  const { data, error } = await supabase.rpc('run_recurring_now', { p_id: id })
+  const { data, error } = await supabase.rpc('run_recurring_now', {
+    p_id: id,
+    p_today: todayLocalIso(),
+  })
   if (error) throw error
   return data
 }
