@@ -43,7 +43,9 @@ if (typeof navigator !== 'undefined' && navigator.onLine === false) {
 // Configuración del cliente de React Query
 const queryClient = new QueryClient({
   queryCache: new QueryCache({
-    onError: (error) => {
+    onError: (error, query) => {
+      // Consultas de fondo (p. ej. campana de notificaciones): no molestar con toasts.
+      if (query?.meta?.silent) return
       // Offline real (navigator o Failed to fetch / DNS): no alarmar; hay caché.
       if (shouldTreatAsOffline(error) || isNetworkError(error)) {
         if (isNetworkError(error)) markOffline()

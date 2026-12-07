@@ -21,6 +21,9 @@ import { AccountGate } from '@/components/auth/AccountGate'
 import { LegalConsentGate } from '@/components/auth/LegalConsentGate'
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard'
 import { FxGateProvider } from '@/context/FxGateContext'
+import { NotificationsProvider, useNotifications } from '@/context/NotificationsContext'
+import { usePlanCycleNotification } from '@/hooks/usePlanCycleNotification'
+import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { cn } from '@/lib/utils'
 import BrandLogo from '@/components/BrandLogo'
 import { MobileBottomNav } from '@/components/navigation/MobileBottomNav'
@@ -149,7 +152,7 @@ function SidebarAccountMeta({ planId, isOwner, roleName }) {
   )
 }
 
-export default function SidebarLayout() {
+function SidebarLayoutContent() {
   const location = useLocation()
   const navigate = useNavigate()
   const { subscription } = useSubscription()
@@ -161,7 +164,12 @@ export default function SidebarLayout() {
   const email = session?.user?.email || 'Usuario Local'
   const mainRef = useRef(null)
   useEnsureMonthlyPeriodLock()
-  const recurringReminderState = useRecurringReminders()
+  const { available: notificationsAvailable, loading: notificationsLoading } = useNotifications()
+  const recurringReminderState = useRecurringReminders({
+    notificationsReady: !notificationsLoading,
+    notificationsAvailable,
+  })
+  usePlanCycleNotification({ enabled: notificationsAvailable })
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
@@ -422,6 +430,7 @@ export default function SidebarLayout() {
                   <PanelLeftOpen className="h-4 w-4" />
                 </Button>
               </SidebarTooltip>
+              <NotificationBell side="right" align="start" size="h-10 w-10" />
             </div>
 
             <nav className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-1">
@@ -472,9 +481,12 @@ export default function SidebarLayout() {
                 <div className="min-w-0 text-sm font-medium truncate" title={email}>
                   {email}
                 </div>
-                <Button variant="ghost" size="icon" onClick={handleLogout} className="h-8 w-8 shrink-0">
-                  <LogOut className="w-4 h-4" />
-                </Button>
+                <div className="flex shrink-0 items-center gap-0.5">
+                  <NotificationBell side="right" align="end" size="h-8 w-8" />
+                  <Button variant="ghost" size="icon" onClick={handleLogout} className="h-8 w-8 shrink-0" aria-label="Cerrar sesión">
+                    <LogOut className="w-4 h-4" />
+                  </Button>
+                </div>
               </div>
 
               <div className="flex flex-col gap-2">
@@ -520,10 +532,11 @@ export default function SidebarLayout() {
           <PaymentReminderBanner />
           {/* Top bar móvil: solo marca (la navegación va abajo, como app nativa). */}
           <header
-            className="sticky top-0 z-30 flex items-center border-b border-border/80 bg-background/90 px-4 py-2.5 backdrop-blur-xl lg:hidden"
+            className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border/80 bg-background/90 px-4 py-2.5 backdrop-blur-xl lg:hidden"
             style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))' }}
           >
             <BrandLogo className="h-8 w-auto object-contain" />
+            <NotificationBell side="bottom" align="end" size="h-9 w-9" className="-mr-1" />
           </header>
 
           <main
@@ -546,5 +559,17 @@ export default function SidebarLayout() {
     </TooltipProvider>
   )
 
-  return <FxGateProvider>{layout}</FxGateProvider>
+  return layout
+}
+
+// Los proveedores envuelven al contenido (no al revés) para que los hooks del layout,
+// como los recordatorios de pago, puedan usar el centro de notificaciones.
+export default function SidebarLayout() {
+  return (
+    <FxGateProvider>
+      <NotificationsProvider>
+        <SidebarLayoutContent />
+      </NotificationsProvider>
+    </FxGateProvider>
+  )
 }

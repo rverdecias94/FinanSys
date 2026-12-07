@@ -108,6 +108,13 @@
 - Entrega: `catalog_orders.delivery_method`('pickup'|'shipping') + `delivery_address` (obligatoria si shipping); costo de mensajería NO se gestiona (se coordina por WhatsApp). Admin: botón "Escribir al cliente por WhatsApp" por pedido.
 - Verificación: RPC probada por BD con DO-block + rollback (éxito, idempotencia, stock insuficiente, multi-moneda); build/lint/tests verdes. El admin es auth-gated (no clicable en Preview MCP).
 
+## 5.6 Centro de notificaciones + recordatorio en tiempo real (verificado 2026-12-08)
+- **Recordatorio de pago en tiempo real:** `useRecurringReminders` re-evalúa al entrar, con `setTimeout` exacto a la hora aplazada, cada 45 s y al reenfocar. `snooze_until` es `timestamptz`: se envía con `buildSnoozeUntilIso` (instante ISO). ⚠️ Enviar "YYYY-MM-DDTHH:mm:00" sin zona lo leía como UTC (5 h de desfase en Cuba).
+- **Centro in-app:** tablas `notifications` (scope = `business_id` del titular, "leído" compartido por negocio) y `notification_preferences` (jsonb tipo→bool). Inserción SOLO vía `private.push_notification` (respeta preferencias, idempotente por `dedupe_key`); el cliente usa RPC `create_business_notification`. Catálogo/defaults en `src/utils/notificationTypes.js` (debe coincidir con `notification_default_enabled()` en SQL).
+- **UI:** `NotificationsProvider` (Realtime + sondeo de respaldo) envuelve el contenido de `SidebarLayout`; `NotificationBell` (hoja inferior móvil / popover desktop) se oculta sola si las tablas no existen. Preferencias en `/cuenta/notificaciones` (solo titular). Sonido: por dispositivo (localStorage), apagado por defecto.
+- **Productores (triggers en `20261208_notification_producers.sql`):** pedido de tienda, stock bajo/agotado (solo al cruzar el umbral), actividad de otro miembro, miembro unido, pago de plan, admin (negocio nuevo, solicitud de plan), cron de recurrentes. Cada trigger atrapa sus errores: un aviso fallido nunca rompe la operación. Cliente: recordatorio de pago y ciclo del plan.
+- ⚠️ Las dos migraciones `20261208_*` se aplican a mano; hasta entonces la app degrada (sin campana, toasts de siempre).
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store,
+  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell,
 } from 'lucide-react'
 
 /**
@@ -86,6 +86,7 @@ export const NAV_GROUPS = [
       { to: '/cuenta/negocio', label: 'Negocio', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
       { to: '/cuenta/monedas', label: 'Monedas', icon: Coins, permission: 'config.view', hint: 'Tasas y monedas activas' },
       { to: '/cuenta/apariencia', label: 'Apariencia', icon: Palette, permission: 'config.view', hint: 'Tema y formato' },
+      { to: '/cuenta/notificaciones', label: 'Notificaciones', icon: Bell, permission: 'config.view', ownerOnly: true, hint: 'Qué avisos recibir y sonido' },
       { to: '/cuenta/personal', label: 'Personal', icon: Briefcase, permission: 'config.view', hint: 'Plantilla y nómina (no es acceso al sistema)' },
     ],
   },

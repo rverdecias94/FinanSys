@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { buildSnoozeUntilIso } from '@/utils/reminderSchedule'
 
 function formatDueDate(dateStr) {
   if (!dateStr) return ''
@@ -22,11 +23,6 @@ function formatDueDate(dateStr) {
   } catch {
     return dateStr
   }
-}
-
-function todayIso() {
-  const now = new Date()
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`
 }
 
 function endOfMonthIso() {
@@ -45,11 +41,6 @@ function minSnoozeTime() {
   const now = new Date()
   now.setMinutes(now.getMinutes() + 15)
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
-}
-
-function buildSnoozeUntil(timeStr) {
-  const today = todayIso()
-  return `${today}T${timeStr}:00`
 }
 
 export function RecurringReminderModal({
@@ -97,7 +88,7 @@ export function RecurringReminderModal({
   const onConfirmSnooze = async () => {
     if (!snoozeTime) return
     setLoading(true)
-    await handleSnooze(currentReminder.id, buildSnoozeUntil(snoozeTime))
+    await handleSnooze(currentReminder.id, buildSnoozeUntilIso(snoozeTime))
     setLoading(false)
   }
 
@@ -213,7 +204,7 @@ export function RecurringReminderModal({
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                Te lo mostramos cuando vuelvas después de esa hora.
+                Te lo mostramos a esa hora, sin que tengas que recargar la app.
               </p>
             </div>
 

@@ -6,6 +6,7 @@ import { getRateForDate } from '@/services/exchangeRates'
 import { notify } from '@/services/notifications'
 import { isDateInClosedPeriod } from '@/utils/periodLock'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { selectActionableReminders } from '@/utils/reminderSchedule'
 import {
   alignResultMessage,
   planRecurringPostingAlign,
@@ -308,8 +309,8 @@ export async function upsertReminderEvent({ userId, businessId, recurringId, due
   if (error && error.code !== '23505') throw error
 }
 
-/** Recordatorios pendientes/pospuestos/aplazados que ya es hora de mostrar. */
-export async function listActionableReminders({ userId, businessId } = {}) {
+/** Todos los recordatorios abiertos (pendientes, aplazados y pospuestos), aunque aún no toque mostrarlos. */
+export async function listOpenReminders({ userId, businessId } = {}) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
   const { data, error } = await supabase
     .from('recurring_reminders')
@@ -324,15 +325,12 @@ export async function listActionableReminders({ userId, businessId } = {}) {
     .in('state', ['pending', 'snoozed', 'postponed'])
     .order('created_at', { ascending: true })
   if (error) throw error
+  return data || []
+}
 
-  const now = new Date()
-  const today = todayLocalIso()
-  return (data || []).filter((r) => {
-    if (r.state === 'pending') return true
-    if (r.state === 'snoozed') return r.snooze_until && new Date(r.snooze_until) <= now
-    if (r.state === 'postponed') return r.postponed_to && r.postponed_to <= today
-    return false
-  })
+/** Recordatorios pendientes/pospuestos/aplazados que ya es hora de mostrar. */
+export async function listActionableReminders({ userId, businessId } = {}) {
+  return selectActionableReminders(await listOpenReminders({ userId, businessId }))
 }
 
 export async function resolveReminder(id, { userId, businessId } = {}) {

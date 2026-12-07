@@ -27,6 +27,7 @@ import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
+import { useNotifications } from '@/context/NotificationsContext'
 
 const supportsNotifications = typeof Notification !== 'undefined'
 
@@ -1057,6 +1058,12 @@ function StoreOrders({ businessId }) {
     supportsNotifications ? Notification.permission : 'denied',
   )
 
+  const { available: centerAvailable } = useNotifications()
+  const centerAvailableRef = useRef(centerAvailable)
+  useEffect(() => {
+    centerAvailableRef.current = centerAvailable
+  }, [centerAvailable])
+
   // Realtime: recarga la lista y avisa al llegar un pedido de la tienda, sin F5.
   useEffect(() => {
     if (!businessId) return
@@ -1069,9 +1076,11 @@ function StoreOrders({ businessId }) {
           if (payload.new?.source !== 'tienda') return
           queryClient.invalidateQueries({ queryKey: ['store-orders', businessId] })
           const name = payload.new?.customer_name || 'Un cliente'
+          // Con el centro de notificaciones el aviso en pantalla (toast + campana) lo da él;
+          // aquí queda el aviso nativo del navegador y, sin el centro, el toast de siempre.
           if (supportsNotifications && Notification.permission === 'granted') {
             new Notification('Nuevo pedido en tu tienda', { body: `${name} quiere hacer un pedido` })
-          } else {
+          } else if (!centerAvailableRef.current) {
             notify.info('Nuevo pedido recibido', { description: name })
           }
         },

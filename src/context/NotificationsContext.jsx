@@ -1,0 +1,208 @@
+/* eslint-disable react/prop-types */
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { supabase } from '@/config/supabase'
+import { useSession } from '@/hooks/useSession'
+import { useBusiness } from '@/context/BusinessContext'
+import { useOnlineStatus } from '@/hooks/useOnlineStatus'
+import { notify } from '@/services/notifications'
+import {
+  listNotifications,
+  countUnreadNotifications,
+  markNotificationsRead,
+  markAllNotificationsRead,
+} from '@/services/notificationsCenter'
+import { isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound } from '@/utils/notificationSound'
+import { pickArrivals } from '@/utils/notificationArrivals'
+
+export const NotificationsContext = createContext(null)
+
+// Sin Realtime sondeamos cada 30 s; con Realtime basta el empuje + refoco de pestaña.
+const POLL_MS = 30_000
+const TYPES_WITH_OWN_UI = new Set(['recurring_due'])
+const REFRESH_FINANCE_TYPES = new Set(['recurring_auto_registered', 'member_finance_activity'])
+
+/**
+ * Centro de notificaciones del negocio: lista + contador de no leídas, actualizados
+ * por Supabase Realtime (con sondeo de respaldo si el canal no conecta).
+ * Debe vivir dentro del Router (navega a `action_url`).
+ */
+export function NotificationsProvider({ children }) {
+  const { session } = useSession()
+  const { businessId } = useBusiness()
+  const online = useOnlineStatus()
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const userId = session?.user?.id
+  const enabled = Boolean(userId && businessId && online)
+
+  const [realtimeOk, setRealtimeOk] = useState(false)
+  const [soundEnabled, setSoundEnabledState] = useState(() => isSoundEnabled())
+  const seenRef = useRef(null)
+
+  const listKey = useMemo(() => ['notifications', 'list', businessId], [businessId])
+  const unreadKey = useMemo(() => ['notifications', 'unread', businessId], [businessId])
+
+  const listQuery = useQuery({
+    queryKey: listKey,
+    queryFn: () => listNotifications({ businessId }),
+    enabled,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: realtimeOk ? false : POLL_MS,
+    meta: { silent: true },
+  })
+  const available = listQuery.data?.available === true
+  const items = useMemo(() => listQuery.data?.items || [], [listQuery.data])
+
+  const unreadQuery = useQuery({
+    queryKey: unreadKey,
+    queryFn: () => countUnreadNotifications({ businessId }),
+    enabled: enabled && available,
+    staleTime: 15_000,
+    refetchOnWindowFocus: true,
+    refetchInterval: realtimeOk ? false : POLL_MS,
+    meta: { silent: true },
+  })
+  const unreadCount = unreadQuery.data ?? items.filter((n) => !n.read).length
+
+  // Realtime: cualquier cambio en el negocio refresca lista y contador.
+  useEffect(() => {
+    if (!enabled || !available) return undefined
+    const refresh = () => queryClient.invalidateQueries({ queryKey: ['notifications'] })
+    const channel = supabase
+      .channel(`notifications-${businessId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'notifications', filter: `business_id=eq.${businessId}` },
+        refresh,
+      )
+      .subscribe((status) => {
+        const ok = status === 'SUBSCRIBED'
+        setRealtimeOk(ok)
+        if (ok) refresh() // recupera lo que pasó mientras el canal estaba caído
+      })
+    return () => {
+      setRealtimeOk(false)
+      supabase.removeChannel(channel)
+    }
+  }, [enabled, available, businessId, queryClient])
+
+  // Llegadas nuevas (por Realtime o por sondeo): toast + sonido opcional. La primera carga no avisa.
+  useEffect(() => {
+    seenRef.current = null
+  }, [businessId])
+
+  useEffect(() => {
+    if (!available) return
+    const { arrivals, seen } = pickArrivals(items, seenRef.current)
+    seenRef.current = seen
+    if (arrivals.length === 0) return
+
+    const show = (n) => {
+      const kind = n.severity === 'critical' ? 'error' : n.severity === 'warning' ? 'warning' : n.severity === 'success' ? 'success' : 'info'
+      notify[kind](n.title, {
+        description: n.body || undefined,
+        action: n.action_url
+          ? { label: 'Ver', onClick: () => { markNotificationsRead([n.id]).catch(() => {}); navigate(n.action_url) } }
+          : undefined,
+      })
+    }
+    // El recordatorio de pago ya tiene su propio modal: no duplicar el toast (sí suena).
+    const toasts = arrivals.filter((n) => !TYPES_WITH_OWN_UI.has(n.type))
+    if (toasts.length <= 3) toasts.forEach(show)
+    else notify.info(`${toasts.length} avisos nuevos`, { description: 'Míralos en la campana.' })
+    if (isSoundEnabled()) playNotificationSound()
+
+    // Avisos que implican datos nuevos: refresca las pantallas afectadas.
+    if (arrivals.some((n) => REFRESH_FINANCE_TYPES.has(n.type))) {
+      for (const key of ['transactions', 'dashboard', 'accounts', 'filteredTotals', 'recurring-transactions']) {
+        queryClient.invalidateQueries({ queryKey: [key] })
+      }
+    }
+  }, [items, available, navigate, queryClient])
+
+  const patchRead = useCallback(
+    (ids) => {
+      const set = ids === 'all' ? null : new Set(ids)
+      let changed = 0
+      queryClient.setQueryData(listKey, (old) => {
+        if (!old) return old
+        return {
+          ...old,
+          items: old.items.map((n) => {
+            if (n.read || (set && !set.has(n.id))) return n
+            changed += 1
+            return { ...n, read: true }
+          }),
+        }
+      })
+      queryClient.setQueryData(unreadKey, (old) => (ids === 'all' ? 0 : Math.max(0, (old ?? 0) - changed)))
+    },
+    [queryClient, listKey, unreadKey],
+  )
+
+  const markReadMutation = useMutation({
+    mutationFn: (ids) => markNotificationsRead(ids),
+    onMutate: (ids) => patchRead(ids),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+  const markAllMutation = useMutation({
+    mutationFn: () => markAllNotificationsRead({ businessId }),
+    onMutate: () => patchRead('all'),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+
+  const markRead = markReadMutation.mutate
+  const markAllRead = markAllMutation.mutate
+
+  /** Clic en una notificación: la marca leída y navega a su destino. */
+  const openNotification = useCallback(
+    (n) => {
+      if (!n.read) markRead([n.id])
+      if (n.action_url) navigate(n.action_url)
+    },
+    [markRead, navigate],
+  )
+
+  const setSoundEnabled = useCallback((on) => {
+    persistSound(on)
+    setSoundEnabledState(on)
+  }, [])
+
+  const value = useMemo(
+    () => ({
+      available,
+      loading: listQuery.isLoading,
+      items,
+      unreadCount,
+      realtimeOk,
+      soundEnabled,
+      setSoundEnabled,
+      markRead,
+      markAllRead,
+      openNotification,
+    }),
+    [available, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, markRead, markAllRead, openNotification],
+  )
+
+  return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
+}
+
+const FALLBACK = {
+  available: false,
+  loading: false,
+  items: [],
+  unreadCount: 0,
+  realtimeOk: false,
+  soundEnabled: false,
+  setSoundEnabled: () => {},
+  markRead: () => {},
+  markAllRead: () => {},
+  openNotification: () => {},
+}
+
+export function useNotifications() {
+  return useContext(NotificationsContext) || FALLBACK
+}
