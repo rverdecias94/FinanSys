@@ -59,6 +59,7 @@ const formSchema = z.object({
   notes: z.string().optional(),
   is_active: z.boolean(),
   execution_mode: z.enum(['auto', 'reminder']),
+  execution_time: z.string().optional(),
 })
 
 /** Parsea YYYY-MM-DD (o Date) en fecha local sin corrimiento UTC. */
@@ -115,6 +116,7 @@ export function RecurringModal({
       notes: '',
       is_active: true,
       execution_mode: 'auto',
+      execution_time: '',
     },
   })
 
@@ -165,6 +167,7 @@ export function RecurringModal({
         notes: item.notes || '',
         is_active: item.is_active !== false,
         execution_mode: item.execution_mode === 'reminder' ? 'reminder' : 'auto',
+        execution_time: item.execution_time || '',
       })
     } else {
       const d = pickDefaultAccount(accounts, defaultCurrency)
@@ -192,6 +195,7 @@ export function RecurringModal({
           : '',
         is_active: true,
         execution_mode: 'auto',
+        execution_time: '',
       })
     }
   }, [open, item, defaultCurrency, form, accounts, payrollPreset, payrollContactId, payrollContact])
@@ -224,6 +228,7 @@ export function RecurringModal({
       notes: values.notes?.trim() || null,
       is_active: values.is_active,
       execution_mode: values.execution_mode || 'auto',
+      execution_time: values.execution_time || null,
     })
   }
 
@@ -595,6 +600,27 @@ export function RecurringModal({
                 </FormItem>
               )}
             />
+
+            {executionMode === 'auto' && (
+              <FormField
+                control={form.control}
+                name="execution_time"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Hora de registro (opcional)</FormLabel>
+                    <FormControl>
+                      <Input type="time" {...field} value={field.value || ''} className="w-36" />
+                    </FormControl>
+                    <FormDescription>
+                      {field.value
+                        ? `Gestia lo registrará a las ${field.value}, aunque no estés conectado.`
+                        : 'Sin hora: se registra cuando abras Finanzas.'}
+                    </FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
 
             <FormField
               control={form.control}

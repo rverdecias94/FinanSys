@@ -364,3 +364,29 @@ export async function postponeReminder(id, postponedTo, { userId, businessId } =
     .eq('user_id', effectiveUserId)
   if (error) throw error
 }
+
+// ── Notificaciones de registro automático (Fase 2) ────────────
+
+/** Notificaciones de pagos que el cron registró mientras no había sesión. */
+export async function listUnreadAutoNotifications({ userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { data, error } = await supabase
+    .from('auto_register_notifications')
+    .select('id, description, amount, currency, registered_at')
+    .eq('user_id', effectiveUserId)
+    .eq('read', false)
+    .order('registered_at', { ascending: true })
+  if (error) throw error
+  return data || []
+}
+
+/** Marca todas las notificaciones no leídas del negocio como leídas. */
+export async function markAutoNotificationsRead({ userId, businessId } = {}) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { error } = await supabase
+    .from('auto_register_notifications')
+    .update({ read: true })
+    .eq('user_id', effectiveUserId)
+    .eq('read', false)
+  if (error) throw error
+}

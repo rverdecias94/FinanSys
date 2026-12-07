@@ -13,6 +13,8 @@ import {
   snoozeReminder,
   postponeReminder,
   runRecurringNow,
+  listUnreadAutoNotifications,
+  markAutoNotificationsRead,
 } from '@/services/recurringTransactions'
 
 /**
@@ -59,10 +61,31 @@ export function useRecurringReminders() {
       } catch {
         // silencioso: no bloquear el login
       }
+
+      // Notificaciones de registro automático (Fase 2 — cron)
+      try {
+        const autoNotifs = await listUnreadAutoNotifications({ userId, businessId })
+        if (autoNotifs.length > 0) {
+          if (autoNotifs.length === 1) {
+            const n = autoNotifs[0]
+            const amt = `${Number(n.amount).toLocaleString('es-CU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${n.currency}`
+            notify.success(`Registrado automáticamente: ${n.description} · ${amt}`)
+          } else {
+            const names = autoNotifs.map((n) => n.description).join(', ')
+            notify.success(`${autoNotifs.length} pagos registrados automáticamente: ${names}`)
+          }
+          await markAutoNotificationsRead({ userId, businessId })
+          queryClient.invalidateQueries({ queryKey: ['transactions'] })
+          queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+          queryClient.invalidateQueries({ queryKey: ['accounts'] })
+        }
+      } catch {
+        // silencioso
+      }
     }
 
     run()
-  }, [online, businessLoading, permissionsLoading, userId, businessId, canCreate])
+  }, [online, businessLoading, permissionsLoading, userId, businessId, canCreate, queryClient])
 
   const advance = () => {
     setCurrentIdx((i) => {
