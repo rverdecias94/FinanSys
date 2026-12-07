@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
@@ -8,7 +8,7 @@ import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import {
   listDueReminderTemplates,
   upsertReminderEvent,
-  listActionableReminders,
+  listOpenReminders,
   resolveReminder,
   snoozeReminder,
   postponeReminder,
@@ -16,11 +16,26 @@ import {
   listUnreadAutoNotifications,
   markAutoNotificationsRead,
 } from '@/services/recurringTransactions'
+import { todayLocalIso } from '@/utils/dailyFxReminder'
+import {
+  selectActionableReminders,
+  nextSnoozeDelayMs,
+  mergeReminderQueue,
+} from '@/utils/reminderSchedule'
+
+// Red de seguridad: reconsulta cada ~45 s por si el temporizador exacto se perdió
+// (pestaña dormida, otro dispositivo, cambio de día).
+const POLL_MS = 45_000
+// setTimeout no admite más de 2^31-1 ms.
+const MAX_TIMEOUT_MS = 2_000_000_000
 
 /**
- * Una vez por sesión: detecta plantillas recurrentes en modo "recordatorio"
- * vencidas hoy o antes, crea los eventos de recordatorio y expone el estado
- * para que RecurringReminderModal muestre uno a la vez.
+ * Recordatorios de pago en tiempo real: detecta plantillas recurrentes en modo
+ * "recordatorio" vencidas, crea los eventos y expone el estado para que
+ * RecurringReminderModal muestre uno a la vez.
+ *
+ * Se vuelve a evaluar (a) al entrar, (b) a la hora exacta de un aplazamiento
+ * (setTimeout), (c) cada ~45 s, y (d) al volver a la pestaña/ventana.
  */
 export function useRecurringReminders() {
   const { session } = useSession()
@@ -28,41 +43,96 @@ export function useRecurringReminders() {
   const { hasPermission, isOwner, loading: permissionsLoading } = usePermissions()
   const online = useOnlineStatus()
   const queryClient = useQueryClient()
-  const ranRef = useRef(false)
+  const autoNotifsRanRef = useRef(false)
+  const timerRef = useRef(null)
+  const refreshRef = useRef(null)
+  const mutationAtRef = useRef(0)
+  const templatesDayRef = useRef(null)
 
   const [queue, setQueue] = useState([])
-  const [currentIdx, setCurrentIdx] = useState(0)
+  // Recordatorios ya atendidos en esta tanda (para el contador "2 de 3").
+  const [done, setDone] = useState(0)
 
   const userId = session?.user?.id
   const canCreate = isOwner || hasPermission('finanzas.create')
+  const enabled = Boolean(
+    online && !businessLoading && !permissionsLoading && userId && businessId && canCreate,
+  )
 
-  useEffect(() => {
-    if (ranRef.current) return
-    if (!online || businessLoading || permissionsLoading) return
-    if (!userId || !businessId || !canCreate) return
-    ranRef.current = true
-
-    async function run() {
+  const refresh = useCallback(
+    async ({ syncTemplates = false } = {}) => {
+      const startedAt = Date.now()
       try {
-        const templates = await listDueReminderTemplates({ userId, businessId })
-        for (const tpl of templates) {
-          await upsertReminderEvent({
-            userId,
-            businessId,
-            recurringId: tpl.id,
-            dueDate: tpl.next_run,
-          })
+        const today = todayLocalIso()
+        if (syncTemplates || templatesDayRef.current !== today) {
+          const templates = await listDueReminderTemplates({ userId, businessId })
+          for (const tpl of templates) {
+            await upsertReminderEvent({
+              userId,
+              businessId,
+              recurringId: tpl.id,
+              dueDate: tpl.next_run,
+            })
+          }
+          templatesDayRef.current = today
         }
-        const actionable = await listActionableReminders({ userId, businessId })
-        if (actionable.length > 0) {
-          setQueue(actionable)
-          setCurrentIdx(0)
+        const rows = await listOpenReminders({ userId, businessId })
+        // Si el usuario atendió uno mientras consultábamos, esta lista ya es vieja:
+        // su propio refresh posterior recalcula todo.
+        if (mutationAtRef.current > startedAt) return
+
+        const now = new Date()
+        setQueue((prev) => mergeReminderQueue(prev, selectActionableReminders(rows, now)))
+
+        // Temporizador exacto para el próximo aplazamiento.
+        clearTimeout(timerRef.current)
+        timerRef.current = null
+        const delay = nextSnoozeDelayMs(rows, now)
+        if (delay !== null) {
+          timerRef.current = setTimeout(
+            () => refreshRef.current?.(),
+            Math.min(delay + 250, MAX_TIMEOUT_MS),
+          )
         }
       } catch {
-        // silencioso: no bloquear el login
+        // silencioso: no bloquear la app; el siguiente ciclo reintenta
       }
+    },
+    [userId, businessId],
+  )
 
-      // Notificaciones de registro automático (Fase 2 — cron)
+  useEffect(() => {
+    refreshRef.current = refresh
+  }, [refresh])
+
+  useEffect(() => {
+    if (!enabled) return undefined
+    refresh({ syncTemplates: true })
+
+    const interval = setInterval(() => {
+      if (document.visibilityState === 'visible') refresh()
+    }, POLL_MS)
+    const onWake = () => {
+      if (document.visibilityState === 'visible') refresh({ syncTemplates: true })
+    }
+    document.addEventListener('visibilitychange', onWake)
+    window.addEventListener('focus', onWake)
+
+    return () => {
+      clearInterval(interval)
+      clearTimeout(timerRef.current)
+      timerRef.current = null
+      document.removeEventListener('visibilitychange', onWake)
+      window.removeEventListener('focus', onWake)
+    }
+  }, [enabled, refresh])
+
+  // Notificaciones de registro automático (Fase 2 — cron): una vez por sesión.
+  useEffect(() => {
+    if (autoNotifsRanRef.current || !enabled) return
+    autoNotifsRanRef.current = true
+
+    async function run() {
       try {
         const autoNotifs = await listUnreadAutoNotifications({ userId, businessId })
         if (autoNotifs.length > 0) {
@@ -85,16 +155,20 @@ export function useRecurringReminders() {
     }
 
     run()
-  }, [online, businessLoading, permissionsLoading, userId, businessId, canCreate, queryClient])
+  }, [enabled, userId, businessId, queryClient])
 
-  const advance = () => {
-    setCurrentIdx((i) => {
-      if (i + 1 >= queue.length) {
-        setQueue([])
-        return 0
-      }
-      return i + 1
-    })
+  // Al vaciarse la cola termina la tanda: el contador vuelve a empezar.
+  const queueLength = queue.length
+  useEffect(() => {
+    if (queueLength === 0) setDone(0)
+  }, [queueLength])
+
+  // Quita el recordatorio atendido de la cola y recalcula (rearma el temporizador).
+  const advance = (reminderId) => {
+    mutationAtRef.current = Date.now()
+    setQueue((q) => q.filter((r) => r.id !== reminderId))
+    setDone((d) => d + 1)
+    refreshRef.current?.()
   }
 
   const invalidateFinance = () => {
@@ -120,7 +194,7 @@ export function useRecurringReminders() {
     } catch (err) {
       notify.error(getSupabaseErrorMessage(err))
     }
-    advance()
+    advance(reminderId)
   }
 
   const handleSnooze = async (reminderId, snoozeUntil) => {
@@ -129,7 +203,7 @@ export function useRecurringReminders() {
     } catch (err) {
       notify.error(getSupabaseErrorMessage(err))
     }
-    advance()
+    advance(reminderId)
   }
 
   const handlePostpone = async (reminderId, postponedTo) => {
@@ -138,13 +212,13 @@ export function useRecurringReminders() {
     } catch (err) {
       notify.error(getSupabaseErrorMessage(err))
     }
-    advance()
+    advance(reminderId)
   }
 
   return {
-    currentReminder: queue.length > 0 ? queue[currentIdx] : null,
-    total: queue.length,
-    currentIndex: currentIdx,
+    currentReminder: queue.length > 0 ? queue[0] : null,
+    total: done + queue.length,
+    currentIndex: done,
     handleRegister,
     handleSnooze,
     handlePostpone,
