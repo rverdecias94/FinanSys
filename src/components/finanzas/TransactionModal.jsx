@@ -521,7 +521,7 @@ export function TransactionModal({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Tipo de Movimiento</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
                             <SelectTrigger className="h-11">
                               <SelectValue placeholder="Selecciona tipo" />
@@ -541,7 +541,7 @@ export function TransactionModal({
                     control={form.control}
                     name="date"
                     render={({ field }) => (
-                      <FormItem className="flex flex-col">
+                      <FormItem>
                         <FormLabel>Fecha del movimiento</FormLabel>
                         <FormControl>
                           <Calendar
@@ -549,6 +549,7 @@ export function TransactionModal({
                             onChange={field.onChange}
                             placeholder="Selecciona una fecha"
                             className="h-11"
+                            disabled={effectiveReadonly}
                           />
                         </FormControl>
                         <FormDescription>
@@ -653,7 +654,7 @@ export function TransactionModal({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Moneda</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
                             <SelectTrigger className="h-11">
                               <SelectValue />
@@ -682,7 +683,7 @@ export function TransactionModal({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Categoría</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
                             <SelectTrigger className="h-11">
                               <SelectValue placeholder="Selecciona una categoría" />
@@ -705,7 +706,7 @@ export function TransactionModal({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Método de Pago</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
                             <SelectTrigger className="h-11">
                               <SelectValue placeholder="Selecciona método" />
@@ -733,6 +734,7 @@ export function TransactionModal({
                         <Select
                           value={field.value || ''}
                           onValueChange={field.onChange}
+                          disabled={effectiveReadonly}
                         >
                           <FormControl>
                             <SelectTrigger className="h-11">
@@ -834,6 +836,7 @@ export function TransactionModal({
                         <Select
                           value={field.value || 'none'}
                           onValueChange={(v) => field.onChange(v === 'none' ? '' : v)}
+                          disabled={effectiveReadonly}
                         >
                           <FormControl>
                             <SelectTrigger className="h-11">
@@ -858,7 +861,7 @@ export function TransactionModal({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Estado</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange}>
+                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
                             <SelectTrigger className="h-11">
                               <SelectValue />
@@ -889,6 +892,7 @@ export function TransactionModal({
                             placeholder="Selecciona el vencimiento"
                             className="h-11"
                             options={{ maxDate: null }}
+                            disabled={effectiveReadonly}
                           />
                         </FormControl>
                         <FormMessage />

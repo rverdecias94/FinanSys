@@ -53,13 +53,15 @@ import {
 /** Compara solo el día de calendario (ignora hora / TZ de ISO). */
 function sameCalendarDay(a, b) {
   if (!a || !b) return true
-  const da = new Date(a)
+  // `a` = fecha del hecho (date-only, calendario local); `b` = created_at (instante real).
+  const da = parseCalendarDate(a) || new Date(a)
   const db = new Date(b)
   if (Number.isNaN(da.getTime()) || Number.isNaN(db.getTime())) return true
   return da.getFullYear() === db.getFullYear()
     && da.getMonth() === db.getMonth()
     && da.getDate() === db.getDate()
 }
+import { parseCalendarDate } from '@/utils/calendarDate'
 import { countQueuedMutations } from '@/offline/syncEngine'
 import { isNetworkError } from '@/offline/isNetworkError'
 import { markOffline } from '@/offline/networkGuard'
@@ -900,7 +902,7 @@ export default function FinanzasMejorado() {
                     <div className="font-medium break-words">{transaction.description}</div>
                     <div className="text-sm text-muted-foreground">
                       <span className="block">
-                        {format(new Date(transaction.date), 'PPP', { locale: es })}
+                        {format(parseCalendarDate(transaction.date) || new Date(transaction.date), 'PPP', { locale: es })}
                       </span>
                       {transaction.created_at && !sameCalendarDay(transaction.date, transaction.created_at) ? (
                         <span className="block text-xs opacity-80">

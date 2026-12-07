@@ -1,5 +1,6 @@
 import { supabase } from '@/config/supabase'
 import { normalizeZoneInput } from '@/utils/deliveryZones'
+import { todayLocalIso } from '@/utils/dailyFxReminder'
 
 export async function getStore(slug) {
   const { data, error } = await supabase.rpc('get_store', { p_slug: slug })
@@ -36,8 +37,13 @@ const STORE_SETTINGS_COLUMNS =
   'store_lat, store_lng, store_ticker'
 
 // Aceptar un pedido = venta real (ingreso + stock + COGS), atómico e idempotente.
+// Pasa la fecha local del titular (como las transacciones manuales) para que la
+// fecha del movimiento refleje el día en que se aceptó, no el instante UTC de now().
 export async function acceptStoreOrder(orderId) {
-  const { data, error } = await supabase.rpc('accept_store_order', { p_order_id: orderId })
+  const { data, error } = await supabase.rpc('accept_store_order', {
+    p_order_id: orderId,
+    p_local_date: todayLocalIso(),
+  })
   if (error) throw error
   return data
 }
