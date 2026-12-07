@@ -15,6 +15,7 @@ import {
 } from '@/services/notificationsCenter'
 import { isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound } from '@/utils/notificationSound'
 import { pickArrivals } from '@/utils/notificationArrivals'
+import { canReceiveAnyNotification, resolveNotificationUrl } from '@/utils/notificationTypes'
 
 export const NotificationsContext = createContext(null)
 
@@ -30,12 +31,20 @@ const REFRESH_FINANCE_TYPES = new Set(['recurring_auto_registered', 'member_fina
  */
 export function NotificationsProvider({ children }) {
   const { session } = useSession()
-  const { businessId } = useBusiness()
+  const { businessId, isOwner, permissions, loading: businessLoading } = useBusiness()
   const online = useOnlineStatus()
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const userId = session?.user?.id
-  const enabled = Boolean(userId && businessId && online)
+  // Un miembro sin ningún permiso «notifications.*» no puede recibir nada: ni consultas ni Realtime.
+  const canReceive = useMemo(
+    () => !businessLoading && canReceiveAnyNotification({
+      isOwner,
+      hasPermission: (code) => Array.isArray(permissions) && permissions.includes(code),
+    }),
+    [businessLoading, isOwner, permissions],
+  )
+  const enabled = Boolean(userId && businessId && online && canReceive)
 
   const [realtimeOk, setRealtimeOk] = useState(false)
   const [soundEnabled, setSoundEnabledState] = useState(() => isSoundEnabled())
@@ -53,7 +62,7 @@ export function NotificationsProvider({ children }) {
     refetchInterval: realtimeOk ? false : POLL_MS,
     meta: { silent: true },
   })
-  const available = listQuery.data?.available === true
+  const available = canReceive && listQuery.data?.available === true
   const items = useMemo(() => listQuery.data?.items || [], [listQuery.data])
 
   const unreadQuery = useQuery({
@@ -105,7 +114,7 @@ export function NotificationsProvider({ children }) {
       notify[kind](n.title, {
         description: n.body || undefined,
         action: n.action_url
-          ? { label: 'Ver', onClick: () => { markNotificationsRead([n.id]).catch(() => {}); navigate(n.action_url) } }
+          ? { label: 'Ver', onClick: () => { markNotificationsRead([n.id]).catch(() => {}); navigate(resolveNotificationUrl(n)) } }
           : undefined,
       })
     }
@@ -161,7 +170,7 @@ export function NotificationsProvider({ children }) {
   const openNotification = useCallback(
     (n) => {
       if (!n.read) markRead([n.id])
-      if (n.action_url) navigate(n.action_url)
+      if (n.action_url) navigate(resolveNotificationUrl(n))
     },
     [markRead, navigate],
   )
@@ -174,6 +183,7 @@ export function NotificationsProvider({ children }) {
   const value = useMemo(
     () => ({
       available,
+      canReceive,
       loading: listQuery.isLoading,
       items,
       unreadCount,
@@ -184,7 +194,7 @@ export function NotificationsProvider({ children }) {
       markAllRead,
       openNotification,
     }),
-    [available, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, markRead, markAllRead, openNotification],
+    [available, canReceive, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, markRead, markAllRead, openNotification],
   )
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
@@ -192,6 +202,7 @@ export function NotificationsProvider({ children }) {
 
 const FALLBACK = {
   available: false,
+  canReceive: false,
   loading: false,
   items: [],
   unreadCount: 0,

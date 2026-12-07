@@ -17,7 +17,7 @@ import { playNotificationSound, unlockNotificationAudio } from '@/utils/notifica
  * Solo el titular guarda; los productores (triggers/RPC) consultan estas preferencias.
  */
 export function NotificationPreferencesPanel() {
-  const { businessId, isOwner } = useBusiness()
+  const { businessId, isOwner, permissions } = useBusiness()
   const { available, soundEnabled, setSoundEnabled } = useNotifications()
   const queryClient = useQueryClient()
   const key = useMemo(() => ['notification-preferences', businessId], [businessId])
@@ -31,9 +31,13 @@ export function NotificationPreferencesPanel() {
   const adminQuery = useQuery({ queryKey: ['isSystemAdmin'], queryFn: isSystemAdmin, staleTime: 5 * 60_000 })
 
   const types = useMemo(() => prefsQuery.data?.types || {}, [prefsQuery.data])
+  // Solo los grupos de avisos que esta persona puede recibir (según su rol).
   const groups = useMemo(
-    () => listConfigurableGroups({ isAdmin: adminQuery.data === true }),
-    [adminQuery.data],
+    () => listConfigurableGroups({
+      isAdmin: adminQuery.data === true,
+      access: { isOwner, hasPermission: (code) => Array.isArray(permissions) && permissions.includes(code) },
+    }),
+    [adminQuery.data, isOwner, permissions],
   )
 
   const save = useMutation({
@@ -90,39 +94,42 @@ export function NotificationPreferencesPanel() {
       </Card>
 
       {prefsQuery.isLoading ? (
-        <div className="space-y-3" aria-hidden="true">
+        <div className="grid gap-4 lg:grid-cols-2" aria-hidden="true">
           <Skeleton className="h-40 w-full rounded-xl" />
           <Skeleton className="h-40 w-full rounded-xl" />
         </div>
       ) : (
-        groups.map((g) => (
-          <Card key={g.id}>
-            <CardHeader className="pb-2">
-              <CardTitle className="text-base">{g.label}</CardTitle>
-              {g.adminOnly && <CardDescription>Solo los ves como administrador del sistema.</CardDescription>}
-            </CardHeader>
-            <CardContent className="divide-y divide-border/70 pt-0">
-              {g.types.map((ty) => {
-                const on = isNotificationTypeEnabled(types, ty.id)
-                return (
-                  <div key={ty.id} className="flex items-start justify-between gap-4 py-3 first:pt-1 last:pb-1">
-                    <label htmlFor={`np-${ty.id}`} className="min-w-0 flex-1 cursor-pointer">
-                      <span className="block text-sm font-medium leading-snug">{ty.label}</span>
-                      <span className="mt-0.5 block text-xs text-muted-foreground">{ty.description}</span>
-                    </label>
-                    <Switch
-                      id={`np-${ty.id}`}
-                      checked={on}
-                      disabled={!isOwner || save.isPending}
-                      onCheckedChange={(v) => toggle(ty.id, v)}
-                      className="mt-0.5"
-                    />
-                  </div>
-                )
-              })}
-            </CardContent>
-          </Card>
-        ))
+        // Una columna en móvil; dos desde lg, con tarjetas de la misma altura por fila.
+        <div className="grid items-stretch gap-4 lg:grid-cols-2">
+          {groups.map((g) => (
+            <Card key={g.id} className="h-full">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">{g.label}</CardTitle>
+                {g.adminOnly && <CardDescription>Solo los ves como administrador del sistema.</CardDescription>}
+              </CardHeader>
+              <CardContent className="divide-y divide-border/70 pt-0">
+                {g.types.map((ty) => {
+                  const on = isNotificationTypeEnabled(types, ty.id)
+                  return (
+                    <div key={ty.id} className="flex items-start justify-between gap-4 py-3 first:pt-1 last:pb-1">
+                      <label htmlFor={`np-${ty.id}`} className="min-w-0 flex-1 cursor-pointer">
+                        <span className="block text-sm font-medium leading-snug">{ty.label}</span>
+                        <span className="mt-0.5 block text-xs text-muted-foreground">{ty.description}</span>
+                      </label>
+                      <Switch
+                        id={`np-${ty.id}`}
+                        checked={on}
+                        disabled={!isOwner || save.isPending}
+                        onCheckedChange={(v) => toggle(ty.id, v)}
+                        className="mt-0.5"
+                      />
+                    </div>
+                  )
+                })}
+              </CardContent>
+            </Card>
+          ))}
+        </div>
       )}
 
       {isOwner && hasCustom && (

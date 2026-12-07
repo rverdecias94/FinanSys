@@ -27,12 +27,16 @@ import { NotificationBell } from '@/components/notifications/NotificationBell'
 import { cn } from '@/lib/utils'
 import BrandLogo from '@/components/BrandLogo'
 import { MobileBottomNav } from '@/components/navigation/MobileBottomNav'
-import { NAV_GROUPS, groupContainsPath, visibleGroupItems } from '@/navigation/navConfig'
+import { NAV_GROUPS, groupContainsPath, isSingleRouteGroup, visibleGroupItems } from '@/navigation/navConfig'
+import { formatBadgeCount } from '@/utils/notificationTypes'
 import { usePermissions } from '@/context/PermissionContext'
 import { useRepairRecurringPostings } from '@/hooks/useRepairRecurringPostings'
 import { useEnsureMonthlyPeriodLock } from '@/hooks/useEnsureMonthlyPeriodLock'
 import { useRecurringReminders } from '@/hooks/useRecurringReminders'
 import { RecurringReminderModal } from '@/components/finanzas/RecurringReminderModal'
+
+// Pantallas de rol (crear/editar/ver): llevan su propia barra inferior fija en móvil.
+const ROLE_EDITOR_PATH = /^\/cuenta\/equipo\/roles\//
 
 const SIDEBAR_COLLAPSED_KEY = 'gestia.sidebarCollapsed'
 const SIDEBAR_GROUPS_KEY = 'gestia.sidebarGroupsOpen'
@@ -52,15 +56,17 @@ function labeledGroupIds() {
   return NAV_GROUPS.filter((g) => g.label).map((g) => g.id)
 }
 
+/** Categoría de acordeón de una ruta. Los grupos de una sola ruta (Mi Tienda…) no son acordeón. */
+function accordionGroupForPath(pathname) {
+  return NAV_GROUPS.find((g) => g.label && g.items.length > 1 && groupContainsPath(g, pathname)) || null
+}
+
 /** Acordeón: como máximo una categoría abierta. */
 function accordionOpenGroups(pathname, preferredId = null) {
   const open = {}
   for (const id of labeledGroupIds()) open[id] = false
 
-  const activeId =
-    preferredId ||
-    NAV_GROUPS.find((g) => g.label && groupContainsPath(g, pathname))?.id ||
-    'dinero'
+  const activeId = preferredId || accordionGroupForPath(pathname)?.id || 'dinero'
 
   if (activeId && activeId in open) open[activeId] = true
   return open
@@ -73,7 +79,7 @@ function defaultOpenGroups(pathname) {
 /** Normaliza un estado guardado (puede tener varias abiertas) a una sola. */
 function normalizeOpenGroups(saved, pathname) {
   if (!saved || typeof saved !== 'object') return defaultOpenGroups(pathname)
-  const activeId = NAV_GROUPS.find((g) => g.label && groupContainsPath(g, pathname))?.id
+  const activeId = accordionGroupForPath(pathname)?.id
   if (activeId) return accordionOpenGroups(pathname, activeId)
   const firstOpen = labeledGroupIds().find((id) => saved[id])
   return accordionOpenGroups(pathname, firstOpen || 'dinero')
@@ -164,7 +170,7 @@ function SidebarLayoutContent() {
   const email = session?.user?.email || 'Usuario Local'
   const mainRef = useRef(null)
   useEnsureMonthlyPeriodLock()
-  const { available: notificationsAvailable, loading: notificationsLoading } = useNotifications()
+  const { available: notificationsAvailable, loading: notificationsLoading, unreadCount } = useNotifications()
   const recurringReminderState = useRecurringReminders({
     notificationsReady: !notificationsLoading,
     notificationsAvailable,
@@ -207,7 +213,7 @@ function SidebarLayoutContent() {
       })
       return
     }
-    const activeId = NAV_GROUPS.find((g) => g.label && groupContainsPath(g, location.pathname))?.id
+    const activeId = accordionGroupForPath(location.pathname)?.id
     if (!activeId) return
     setAdminOpen(false)
     setOpenGroups((prev) => {
@@ -281,7 +287,15 @@ function SidebarLayoutContent() {
       ) : (
         <NavLink key={item.to} to={item.to} end={item.to === '/'} className={linkClass} title={item.hint || item.label}>
           <item.icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
-          <span className="truncate">{item.label}</span>
+          <span className="min-w-0 flex-1 truncate">{item.label}</span>
+          {item.badge === 'unread' && unreadCount > 0 && (
+            <span
+              className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground"
+              aria-label={`${unreadCount} sin leer`}
+            >
+              {formatBadgeCount(unreadCount)}
+            </span>
+          )}
         </NavLink>
       )
 
@@ -317,8 +331,9 @@ function SidebarLayoutContent() {
           )
         }
 
-        // Grupo sin etiqueta (Panel General): siempre visible
-        if (!group.label) {
+        // Sin etiqueta (Panel General) o de una sola ruta (Mi Tienda, Notificaciones…):
+        // enlace directo, sin cabecera de acordeón ni flecha.
+        if (!group.label || isSingleRouteGroup(group, navCtx)) {
           return (
             <div key={group.id} className="space-y-0.5 pb-1">
               {visible.map((item) => renderItem(item, mode))}
@@ -403,6 +418,7 @@ function SidebarLayoutContent() {
   )
 
   const planId = subscription?.plan_id
+  const hasOwnBottomBar = ROLE_EDITOR_PATH.test(location.pathname)
 
   const layout = (
     <TooltipProvider>
@@ -541,14 +557,19 @@ function SidebarLayoutContent() {
 
           <main
             ref={mainRef}
-            className="flex-1 overflow-y-auto overflow-x-hidden p-4 pb-[max(1rem,calc(6.25rem+env(safe-area-inset-bottom,0px)))] sm:p-6 lg:p-8"
+            className={cn(
+              'flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8',
+              hasOwnBottomBar
+                ? 'pb-[max(1rem,calc(5.5rem+env(safe-area-inset-bottom,0px)))] lg:pb-8'
+                : 'pb-[max(1rem,calc(6.25rem+env(safe-area-inset-bottom,0px)))]',
+            )}
           >
             <Suspense fallback={<RouteOutletSkeleton />}>
               <Outlet />
             </Suspense>
           </main>
 
-          <MobileBottomNav />
+          {!hasOwnBottomBar && <MobileBottomNav />}
         </div>
 
         <AccountGate />

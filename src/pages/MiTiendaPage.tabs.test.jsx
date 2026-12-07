@@ -1,0 +1,70 @@
+import { describe, it, expect, vi } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+vi.mock('@/config/supabase', () => {
+  const channel = { on: vi.fn(() => channel), subscribe: vi.fn(() => channel) }
+  return {
+    supabase: {
+      from: vi.fn(), rpc: vi.fn(), storage: { from: vi.fn() },
+      channel: vi.fn(() => channel), removeChannel: vi.fn(),
+    },
+  }
+})
+vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ businessId: 'biz-1', isOwner: true }) }))
+vi.mock('@/context/SubscriptionContext', () => ({ useSubscription: () => ({ subscription: { plan_id: 'ultra' } }) }))
+vi.mock('@/context/CurrencyContext', () => ({
+  useCurrency: () => ({ baseCurrency: 'CUP', currencies: ['CUP'], formatMoney: (v) => String(v) }),
+}))
+vi.mock('@/context/NotificationsContext', () => ({
+  useNotifications: () => ({ items: [], unreadCount: 0, markRead: vi.fn(), markAllRead: vi.fn() }),
+}))
+vi.mock('@/services/notifications', () => ({
+  notify: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), info: vi.fn() },
+  getSupabaseErrorMessage: (e) => String(e?.message || e),
+}))
+vi.mock('@/services/store', () => ({
+  getStoreSettings: vi.fn().mockResolvedValue({ store_enabled: false, catalog_slug: '', store_income_accounts: {} }),
+  listStoreOrders: vi.fn().mockResolvedValue([]),
+  listStoreAccounts: vi.fn().mockResolvedValue([]),
+  listStoreZones: vi.fn().mockResolvedValue([]),
+  saveStoreSettings: vi.fn(),
+  uploadStoreBanner: vi.fn(),
+  uploadProductImage: vi.fn(),
+  acceptStoreOrder: vi.fn(),
+  rejectStoreOrder: vi.fn(),
+  saveStoreZone: vi.fn(),
+  deleteStoreZone: vi.fn(),
+  deleteStoreZonesByMunicipio: vi.fn(),
+  toggleStoreZonesMunicipio: vi.fn(),
+  saveStoreLocation: vi.fn(),
+}))
+
+import MiTiendaPage from './MiTiendaPage'
+
+function renderAt(url) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[url]}>
+        <MiTiendaPage />
+      </MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
+
+describe('MiTiendaPage — pestaña por URL', () => {
+  it('?tab=orders abre Pedidos', async () => {
+    renderAt('/mi-tienda?tab=orders')
+    const tab = await screen.findByRole('tab', { name: /Pedidos/ })
+    await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+    expect(screen.getByRole('tab', { name: /Configuración/ })).toHaveAttribute('data-state', 'inactive')
+  })
+
+  it('sin ?tab= (o inválido) abre Configuración', async () => {
+    renderAt('/mi-tienda?tab=nada')
+    const tab = await screen.findByRole('tab', { name: /Configuración/ })
+    await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+  })
+})

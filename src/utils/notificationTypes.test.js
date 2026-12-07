@@ -1,12 +1,22 @@
 import { describe, it, expect } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import {
+  NOTIFICATION_GROUPS,
+  NOTIFICATION_PERMISSIONS,
   NOTIFICATION_TYPES,
+  OWNER_ONLY,
+  canReceiveAnyNotification,
+  canReceivePermission,
+  canReceiveType,
+  permissionForType,
   getNotificationType,
   isNotificationTypeEnabled,
   listConfigurableGroups,
   groupNotificationsByDay,
   formatRelativeTime,
   formatBadgeCount,
+  resolveNotificationUrl,
 } from './notificationTypes'
 
 const NOW = new Date(2026, 11, 8, 12, 0, 0)
@@ -78,5 +88,93 @@ describe('formatRelativeTime / formatBadgeCount', () => {
     expect(formatBadgeCount(0)).toBe('')
     expect(formatBadgeCount(7)).toBe('7')
     expect(formatBadgeCount(150)).toBe('99+')
+  })
+})
+
+// ── Permisos por módulo (alineados con el SQL que aplica Roberto a mano) ─────────────────────
+
+const SQL = readFileSync(
+  join(import.meta.dirname, '..', '..', 'supabase', 'migrations', '20261209_notification_permissions.sql'),
+  'utf8',
+)
+
+/** { permiso: [tipos] } leído de notification_type_permission() en el SQL. */
+function typesByPermissionInSql() {
+  const fn = SQL.match(/FUNCTION public\.notification_type_permission[\s\S]*?\$\$;/)[0]
+  const map = {}
+  for (const m of fn.matchAll(/p_type = ANY \(ARRAY\[([\s\S]*?)\]\) THEN '([a-z.]+)'/g)) {
+    map[m[2]] = [...m[1].matchAll(/'([a-z_]+)'/g)].map((x) => x[1]).sort()
+  }
+  return map
+}
+
+describe('permisos de notificaciones ↔ SQL', () => {
+  it('el cliente y el SQL asignan el mismo permiso a cada tipo', () => {
+    const sql = typesByPermissionInSql()
+    for (const perm of NOTIFICATION_PERMISSIONS) {
+      const clientTypes = NOTIFICATION_TYPES.filter((x) => permissionForType(x.id) === perm).map((x) => x.id).sort()
+      expect(sql[perm], perm).toEqual(clientTypes)
+    }
+  })
+
+  it('plan, sistema y admin son solo del titular (el SQL los deja en el ELSE)', () => {
+    const sqlTypes = Object.values(typesByPermissionInSql()).flat()
+    for (const ty of NOTIFICATION_TYPES.filter((x) => permissionForType(x.id) === OWNER_ONLY)) {
+      expect(['plan', 'sistema', 'admin']).toContain(ty.group)
+      expect(sqlTypes).not.toContain(ty.id)
+    }
+    expect(SQL).toMatch(/ELSE 'owner'/)
+  })
+
+  it('todo tipo del catálogo tiene permiso y los 4 códigos se crean en el SQL', () => {
+    for (const ty of NOTIFICATION_TYPES) expect(permissionForType(ty.id)).toBeTruthy()
+    expect(NOTIFICATION_PERMISSIONS).toEqual([
+      'notifications.finance', 'notifications.warehouse', 'notifications.store', 'notifications.team',
+    ])
+    for (const code of NOTIFICATION_PERMISSIONS) expect(SQL).toContain(`('${code}',`)
+    expect(NOTIFICATION_GROUPS.every((g) => g.permission)).toBe(true)
+  })
+
+  it('push_notification fija el permiso desde el tipo (ignora el parámetro)', () => {
+    expect(SQL).toMatch(/public\.notification_type_permission\(p_type\)\s*\)/)
+  })
+})
+
+describe('canReceive*', () => {
+  const finance = { isOwner: false, hasPermission: (c) => c === 'notifications.finance' }
+  it('el titular recibe todo; un miembro solo lo de su permiso', () => {
+    expect(canReceiveType('plan_cycle', { isOwner: true })).toBe(true)
+    expect(canReceiveType('recurring_due', finance)).toBe(true)
+    expect(canReceiveType('stock_low', finance)).toBe(false)
+    expect(canReceiveType('plan_cycle', finance)).toBe(false) // plan = solo titular
+    expect(canReceivePermission(OWNER_ONLY, { isOwner: false, hasPermission: () => true })).toBe(false)
+  })
+  it('canReceiveAnyNotification', () => {
+    expect(canReceiveAnyNotification({ isOwner: true })).toBe(true)
+    expect(canReceiveAnyNotification(finance)).toBe(true)
+    expect(canReceiveAnyNotification({ isOwner: false, hasPermission: () => false })).toBe(false)
+    expect(canReceiveAnyNotification({ isOwner: false, hasPermission: (c) => c === 'config.view' })).toBe(false)
+  })
+  it('Configuración solo lista los grupos que el miembro recibe', () => {
+    const ids = listConfigurableGroups({ access: finance }).map((g) => g.id)
+    expect(ids).toEqual(['finanzas'])
+    expect(listConfigurableGroups({ access: { isOwner: true } }).map((g) => g.id)).toContain('plan')
+  })
+})
+
+describe('resolveNotificationUrl', () => {
+  it('pedidos de tienda con /mi-tienda abren la pestaña Pedidos (incluye avisos ya guardados)', () => {
+    for (const type of ['store_order_new', 'store_order_shipping', 'store_order_decision']) {
+      expect(resolveNotificationUrl({ type, action_url: '/mi-tienda' })).toBe('/mi-tienda?tab=orders')
+    }
+  })
+  it('respeta una URL ya específica y otros tipos', () => {
+    expect(resolveNotificationUrl({ type: 'store_order_new', action_url: '/mi-tienda?tab=orders' })).toBe('/mi-tienda?tab=orders')
+    expect(resolveNotificationUrl({ type: 'stock_out', action_url: '/almacen' })).toBe('/almacen')
+    expect(resolveNotificationUrl({ type: 'plan_cycle', action_url: '/mi-tienda' })).toBe('/mi-tienda')
+  })
+  it('sin action_url devuelve null', () => {
+    expect(resolveNotificationUrl({ type: 'store_order_new', action_url: null })).toBeNull()
+    expect(resolveNotificationUrl(undefined)).toBeNull()
   })
 })

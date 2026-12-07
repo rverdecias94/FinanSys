@@ -8,11 +8,15 @@ import {
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { getStore, submitStoreOrder } from '@/services/store'
+import {
+  describeCartChanges, isAtMax, lowStockQty, productMaxQty,
+  reconcileCart, storeOrderErrorMessage,
+} from '@/utils/storeStock'
 import { generateStorePalette } from '@/utils/storeColorPalette'
 import { formatCatalogPrice, summarizeCatalogCart } from '@/utils/publicCatalog'
 import { buildDeliverySummary, cartTotals } from '@/utils/cartDelivery'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
-import { getSupabaseErrorMessage } from '@/services/notifications'
+import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 
 /* ── Helpers ──────────────────────────────────────────────────────────── */
 
@@ -117,8 +121,9 @@ function Stepper({ quantity, max, onChange, size = 'md', ariaName }) {
       <span className="w-7 text-center text-sm font-semibold tabular-nums" aria-live="polite">{quantity}</span>
       <button
         type="button"
-        className={cn('tienda-btn-outline flex items-center justify-center disabled:opacity-40', dim)}
-        aria-label={`Añadir uno de ${ariaName}`}
+        className={cn('tienda-btn-outline flex items-center justify-center disabled:cursor-not-allowed disabled:opacity-40', dim)}
+        aria-label={quantity >= max ? `Máximo disponible de ${ariaName}` : `Añadir uno de ${ariaName}`}
+        aria-disabled={quantity >= max}
         disabled={quantity >= max}
         onClick={() => onChange(quantity + 1)}
       >
@@ -147,17 +152,26 @@ function ProductImage({ src, alt, rounded = 'rounded-t-2xl' }) {
 
 /* ── Tarjeta de producto ──────────────────────────────────────────────── */
 
-// Cantidad máxima pedible sin exponer el stock real: tope alto salvo cuando
-// quedan pocas unidades (stock <= min_stock), donde el tope es lo que queda.
-const MAX_ORDER_QTY = 99
-function productMaxQty(product) {
-  if (product?.sold_out) return 0
-  return product?.low_stock_qty != null ? Number(product.low_stock_qty) : MAX_ORDER_QTY
+// Aviso pequeño bajo el stepper: «Máximo disponible» al tope real y, si no,
+// «Quedan N» cuando queda poco. Nunca expone el stock completo.
+function StockHint({ product, quantity, className }) {
+  if (isAtMax(product, quantity)) {
+    return <p className={cn('text-[11px] font-medium text-amber-600', className)} role="status">Máximo disponible</p>
+  }
+  const low = lowStockQty(product)
+  if (low != null) {
+    return (
+      <p className={cn('text-[11px] font-medium text-amber-600', className)}>
+        {low === 1 ? 'Última unidad' : `Quedan ${low}`}
+      </p>
+    )
+  }
+  return null
 }
 
 function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
   const soldOut = Boolean(product.sold_out)
-  const lowQty = product.low_stock_qty
+  const lowQty = lowStockQty(product)
   const maxQty = productMaxQty(product)
 
   return (
@@ -194,15 +208,20 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
 
         <div className="mt-auto pt-2" onClick={(e) => e.stopPropagation()}>
           {quantity > 0 ? (
-            <div className="flex items-center justify-between">
-              <Stepper
-                quantity={quantity}
-                max={maxQty}
-                size="sm"
-                ariaName={product.name}
-                onChange={(q) => onChange(product, q)}
-              />
-              <span className="tienda-accent text-xs font-semibold">En carrito</span>
+            <div>
+              <div className="flex items-center justify-between">
+                <Stepper
+                  quantity={quantity}
+                  max={maxQty}
+                  size="sm"
+                  ariaName={product.name}
+                  onChange={(q) => onChange(product, q)}
+                />
+                <span className="tienda-accent text-xs font-semibold">En carrito</span>
+              </div>
+              {isAtMax(product, quantity) && (
+                <p className="mt-1 text-[11px] font-medium text-amber-600" role="status">Máximo disponible</p>
+              )}
             </div>
           ) : (
             <button
@@ -406,12 +425,22 @@ export default function Tienda() {
     queryFn: () => getStore(slug),
     enabled: Boolean(slug),
     staleTime: 30_000,
+    // La disponibilidad cambia con los pedidos de otros clientes: se refresca
+    // al volver a la pestaña y cada minuto mientras está visible.
+    refetchOnWindowFocus: true,
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
   })
 
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('all')
   const [cart, setCart] = useState({})
+  const [cartNotice, setCartNotice] = useState('')
+  const cartRef = useRef(cart)
+  cartRef.current = cart
   const [cartOpen, setCartOpen] = useState(false)
+  const cartOpenRef = useRef(cartOpen)
+  cartOpenRef.current = cartOpen
   const [detail, setDetail] = useState(null)
   const [customerName, setCustomerName] = useState('')
   const [customerContact, setCustomerContact] = useState('')
@@ -488,6 +517,27 @@ export default function Tienda() {
 
   const summary = useMemo(() => summarizeCatalogCart(products, cart), [cart, products])
 
+  // Al refrescar la disponibilidad, el carrito se recorta a lo que hay (quita
+  // agotados, baja cantidades) y se avisa sin bloquear al cliente.
+  useEffect(() => {
+    if (!Object.keys(cartRef.current).length) return
+    const { cart: next, changes } = reconcileCart(cartRef.current, products)
+    if (!changes.length) return
+    const message = describeCartChanges(changes)
+    setCart(next)
+    setCartNotice(message)
+    // Con el carrito abierto el aviso ya se ve dentro; el toast es para cuando está cerrado.
+    if (!cartOpenRef.current) notify.warning(message)
+  }, [products])
+
+  const refetchStore = storeQuery.refetch
+  const openCart = useCallback(() => {
+    setOrderResult(null)
+    setCartOpen(true)
+    // Disponibilidad al día justo antes de confirmar.
+    refetchStore()
+  }, [refetchStore])
+
   const updateQty = useCallback((product, qty) => {
     const next = Math.min(productMaxQty(product), Number(qty))
     setCart((prev) => {
@@ -535,13 +585,18 @@ export default function Tienda() {
         },
       })
       setCart({})
+      setCartNotice('')
       setCustomerName('')
       setCustomerContact('')
       setNotes('')
       setDeliveryAddress('')
       setDeliveryMunicipio('')
       setDeliveryZonaId('')
+      // Las unidades del pedido quedan reservadas: refrescar la disponibilidad.
+      refetchStore()
     },
+    // Si faltó stock (o el producto cambió), se ajusta el carrito a lo disponible.
+    onError: () => { refetchStore() },
   })
 
   const waNumber = useMemo(() => data?.store_whatsapp?.replace(/\D/g, '') || '', [data])
@@ -608,7 +663,7 @@ export default function Tienda() {
   }
 
   const hasBanner = Boolean(data.store_banner_url)
-  const submitError = orderMutation.error ? getSupabaseErrorMessage(orderMutation.error) : ''
+  const submitError = orderMutation.error ? storeOrderErrorMessage(orderMutation.error, getSupabaseErrorMessage) : ''
   const hasContact = data.store_address || data.store_phone || data.store_email || data.store_hours
     || data.store_instagram || data.store_facebook || data.store_whatsapp
 
@@ -631,7 +686,7 @@ export default function Tienda() {
           <button
             type="button"
             className="tienda-btn-outline relative flex h-10 items-center gap-2 px-3.5 text-sm font-semibold"
-            onClick={() => { setOrderResult(null); setCartOpen(true) }}
+            onClick={openCart}
             aria-label="Abrir carrito"
           >
             <ShoppingBag className="h-4 w-4" aria-hidden="true" />
@@ -889,7 +944,7 @@ export default function Tienda() {
       {summary.productCount > 0 && !cartOpen && !detail && (
         <div className="fixed inset-x-0 bottom-0 z-30 px-3 pb-3 sm:px-6 sm:pb-5">
           <button
-            onClick={() => { setOrderResult(null); setCartOpen(true) }}
+            onClick={openCart}
             className="tienda-btn tienda-shadow mx-auto flex w-full max-w-md items-center justify-between gap-3 px-5 py-3.5"
           >
             <span className="flex items-center gap-2 text-sm font-semibold">
@@ -942,6 +997,8 @@ export default function Tienda() {
           setDeliveryMunicipio={setDeliveryMunicipio}
           deliveryZonaId={deliveryZonaId}
           setDeliveryZonaId={setDeliveryZonaId}
+          cartNotice={cartNotice}
+          onDismissNotice={() => setCartNotice('')}
           submitError={submitError}
           submitting={orderMutation.isPending}
           onSubmit={() => orderMutation.mutate()}
@@ -956,7 +1013,7 @@ export default function Tienda() {
 function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
   const soldOut = Boolean(product.sold_out)
   const maxQty = productMaxQty(product)
-  const lowQty = product.low_stock_qty
+  const lowQty = lowStockQty(product)
   const lowUnit = Number(lowQty) === 1 ? stockUnitShort(product.stock_unit) : stockUnitPlural(product.stock_unit)
 
   return (
@@ -996,9 +1053,16 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
 
       <div className="border-t p-4" style={{ borderColor: 'var(--store-border)' }}>
         {quantity > 0 ? (
-          <div className="flex items-center gap-3">
-            <Stepper quantity={quantity} max={maxQty} ariaName={product.name} onChange={(q) => onChange(product, q)} />
-            <button className="tienda-btn h-11 flex-1 text-sm" onClick={onClose}>Seguir viendo</button>
+          <div>
+            <div className="flex items-center gap-3">
+              <Stepper quantity={quantity} max={maxQty} ariaName={product.name} onChange={(q) => onChange(product, q)} />
+              <button className="tienda-btn h-11 flex-1 text-sm" onClick={onClose}>Seguir viendo</button>
+            </div>
+            {isAtMax(product, quantity) && (
+              <p className="mt-2 text-xs font-medium text-amber-600" role="status">
+                Máximo disponible: no hay más unidades para añadir.
+              </p>
+            )}
           </div>
         ) : (
           <button
@@ -1042,7 +1106,7 @@ function CartBody({
   deliveryMethod, setDeliveryMethod, deliveryAddress, setDeliveryAddress,
   zones = [], deliverySummary, deliveryMunicipio, setDeliveryMunicipio,
   deliveryZonaId, setDeliveryZonaId,
-  submitError, submitting, onSubmit,
+  cartNotice, onDismissNotice, submitError, submitting, onSubmit,
 }) {
   const inputCls = 'tienda-ink h-11 w-full rounded-xl border bg-white px-3.5 text-[15px] outline-none placeholder:text-stone-400'
   const inputStyle = { borderColor: 'var(--store-border)' }
@@ -1137,6 +1201,7 @@ function CartBody({
         <div className="flex flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
           <ShoppingBag className="tienda-muted h-10 w-10 opacity-40" aria-hidden="true" />
           <p className="tienda-ink font-semibold">Tu carrito está vacío</p>
+          {cartNotice && <p className="text-xs font-medium text-amber-700" role="status">{cartNotice}</p>}
           <button className="tienda-btn px-5 py-2.5 text-sm" onClick={onClose}>Ver productos</button>
         </div>
       ) : (
@@ -1145,6 +1210,23 @@ function CartBody({
           onSubmit={(e) => { e.preventDefault(); onSubmit() }}
         >
           <div className="flex-1 space-y-4 overflow-y-auto p-4">
+            {cartNotice && (
+              <div
+                role="status"
+                className="flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800"
+              >
+                <p className="min-w-0 flex-1">{cartNotice}</p>
+                <button
+                  type="button"
+                  className="shrink-0 rounded-full p-0.5 text-amber-700 hover:bg-amber-100"
+                  onClick={onDismissNotice}
+                  aria-label="Cerrar aviso"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
+              </div>
+            )}
+
             {/* Líneas */}
             <ul className="space-y-3">
               {summary.lines.map((line) => (
@@ -1155,8 +1237,9 @@ function CartBody({
                     <p className="tienda-muted text-xs">
                       {formatCatalogPrice(line.unit_price, line.currency)} / {stockUnitShort(line.stock_unit)}
                     </p>
-                    <div className="mt-1.5">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                       <Stepper quantity={line.quantity} max={productMaxQty(line)} size="sm" ariaName={line.name} onChange={(q) => onChange(line, q)} />
+                      <StockHint product={line} quantity={line.quantity} />
                     </div>
                   </div>
                   <span className="tienda-ink shrink-0 text-sm font-bold tabular-nums">

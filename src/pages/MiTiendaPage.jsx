@@ -1,5 +1,6 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import {
   Bell, Check, ChevronDown, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
   Package, Plus, Search, Settings, ShoppingBag, Store, Trash2, Truck, Upload, Wallet, X,
@@ -24,6 +25,7 @@ import {
 } from '@/services/store'
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import { resolveStoreTab } from '@/utils/storeTabs'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
@@ -1292,20 +1294,16 @@ function StoreOrders({ businessId }) {
                       </p>
                     )}
 
-                    {orderWhatsappUrl(order) && (
-                      <Button size="sm" variant="outline" className="w-full" asChild>
-                        <a href={orderWhatsappUrl(order)} target="_blank" rel="noreferrer">
-                          <MessageCircle className="mr-2 h-4 w-4" aria-hidden="true" />
-                          Escribir al cliente por WhatsApp
-                        </a>
-                      </Button>
+                    {order.status === 'pending' && (
+                      <p className="text-xs text-muted-foreground">
+                        Las unidades de este pedido están reservadas: no se ofrecen a otros clientes hasta que lo aceptes o no lo aceptes.
+                      </p>
                     )}
 
                     {order.status === 'pending' && (
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <Button
-                          size="sm"
-                          className="sm:flex-1"
+                          className="h-11 px-5 text-sm sm:flex-1"
                           loading={isPending && statusMutation.variables?.orderId === order.id && statusMutation.variables?.status === 'accepted'}
                           disabled={isPending}
                           onClick={() => statusMutation.mutate({ orderId: order.id, status: 'accepted' })}
@@ -1314,14 +1312,25 @@ function StoreOrders({ businessId }) {
                           Aceptar
                         </Button>
                         <Button
-                          size="sm"
                           variant="outline"
-                          className="sm:flex-1"
+                          className="h-11 px-5 text-sm sm:flex-1"
                           loading={isPending && statusMutation.variables?.orderId === order.id && statusMutation.variables?.status === 'rejected'}
                           disabled={isPending}
                           onClick={() => statusMutation.mutate({ orderId: order.id, status: 'rejected' })}
                         >
                           No aceptar
+                        </Button>
+                      </div>
+                    )}
+
+                    {/* Contacto: ancho completo en teléfono; en tablet/desktop se ajusta al contenido y va a la derecha. */}
+                    {orderWhatsappUrl(order) && (
+                      <div className="flex sm:justify-end">
+                        <Button variant="outline" className="h-11 w-full gap-2 px-5 text-sm sm:w-auto sm:px-6" asChild>
+                          <a href={orderWhatsappUrl(order)} target="_blank" rel="noreferrer">
+                            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                            Escribir al cliente por WhatsApp
+                          </a>
                         </Button>
                       </div>
                     )}
@@ -1579,6 +1588,18 @@ export default function MiTiendaPage() {
   const queryClient = useQueryClient()
   const settingsKey = ['store-settings', businessId]
 
+  // Pestaña activa en la URL (?tab=orders|config|products): los enlaces de las
+  // notificaciones abren directamente Pedidos.
+  const [searchParams, setSearchParams] = useSearchParams()
+  const activeTab = resolveStoreTab(searchParams.get('tab'))
+  const changeTab = useCallback((tab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', resolveStoreTab(tab))
+      return next
+    }, { replace: true })
+  }, [setSearchParams])
+
   const isElite = subscription?.plan_id === 'ultra'
 
   const settingsQuery = useQuery({
@@ -1631,7 +1652,7 @@ export default function MiTiendaPage() {
           <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
         </div>
       ) : (
-        <Tabs defaultValue="config" className="space-y-5">
+        <Tabs value={activeTab} onValueChange={changeTab} className="space-y-5">
           <TabsList className="w-full sm:w-auto">
             <TabsTrigger value="config" className="flex-1 gap-1.5 sm:flex-none">
               <Settings className="h-3.5 w-3.5" aria-hidden="true" />

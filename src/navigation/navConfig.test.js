@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NAV_GROUPS, visibleGroupItems } from './navConfig'
+import { NAV_GROUPS, isNavItemVisible, isSingleRouteGroup, mobileCategoryTabs, visibleGroupItems } from './navConfig'
 
 const EDITOR = new Set([
   'dashboard.view',
@@ -55,5 +55,76 @@ describe('visibleGroupItems', () => {
       hasPermission: () => false,
     })
     expect(items.some((i) => i.to === '/cuenta/plan')).toBe(true)
+  })
+})
+
+describe('Notificaciones como menú propio', () => {
+  it('ya no es un ítem de Cuenta y vive en su grupo /notificaciones', () => {
+    expect(NAV_GROUPS.flatMap((g) => g.items).some((i) => i.to === '/cuenta/notificaciones')).toBe(false)
+    expect(group('notificaciones').items.map((i) => i.to)).toEqual(['/notificaciones'])
+  })
+
+  it('sale en el sheet «Más» móvil con su propia etiqueta e icono', () => {
+    const tab = mobileCategoryTabs().find((t) => t.id === 'notificaciones')
+    expect(tab).toMatchObject({ to: '/notificaciones', label: 'Avisos' })
+    expect(tab.icon).toBeTruthy()
+  })
+
+  it('el titular siempre la ve', () => {
+    const items = visibleGroupItems(group('notificaciones'), { isOwner: true, hasPermission: () => false })
+    expect(items).toHaveLength(1)
+  })
+
+  it('un miembro sin ningún permiso notifications.* no la ve', () => {
+    expect(visibleGroupItems(group('notificaciones'), editorCtx)).toEqual([])
+  })
+
+  it('un miembro con un solo notifications.* la ve (anyPermission)', () => {
+    for (const code of ['notifications.finance', 'notifications.warehouse', 'notifications.store', 'notifications.team']) {
+      const items = visibleGroupItems(group('notificaciones'), {
+        isOwner: false,
+        hasPermission: (c) => c === code,
+      })
+      expect(items.map((i) => i.to)).toEqual(['/notificaciones'])
+    }
+  })
+
+  it('mientras cargan los permisos se muestra (el menú no se vacía un instante)', () => {
+    expect(visibleGroupItems(group('notificaciones'), {
+      isOwner: false, hasPermission: () => false, permissionsLoading: true,
+    })).toHaveLength(1)
+  })
+})
+
+describe('anyPermission', () => {
+  const item = { to: '/x', anyPermission: ['a.view', 'b.view'] }
+  it('basta con tener uno', () => {
+    expect(isNavItemVisible(item, { isOwner: false, hasPermission: (c) => c === 'b.view' })).toBe(true)
+    expect(isNavItemVisible(item, { isOwner: false, hasPermission: () => false })).toBe(false)
+  })
+  it('el titular pasa siempre', () => {
+    expect(isNavItemVisible(item, { isOwner: true, hasPermission: () => false })).toBe(true)
+  })
+  it('ownerOnly sigue mandando sobre anyPermission', () => {
+    expect(isNavItemVisible({ ...item, ownerOnly: true }, { isOwner: false, hasPermission: () => true })).toBe(false)
+  })
+})
+
+describe('grupo de una sola ruta', () => {
+  it('Mi Tienda y Notificaciones son de una sola ruta para el titular', () => {
+    const owner = { isOwner: true, hasPermission: () => true }
+    expect(isSingleRouteGroup(group('tienda'), owner)).toBe(true)
+    expect(isSingleRouteGroup(group('notificaciones'), owner)).toBe(true)
+  })
+
+  it('Dinero tiene varias rutas, pero con permisos parciales puede quedar en una sola', () => {
+    expect(isSingleRouteGroup(group('dinero'), editorCtx)).toBe(false)
+    expect(isSingleRouteGroup(group('acceso'), {
+      isOwner: false, hasPermission: (c) => c === 'logs.view',
+    })).toBe(true)
+  })
+
+  it('un grupo sin ítems visibles no cuenta como de una sola ruta', () => {
+    expect(isSingleRouteGroup(group('cuenta'), editorCtx)).toBe(false)
   })
 })

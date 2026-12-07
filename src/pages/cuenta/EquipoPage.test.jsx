@@ -7,7 +7,17 @@ vi.mock('@/components/common/PermissionGuard', () => ({ usePermissionCheck: vi.f
 vi.mock('@/components/common/PlanRoleSummary', () => ({ PlanRoleSummary: () => <div>PLAN_ROLE</div> }))
 vi.mock('@/components/config/TeamManagement', () => ({ TeamManagement: () => <div>TEAM_MGMT</div> }))
 vi.mock('@/components/config/RoleManagement', () => ({ RoleManagement: () => <div>ROLE_MGMT</div> }))
-vi.mock('react-router-dom', () => ({ useNavigate: () => vi.fn() }))
+vi.mock('react-router-dom', async () => {
+  const React = await import('react')
+  return {
+    useNavigate: () => vi.fn(),
+    // Estado mínimo en memoria para simular ?tab=
+    useSearchParams: () => {
+      const [params, setParams] = React.useState(new URLSearchParams(globalThis.__EQUIPO_QS__ || ''))
+      return [params, setParams]
+    },
+  }
+})
 
 import EquipoPage from './EquipoPage'
 import { useSubscription } from '@/context/SubscriptionContext'
@@ -16,6 +26,7 @@ import { usePermissionCheck } from '@/components/common/PermissionGuard'
 describe('EquipoPage · Roles y acceso', () => {
   beforeEach(() => {
     vi.clearAllMocks()
+    globalThis.__EQUIPO_QS__ = ''
     usePermissionCheck.mockReturnValue({
       canView: () => true,
       isOwner: true,
@@ -74,5 +85,13 @@ describe('EquipoPage · Roles y acceso', () => {
     render(<EquipoPage />)
     await user.click(screen.getByRole('tab', { name: /Plantillas de rol/i }))
     expect(screen.getByText('ROLE_MGMT')).toBeInTheDocument()
+  })
+
+  it('?tab=roles abre Plantillas de rol (al volver desde la pantalla de un rol)', () => {
+    globalThis.__EQUIPO_QS__ = 'tab=roles'
+    useSubscription.mockReturnValue({ subscription: { plan_id: 'premium' } })
+    render(<EquipoPage />)
+    expect(screen.getByText('ROLE_MGMT')).toBeInTheDocument()
+    expect(screen.queryByText('TEAM_MGMT')).toBeNull()
   })
 })

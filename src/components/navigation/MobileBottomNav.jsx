@@ -96,7 +96,10 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
                       </span>
                     )}
                   </span>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+                  {/* La flecha solo avisa de un sub-menú; si navega directo no lleva. */}
+                  {hasSiblings && (
+                    <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground/70" aria-hidden="true" />
+                  )}
                 </>
               )
               return (

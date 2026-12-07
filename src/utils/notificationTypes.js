@@ -9,15 +9,28 @@ import { es } from 'date-fns/locale'
  * (un switch sin productor engañaría al usuario).
  */
 
+/** Permiso que ningún rol tiene: el aviso lo ve solo el titular del negocio. */
+export const OWNER_ONLY = 'owner'
+
+/**
+ * `permission`: código de `public.permissions` que un miembro necesita para recibir/ver los avisos
+ * del grupo. ⚠️ Debe coincidir con `public.notification_type_permission()` en
+ * supabase/migrations/20261209_notification_permissions.sql (lo vigila notificationTypes.test.js).
+ */
 export const NOTIFICATION_GROUPS = [
-  { id: 'finanzas', label: 'Finanzas y caja' },
-  { id: 'almacen', label: 'Almacén e inventario' },
-  { id: 'tienda', label: 'Tienda Élite' },
-  { id: 'equipo', label: 'Equipo y acceso' },
-  { id: 'plan', label: 'Plan y suscripción' },
-  { id: 'sistema', label: 'Sistema y datos' },
-  { id: 'admin', label: 'Administración', adminOnly: true },
+  { id: 'finanzas', label: 'Finanzas y caja', permission: 'notifications.finance' },
+  { id: 'almacen', label: 'Almacén e inventario', permission: 'notifications.warehouse' },
+  { id: 'tienda', label: 'Tienda Élite', permission: 'notifications.store' },
+  { id: 'equipo', label: 'Equipo y acceso', permission: 'notifications.team' },
+  { id: 'plan', label: 'Plan y suscripción', permission: OWNER_ONLY },
+  { id: 'sistema', label: 'Sistema y datos', permission: OWNER_ONLY },
+  { id: 'admin', label: 'Administración', adminOnly: true, permission: OWNER_ONLY },
 ]
+
+/** Los 4 permisos de módulo «Notificaciones» que un rol puede tener. */
+export const NOTIFICATION_PERMISSIONS = NOTIFICATION_GROUPS
+  .map((g) => g.permission)
+  .filter((p) => p !== OWNER_ONLY)
 
 const t = (id, group, label, description, defaultOn, extra = {}) => ({
   id,
@@ -79,9 +92,39 @@ export function isNotificationTypeEnabled(types, id) {
   return BY_ID.get(id)?.defaultOn ?? false
 }
 
-/** Tipos visibles en Configuración, agrupados (solo los que ya tienen productor). */
-export function listConfigurableGroups({ isAdmin = false } = {}) {
+/**
+ * ¿Puede esta persona recibir/ver avisos que exigen `permission`?
+ * El titular siempre; un miembro solo si su rol incluye ese código. `OWNER_ONLY` = nadie más.
+ */
+export function canReceivePermission(permission, { isOwner = false, hasPermission = () => false } = {}) {
+  if (isOwner) return true
+  if (!permission) return true
+  if (permission === OWNER_ONLY) return false
+  return Boolean(hasPermission(permission))
+}
+
+export function permissionForType(typeId) {
+  const type = BY_ID.get(typeId)
+  if (!type) return OWNER_ONLY
+  return NOTIFICATION_GROUPS.find((g) => g.id === type.group)?.permission ?? OWNER_ONLY
+}
+
+export function canReceiveType(typeId, access) {
+  return canReceivePermission(permissionForType(typeId), access)
+}
+
+/** ¿Recibiría esta persona al menos un grupo de avisos? (titular, o algún `notifications.*`). */
+export function canReceiveAnyNotification(access) {
+  return Boolean(access?.isOwner) || NOTIFICATION_PERMISSIONS.some((p) => canReceivePermission(p, access))
+}
+
+/**
+ * Tipos visibles en Configuración, agrupados (solo los que ya tienen productor).
+ * Con `access` ({ isOwner, hasPermission }) oculta los grupos que esa persona no recibe.
+ */
+export function listConfigurableGroups({ isAdmin = false, access = null } = {}) {
   return NOTIFICATION_GROUPS.filter((g) => !g.adminOnly || isAdmin)
+    .filter((g) => !access || canReceivePermission(g.permission, access))
     .map((g) => ({
       ...g,
       types: NOTIFICATION_TYPES.filter((x) => x.group === g.id && x.implemented),
@@ -119,4 +162,17 @@ export function formatBadgeCount(n) {
   const v = Number(n) || 0
   if (v <= 0) return ''
   return v > 99 ? '99+' : String(v)
+}
+
+/**
+ * Destino real de una notificación. Los avisos de pedidos de la tienda (nuevos o ya
+ * guardados con '/mi-tienda') abren la pestaña de PEDIDOS de Mi Tienda, no Configuración.
+ */
+export function resolveNotificationUrl(n) {
+  const url = n?.action_url
+  if (!url) return null
+  if (typeof n.type === 'string' && n.type.startsWith('store_order') && url === '/mi-tienda') {
+    return '/mi-tienda?tab=orders'
+  }
+  return url
 }

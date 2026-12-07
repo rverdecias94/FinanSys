@@ -2,6 +2,7 @@ import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
   Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell,
 } from 'lucide-react'
+import { NOTIFICATION_PERMISSIONS } from '@/utils/notificationTypes'
 
 /**
  * Fuente única de agrupaciones del menú (sidebar desktop + bottom nav móvil).
@@ -75,6 +76,25 @@ export const NAV_GROUPS = [
     ],
   },
   {
+    id: 'notificaciones',
+    label: 'Notificaciones',
+    mobileTo: '/notificaciones',
+    mobileLabel: 'Avisos',
+    mobileIcon: Bell,
+    mobileDescription: 'Avisos del negocio y preferencias',
+    items: [
+      {
+        to: '/notificaciones',
+        label: 'Notificaciones',
+        icon: Bell,
+        // Titular siempre; un miembro solo si su rol tiene algún permiso «notifications.*».
+        anyPermission: NOTIFICATION_PERMISSIONS,
+        badge: 'unread',
+        hint: 'Historial de avisos y qué avisos recibir',
+      },
+    ],
+  },
+  {
     id: 'cuenta',
     label: 'Cuenta',
     mobileTo: '/cuenta/negocio',
@@ -86,7 +106,6 @@ export const NAV_GROUPS = [
       { to: '/cuenta/negocio', label: 'Negocio', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
       { to: '/cuenta/monedas', label: 'Monedas', icon: Coins, permission: 'config.view', hint: 'Tasas y monedas activas' },
       { to: '/cuenta/apariencia', label: 'Apariencia', icon: Palette, permission: 'config.view', hint: 'Tema y formato' },
-      { to: '/cuenta/notificaciones', label: 'Notificaciones', icon: Bell, permission: 'config.view', ownerOnly: true, hint: 'Qué avisos recibir y sonido' },
       { to: '/cuenta/personal', label: 'Personal', icon: Briefcase, permission: 'config.view', hint: 'Plantilla y nómina (no es acceso al sistema)' },
     ],
   },
@@ -117,9 +136,17 @@ export function isNavItemVisible(item, {
   if (!item) return false
   if (permissionsLoading) return true
   if (item.ownerOnly && !isOwner) return false
-  if (!item.permission) return true
   if (isOwner) return true
+  if (Array.isArray(item.anyPermission) && item.anyPermission.length > 0) {
+    return item.anyPermission.some((code) => Boolean(hasPermission(code)))
+  }
+  if (!item.permission) return true
   return Boolean(hasPermission(item.permission))
+}
+
+/** Un grupo con un solo ítem visible se pinta como enlace directo (sin acordeón ni flecha). */
+export function isSingleRouteGroup(group, ctx) {
+  return visibleGroupItems(group, ctx).length === 1
 }
 
 export function visibleGroupItems(group, ctx) {
@@ -138,6 +165,7 @@ export function mobileCategoryTabs() {
       end: false,
       match: (p) => groupContainsPath(g, p),
       permission: g.items.find((i) => i.to === g.mobileTo)?.permission,
+      anyPermission: g.items.find((i) => i.to === g.mobileTo)?.anyPermission,
       siblings: g.items,
     })),
   ]

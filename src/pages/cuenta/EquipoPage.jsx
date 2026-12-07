@@ -1,4 +1,5 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { Users, Shield, Lock, AlertTriangle } from 'lucide-react'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -24,7 +25,15 @@ export default function EquipoPage() {
     ],
     [],
   )
-  const [section, setSection] = useState('acceso')
+  // La sección vive en ?tab= para volver a «Plantillas de rol» desde la pantalla de un rol.
+  const [params, setParams] = useSearchParams()
+  const section = params.get('tab') === 'roles' ? 'roles' : 'acceso'
+  const setSection = (next) => {
+    const nextParams = new URLSearchParams(params)
+    if (next === 'roles') nextParams.set('tab', 'roles')
+    else nextParams.delete('tab')
+    setParams(nextParams, { replace: true })
+  }
 
   if (!canView('config') || !canManageTeam) {
     return (

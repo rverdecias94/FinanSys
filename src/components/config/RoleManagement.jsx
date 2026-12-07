@@ -1,24 +1,21 @@
 import { useState, useEffect, useMemo } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Plus, Pencil, Trash2, Shield, Lock, Eye } from 'lucide-react'
 import { getRoles, getPermissions, deleteRole } from '@/services/team'
 import { useSession } from '@/hooks/useSession'
-import { RoleModal } from './RoleModal'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { toast } from 'sonner'
 import { readLocalCache, writeLocalCache } from '@/offline/localCache'
 
 export function RoleManagement() {
   const { session } = useSession()
+  const navigate = useNavigate()
   const [roles, setRoles] = useState([])
   const [permissions, setPermissions] = useState([])
   const [loading, setLoading] = useState(true)
-
-  const [modalOpen, setModalOpen] = useState(false)
-  const [editingRole, setEditingRole] = useState(null)
-  const [viewOnly, setViewOnly] = useState(false)
 
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false)
   const [roleToDelete, setRoleToDelete] = useState(null)
@@ -79,24 +76,13 @@ export function RoleManagement() {
     )
   }
 
-  const handleCreate = () => {
-    setEditingRole(null)
-    setViewOnly(false)
-    setModalOpen(true)
-  }
-
+  // Crear, editar y ver permisos son pantallas completas, no un modal.
+  const handleCreate = () => navigate('/cuenta/equipo/roles/nuevo')
   const handleEdit = (role) => {
     if (role.is_system) return
-    setEditingRole(role)
-    setViewOnly(false)
-    setModalOpen(true)
+    navigate(`/cuenta/equipo/roles/${role.id}`)
   }
-
-  const handleView = (role) => {
-    setEditingRole(role)
-    setViewOnly(true)
-    setModalOpen(true)
-  }
+  const handleView = (role) => navigate(`/cuenta/equipo/roles/${role.id}`)
 
   const handleDeleteClick = (role) => {
     if (role.is_system) return
@@ -187,15 +173,6 @@ export function RoleManagement() {
           </Card>
         ))}
       </div>
-
-      <RoleModal
-        open={modalOpen}
-        onOpenChange={(o) => { setModalOpen(o); if (!o) setViewOnly(false) }}
-        role={editingRole}
-        permissions={permissions}
-        onSuccess={fetchData}
-        readOnly={viewOnly}
-      />
 
       <ConfirmDialog
         open={deleteConfirmOpen}

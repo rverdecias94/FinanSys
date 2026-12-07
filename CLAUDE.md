@@ -115,6 +115,11 @@
 - **Productores (triggers en `20261208_notification_producers.sql`):** pedido de tienda, stock bajo/agotado (solo al cruzar el umbral), actividad de otro miembro, miembro unido, pago de plan, admin (negocio nuevo, solicitud de plan), cron de recurrentes. Cada trigger atrapa sus errores: un aviso fallido nunca rompe la operación. Cliente: recordatorio de pago y ciclo del plan.
 - ⚠️ Las dos migraciones `20261208_*` se aplican a mano; hasta entonces la app degrada (sin campana, toasts de siempre).
 
+## 5.7 Notificaciones en el menú + permisos por rol + pantalla de rol (verificado 2026-12-07)
+- **Menú:** `/notificaciones` es un grupo propio de una ruta (`navConfig`, `anyPermission`: titular siempre; miembro solo con algún `notifications.*`), con contador de no leídas en el sidebar. `/cuenta/notificaciones` redirige a `/notificaciones?tab=preferencias`. Un grupo con **un solo ítem visible** (Mi Tienda, Notificaciones o por permisos) se pinta como enlace directo, sin flecha (desktop y hoja «Más» móvil).
+- **Permisos:** `notifications.finance|warehouse|store|team` (módulo «Notificaciones»). `public.notification_type_permission(tipo)` fija `notifications.required_permission` en `private.push_notification` (ignora el parámetro); plan/sistema/admin = `'owner'`. Alineado con `NOTIFICATION_GROUPS` por `notificationTypes.test.js` (lee el .sql). SQL: `supabase/migrations/20261209_notification_permissions.sql` (se aplica a mano). `NotificationsProvider` no consulta ni suscribe Realtime si el miembro no puede recibir nada.
+- **Roles:** crear/editar/ver rol es **página** (`/cuenta/equipo/roles/nuevo|:id`, `RolePage` + `components/config/role/RoleEditor`), no modal; vuelve a `/cuenta/equipo?tab=roles`. Roles de sistema = solo lectura. En móvil oculta el bottom nav y usa barra inferior propia.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
