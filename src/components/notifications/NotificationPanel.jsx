@@ -88,8 +88,8 @@ export function NotificationPanel({ onNavigate }) {
   const {
     items, loading, unreadCount, markAllRead, openNotification, soundEnabled, setSoundEnabled,
   } = useNotifications()
-  const { hasPermission, isOwner } = usePermissions()
-  const canConfigure = isOwner || hasPermission('config.view')
+  const { isOwner } = usePermissions()
+  const canConfigure = Boolean(isOwner) // solo el titular guarda preferencias
   const groups = groupNotificationsByDay(items)
 
   const handleOpen = (n) => {
