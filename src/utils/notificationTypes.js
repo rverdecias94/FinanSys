@@ -38,11 +38,11 @@ export const NOTIFICATION_TYPES = [
   t('payable_overdue', 'finanzas', 'Pago a proveedor vencido', 'Una cuenta por pagar pasó su fecha.', false, { severity: 'warning' }),
   t('account_low_balance', 'finanzas', 'Saldo de cuenta bajo o negativo', 'Una cuenta de caja se queda sin fondos.', false, { severity: 'warning' }),
   t('expense_unusual', 'finanzas', 'Gasto inusualmente alto', 'Un gasto supera lo habitual del negocio.', false, { severity: 'warning' }),
-  t('member_finance_activity', 'finanzas', 'Movimiento hecho por otro miembro', 'Un miembro del equipo registró un ingreso o gasto.', true),
+  t('member_finance_activity', 'finanzas', 'Movimiento hecho por otro miembro', 'Un miembro del equipo registró un ingreso o gasto.', true, { implemented: true }),
   // Almacén / inventario
   t('stock_low', 'almacen', 'Stock bajo', 'Un producto llegó a su mínimo.', true, { severity: 'warning', implemented: true }),
   t('stock_out', 'almacen', 'Producto agotado', 'Un producto se quedó en cero.', true, { severity: 'critical', implemented: true }),
-  t('member_stock_activity', 'almacen', 'Entrada o salida hecha por otro miembro', 'Un miembro movió mercancía en el almacén.', true),
+  t('member_stock_activity', 'almacen', 'Entrada o salida hecha por otro miembro', 'Un miembro movió mercancía en el almacén.', true, { implemented: true }),
   t('stock_count_diff', 'almacen', 'Conteo físico con diferencia grande', 'El conteo no coincide con el stock del sistema.', false, { severity: 'warning' }),
   // Tienda Élite
   t('store_order_new', 'tienda', 'Nuevo pedido recibido', 'Un cliente hizo un pedido en tu tienda.', true, { severity: 'success', implemented: true }),
@@ -53,7 +53,7 @@ export const NOTIFICATION_TYPES = [
   t('invitation_expiring', 'equipo', 'Invitación por expirar', 'Una invitación pendiente está a punto de vencer.', false),
   t('member_removed', 'equipo', 'Miembro eliminado', 'Se quitó a alguien del equipo.', false),
   // Plan / suscripción
-  t('plan_cycle', 'plan', 'Plan por vencer o en gracia', 'Aviso de cobro próximo, periodo de gracia o bloqueo.', true, { severity: 'warning' }),
+  t('plan_cycle', 'plan', 'Plan por vencer o en gracia', 'Aviso de cobro próximo, periodo de gracia o bloqueo.', true, { severity: 'warning', implemented: true }),
   t('plan_payment_confirmed', 'plan', 'Pago del plan confirmado', 'Se aprobó tu pago de suscripción.', true, { severity: 'success', implemented: true }),
   // Sistema / datos
   t('fx_rate_missing', 'sistema', 'Falta la tasa del dólar de hoy', 'Aún no registraste la tasa del día.', false),
@@ -62,7 +62,8 @@ export const NOTIFICATION_TYPES = [
   // Admin
   t('admin_new_business', 'admin', 'Nuevo negocio registrado', 'Se creó una cuenta nueva.', true, { severity: 'success', implemented: true }),
   t('admin_payment_request', 'admin', 'Nueva solicitud de pago', 'Un negocio pidió cambiar o pagar su plan.', true, { severity: 'warning', implemented: true }),
-  t('admin_free_subscription', 'admin', 'Suscripción free creada', 'Un usuario nuevo quedó en plan gratis.', true, { implemented: true }),
+  // Sin productor propio: coincide con admin_new_business y ya existe el push del admin.
+  t('admin_free_subscription', 'admin', 'Suscripción free creada', 'Un usuario nuevo quedó en plan gratis.', true),
 ]
 
 const BY_ID = new Map(NOTIFICATION_TYPES.map((x) => [x.id, x]))

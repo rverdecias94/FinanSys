@@ -15,6 +15,8 @@ const svc = vi.hoisted(() => ({
   markAutoNotificationsRead: vi.fn(async () => {}),
 }))
 
+const center = vi.hoisted(() => ({ createBusinessNotification: vi.fn(async () => 'id') }))
+vi.mock('@/services/notificationsCenter', () => center)
 vi.mock('@/services/recurringTransactions', () => svc)
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
 vi.mock('@/context/BusinessContext', () => ({
@@ -131,5 +133,29 @@ describe('useRecurringReminders (tiempo real)', () => {
     expect(result.current.currentReminder?.id).toBe('b')
     expect(result.current.currentIndex).toBe(1)
     expect(result.current.total).toBe(2)
+  })
+
+  it('con el centro disponible deja UN aviso en la campana por recordatorio (aunque se reconsulte)', async () => {
+    center.createBusinessNotification.mockClear()
+    svc.rows = [
+      { id: 'r1', recurring_id: 't1', state: 'pending', due_date: '2026-12-07', recurring: { description: 'Alquiler', amount: 100, currency: 'CUP' } },
+    ]
+    renderHook(() => useRecurringReminders({ notificationsReady: true, notificationsAvailable: true }), { wrapper })
+    await flush()
+    await flush(46_000)
+    await flush(46_000)
+    expect(center.createBusinessNotification).toHaveBeenCalledTimes(1)
+    expect(center.createBusinessNotification.mock.calls[0][0]).toMatchObject({
+      type: 'recurring_due',
+      dedupeKey: 'recurring_due:r1:2026-12-07',
+    })
+  })
+
+  it('sin el centro no crea avisos', async () => {
+    center.createBusinessNotification.mockClear()
+    svc.rows = [{ id: 'r2', recurring_id: 't2', state: 'pending', due_date: '2026-12-07' }]
+    renderHook(() => useRecurringReminders({ notificationsReady: true, notificationsAvailable: false }), { wrapper })
+    await flush()
+    expect(center.createBusinessNotification).not.toHaveBeenCalled()
   })
 })

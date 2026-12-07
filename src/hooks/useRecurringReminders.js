@@ -17,6 +17,8 @@ import {
   markAutoNotificationsRead,
 } from '@/services/recurringTransactions'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { createBusinessNotification } from '@/services/notificationsCenter'
+import { buildRecurringDueNotification } from '@/utils/clientNotifications'
 import {
   selectActionableReminders,
   nextSnoozeDelayMs,
@@ -37,7 +39,7 @@ const MAX_TIMEOUT_MS = 2_000_000_000
  * Se vuelve a evaluar (a) al entrar, (b) a la hora exacta de un aplazamiento
  * (setTimeout), (c) cada ~45 s, y (d) al volver a la pestaña/ventana.
  */
-export function useRecurringReminders() {
+export function useRecurringReminders({ notificationsReady = false, notificationsAvailable = false } = {}) {
   const { session } = useSession()
   const { businessId, loading: businessLoading } = useBusiness()
   const { hasPermission, isOwner, loading: permissionsLoading } = usePermissions()
@@ -48,12 +50,17 @@ export function useRecurringReminders() {
   const refreshRef = useRef(null)
   const mutationAtRef = useRef(0)
   const templatesDayRef = useRef(null)
+  const notifiedRef = useRef(new Set())
+  const centerRef = useRef(false)
 
   const [queue, setQueue] = useState([])
   // Recordatorios ya atendidos en esta tanda (para el contador "2 de 3").
   const [done, setDone] = useState(0)
 
   const userId = session?.user?.id
+  useEffect(() => {
+    centerRef.current = notificationsAvailable
+  }, [notificationsAvailable])
   const canCreate = isOwner || hasPermission('finanzas.create')
   const enabled = Boolean(
     online && !businessLoading && !permissionsLoading && userId && businessId && canCreate,
@@ -82,7 +89,19 @@ export function useRecurringReminders() {
         if (mutationAtRef.current > startedAt) return
 
         const now = new Date()
-        setQueue((prev) => mergeReminderQueue(prev, selectActionableReminders(rows, now)))
+        const actionable = selectActionableReminders(rows, now)
+        setQueue((prev) => mergeReminderQueue(prev, actionable))
+
+        // Deja el aviso en la campana (historial). Una vez por recordatorio; el servidor
+        // además lo deduplica y respeta el switch "Pago recurrente que vence hoy".
+        if (centerRef.current) {
+          for (const r of actionable) {
+            if (notifiedRef.current.has(r.id)) continue
+            notifiedRef.current.add(r.id)
+            const n = buildRecurringDueNotification(r)
+            if (n) createBusinessNotification(n)
+          }
+        }
 
         // Temporizador exacto para el próximo aplazamiento.
         clearTimeout(timerRef.current)
@@ -127,22 +146,26 @@ export function useRecurringReminders() {
     }
   }, [enabled, refresh])
 
-  // Notificaciones de registro automático (Fase 2 — cron): una vez por sesión.
+  // Pagos que registró el cron mientras no había sesión. Con el centro de notificaciones
+  // ya llegan a la campana (trigger en BD): aquí solo se marcan leídos. Sin el centro
+  // (migración sin aplicar) se conserva el aviso en toast de siempre. Una vez por sesión.
   useEffect(() => {
-    if (autoNotifsRanRef.current || !enabled) return
+    if (autoNotifsRanRef.current || !enabled || !notificationsReady) return
     autoNotifsRanRef.current = true
 
     async function run() {
       try {
         const autoNotifs = await listUnreadAutoNotifications({ userId, businessId })
         if (autoNotifs.length > 0) {
-          if (autoNotifs.length === 1) {
-            const n = autoNotifs[0]
-            const amt = `${Number(n.amount).toLocaleString('es-CU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${n.currency}`
-            notify.success(`Registrado automáticamente: ${n.description} · ${amt}`)
-          } else {
-            const names = autoNotifs.map((n) => n.description).join(', ')
-            notify.success(`${autoNotifs.length} pagos registrados automáticamente: ${names}`)
+          if (!notificationsAvailable) {
+            if (autoNotifs.length === 1) {
+              const n = autoNotifs[0]
+              const amt = `${Number(n.amount).toLocaleString('es-CU', { minimumFractionDigits: 0, maximumFractionDigits: 2 })} ${n.currency}`
+              notify.success(`Registrado automáticamente: ${n.description} · ${amt}`)
+            } else {
+              const names = autoNotifs.map((n) => n.description).join(', ')
+              notify.success(`${autoNotifs.length} pagos registrados automáticamente: ${names}`)
+            }
           }
           await markAutoNotificationsRead({ userId, businessId })
           queryClient.invalidateQueries({ queryKey: ['transactions'] })
@@ -155,7 +178,7 @@ export function useRecurringReminders() {
     }
 
     run()
-  }, [enabled, userId, businessId, queryClient])
+  }, [enabled, notificationsReady, notificationsAvailable, userId, businessId, queryClient])
 
   // Al vaciarse la cola termina la tanda: el contador vuelve a empezar.
   const queueLength = queue.length

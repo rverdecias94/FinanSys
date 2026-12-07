@@ -20,6 +20,8 @@ export const NotificationsContext = createContext(null)
 
 // Sin Realtime sondeamos cada 30 s; con Realtime basta el empuje + refoco de pestaña.
 const POLL_MS = 30_000
+const TYPES_WITH_OWN_UI = new Set(['recurring_due'])
+const REFRESH_FINANCE_TYPES = new Set(['recurring_auto_registered', 'member_finance_activity'])
 
 /**
  * Centro de notificaciones del negocio: lista + contador de no leídas, actualizados
@@ -107,10 +109,19 @@ export function NotificationsProvider({ children }) {
           : undefined,
       })
     }
-    if (arrivals.length <= 3) arrivals.forEach(show)
-    else notify.info(`${arrivals.length} avisos nuevos`, { description: 'Míralos en la campana.' })
+    // El recordatorio de pago ya tiene su propio modal: no duplicar el toast (sí suena).
+    const toasts = arrivals.filter((n) => !TYPES_WITH_OWN_UI.has(n.type))
+    if (toasts.length <= 3) toasts.forEach(show)
+    else notify.info(`${toasts.length} avisos nuevos`, { description: 'Míralos en la campana.' })
     if (isSoundEnabled()) playNotificationSound()
-  }, [items, available, navigate])
+
+    // Avisos que implican datos nuevos: refresca las pantallas afectadas.
+    if (arrivals.some((n) => REFRESH_FINANCE_TYPES.has(n.type))) {
+      for (const key of ['transactions', 'dashboard', 'accounts', 'filteredTotals', 'recurring-transactions']) {
+        queryClient.invalidateQueries({ queryKey: [key] })
+      }
+    }
+  }, [items, available, navigate, queryClient])
 
   const patchRead = useCallback(
     (ids) => {
