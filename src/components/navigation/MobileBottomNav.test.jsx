@@ -1,12 +1,20 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
 
+const state = vi.hoisted(() => ({ owner: true, allowed: null }))
+const signOut = vi.hoisted(() => vi.fn())
+
 vi.mock('@/context/PermissionContext', () => ({
-  usePermissions: () => ({ isOwner: true, hasPermission: () => true, loading: false }),
+  usePermissions: () => ({
+    isOwner: state.owner,
+    hasPermission: (code) => (state.allowed ? state.allowed.includes(code) : true),
+    loading: false,
+  }),
 }))
-vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ isOwner: true }) }))
+vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ isOwner: state.owner }) }))
+vi.mock('@/config/supabase', () => ({ supabase: { auth: { signOut } } }))
 
 import { MobileBottomNav, isMobilePrimaryRoute } from './MobileBottomNav'
 
@@ -47,5 +55,36 @@ describe('hoja «Más»: flecha solo donde hay sub-menú', () => {
     expect(rowOf('Acceso').tagName).toBe('BUTTON')
     expect(hasChevron(rowOf('Acceso'))).toBe(true)
     expect(hasChevron(rowOf('Cuenta'))).toBe(true)
+  })
+})
+
+describe('hoja «Más»: cerrar sesión', () => {
+  beforeAll(() => {
+    window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
+  })
+  beforeEach(() => {
+    signOut.mockClear()
+    state.owner = true
+    state.allowed = null
+  })
+
+  it('titular: «Cerrar sesión» en «Más» llama a signOut', async () => {
+    const user = userEvent.setup()
+    render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
+    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
+    await user.click(within(nav).getByRole('button', { name: /Cerrar sesión/i }))
+    expect(signOut).toHaveBeenCalledTimes(1)
+  })
+
+  it('miembro con pocos permisos: «Más» sigue existiendo y permite cerrar sesión', async () => {
+    state.owner = false
+    state.allowed = ['finanzas.view']
+    const user = userEvent.setup()
+    render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
+    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
+    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
+    await user.click(within(nav).getByRole('button', { name: /Cerrar sesión/i }))
+    expect(signOut).toHaveBeenCalledTimes(1)
   })
 })
