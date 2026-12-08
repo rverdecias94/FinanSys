@@ -29,9 +29,11 @@ import {
   setRecurringActive,
 } from '@/services/recurringTransactions'
 import { serializeTransactionPayload } from '@/offline/serializeMutation'
-import { serializeInventoryValues } from '@/offline/optimisticInventory'
-import { serializeProductPayload } from '@/offline/optimisticWarehouse'
-import { serializeRecurringPayload } from '@/offline/optimisticRecurring'
+import { markOptimisticSynced, clearOptimisticPending, applyOptimisticUpdate } from '@/offline/optimisticTransactions'
+import { serializeInventoryValues, clearOptimisticItem, clearOptimisticArea } from '@/offline/optimisticInventory'
+import { serializeProductPayload, clearOptimisticProduct, clearOptimisticMovement, clearProductPendingFlag } from '@/offline/optimisticWarehouse'
+import { serializeRecurringPayload, clearOptimisticRecurring } from '@/offline/optimisticRecurring'
+import { clearOptimisticContact } from '@/offline/optimisticContacts'
 
 export const TX_CREATE_KEY = ['transactions', 'create']
 export const TX_UPDATE_KEY = ['transactions', 'update']
@@ -89,6 +91,21 @@ export function registerMutationDefaults(queryClient) {
       }
       return createTransaction(clean, userId, businessId)
     },
+    // Reconciliar la fila optimista al sincronizar. CLAVE: debe vivir aquí (en los
+    // defaults), no en el onSuccess de la página: tras recargar, la mutación en cola
+    // se reanuda SIN observador, así que el onSuccess de la página NO se dispara y la
+    // fila quedaría "Por sincronizar" para siempre. Sin `context` (onMutate no re-corre
+    // en resume): usar solo `variables`.
+    onSuccess: (data, vars) => {
+      const uuid = vars?.payload?.client_uuid
+      if (!uuid) return
+      if (!vars?.payload?.isSale && data && data.id != null) {
+        markOptimisticSynced(queryClient, uuid, data) // reemplaza la fila optimista por la real
+      } else {
+        clearOptimisticPending(queryClient, uuid) // venta (RPC): quitar la optimista
+        queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      }
+    },
   })
 
   queryClient.setMutationDefaults(TX_UPDATE_KEY, {
@@ -97,12 +114,24 @@ export function registerMutationDefaults(queryClient) {
       const clean = serializeTransactionPayload(payload || {})
       return updateTransaction(id, clean, userId, businessId)
     },
+    // Limpiar el flag _pending del edit optimista tras sincronizar (igual que create:
+    // debe estar en los defaults para que funcione también tras recargar).
+    onSuccess: (_data, vars) => {
+      const id = vars?.id
+      if (id != null) applyOptimisticUpdate(queryClient, id, { _pending: false })
+    },
   })
 
   queryClient.setMutationDefaults(CONTACT_CREATE_KEY, {
     mutationFn: async (vars) => {
       const { payload, userId, businessId } = vars || {}
       return createContact(serializeContactPayload(payload || {}), userId, businessId)
+    },
+    // Reconciliar al sincronizar (en los defaults → también tras recargar).
+    onSuccess: (_d, vars) => {
+      const uuid = vars?.payload?.client_uuid
+      if (uuid) clearOptimisticContact(queryClient, uuid)
+      queryClient.invalidateQueries({ queryKey: ['contacts'] })
     },
   })
 
@@ -115,6 +144,8 @@ export function registerMutationDefaults(queryClient) {
       delete rest.client_uuid
       return updateContact(id, rest, userId, businessId)
     },
+    // El refetch trae la fila limpia (quita el flag _pending del edit optimista).
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contacts'] }),
   })
 
   queryClient.setMutationDefaults(CONTACT_DELETE_KEY, {
@@ -122,6 +153,7 @@ export function registerMutationDefaults(queryClient) {
       const { id, userId, businessId } = vars || {}
       return deleteContact(id, userId, businessId)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['contacts'] }),
   })
 
   queryClient.setMutationDefaults(PAYMENT_CREATE_KEY, {
@@ -133,6 +165,12 @@ export function registerMutationDefaults(queryClient) {
         clientUuid: client_uuid || null,
         fxUnitsPerBase: fx_units_per_base ?? null,
       })
+    },
+    // El abono parchea una fila existente con _pending_payment; el refetch la limpia.
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['open-accounts'] })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['account-payments'] })
     },
   })
 
@@ -147,6 +185,11 @@ export function registerMutationDefaults(queryClient) {
         client_uuid || null,
       )
     },
+    onSuccess: (_d, vars) => {
+      const uuid = vars?.client_uuid
+      if (uuid) clearOptimisticItem(queryClient, vars?.areaId, uuid)
+      queryClient.invalidateQueries({ queryKey: ['inventoryItems'] })
+    },
   })
 
   queryClient.setMutationDefaults(INV_ITEM_UPDATE_KEY, {
@@ -155,6 +198,7 @@ export function registerMutationDefaults(queryClient) {
       const effective = businessId || userId
       return updateItem(id, serializeInventoryValues(values || {}), effective)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['inventoryItems'] }),
   })
 
   queryClient.setMutationDefaults(INV_ITEM_DELETE_KEY, {
@@ -163,6 +207,7 @@ export function registerMutationDefaults(queryClient) {
       const effective = businessId || userId
       return deleteItem(id, effective)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['inventoryItems'] }),
   })
 
   queryClient.setMutationDefaults(INV_AREA_CREATE_KEY, {
@@ -179,6 +224,11 @@ export function registerMutationDefaults(queryClient) {
         client_uuid: p.client_uuid || null,
       }, userId, businessId)
     },
+    onSuccess: (_d, vars) => {
+      const uuid = vars?.payload?.client_uuid
+      if (uuid) clearOptimisticArea(queryClient, uuid)
+      queryClient.invalidateQueries({ queryKey: ['inventoryAreas'] })
+    },
   })
 
   queryClient.setMutationDefaults(INV_AREA_UPDATE_KEY, {
@@ -192,6 +242,7 @@ export function registerMutationDefaults(queryClient) {
       }
       return updateArea(id, clean, userId, businessId)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['inventoryAreas'] }),
   })
 
   queryClient.setMutationDefaults(WH_MOVEMENT_CREATE_KEY, {
@@ -219,12 +270,22 @@ export function registerMutationDefaults(queryClient) {
         fx_units_per_base: fx_units_per_base ?? null,
       })
     },
+    onSuccess: (_d, vars) => {
+      const uuid = vars?.client_uuid
+      if (uuid) clearOptimisticMovement(queryClient, uuid)
+      queryClient.invalidateQueries({ queryKey: ['warehouse'] })
+    },
   })
 
   queryClient.setMutationDefaults(PRODUCT_CREATE_KEY, {
     mutationFn: async (vars) => {
       const { payload, userId, businessId } = vars || {}
       return createProduct(serializeProductPayload(payload || {}), userId, businessId)
+    },
+    onSuccess: (_d, vars) => {
+      const uuid = vars?.payload?.client_uuid
+      if (uuid) clearOptimisticProduct(queryClient, uuid)
+      queryClient.invalidateQueries({ queryKey: ['warehouse'] })
     },
   })
 
@@ -238,12 +299,21 @@ export function registerMutationDefaults(queryClient) {
       delete rest.client_uuid
       return updateProduct(id, rest, userId, businessId)
     },
+    onSuccess: (_d, vars) => {
+      if (vars?.id != null) clearProductPendingFlag(queryClient, vars.id)
+      queryClient.invalidateQueries({ queryKey: ['warehouse'] })
+    },
   })
 
   queryClient.setMutationDefaults(RECURRING_CREATE_KEY, {
     mutationFn: async (vars) => {
       const { payload, userId, businessId } = vars || {}
       return createRecurringTransaction(serializeRecurringPayload(payload || {}), userId, businessId)
+    },
+    onSuccess: (_d, vars) => {
+      const uuid = vars?.payload?.client_uuid
+      if (uuid) clearOptimisticRecurring(queryClient, uuid)
+      queryClient.invalidateQueries({ queryKey: ['recurring-transactions'] })
     },
   })
 
@@ -255,6 +325,7 @@ export function registerMutationDefaults(queryClient) {
       delete rest.client_uuid
       return updateRecurringTransaction(id, rest, userId, businessId)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recurring-transactions'] }),
   })
 
   queryClient.setMutationDefaults(RECURRING_DELETE_KEY, {
@@ -262,6 +333,7 @@ export function registerMutationDefaults(queryClient) {
       const { id, userId, businessId } = vars || {}
       return deleteRecurringTransaction(id, userId, businessId)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recurring-transactions'] }),
   })
 
   queryClient.setMutationDefaults(RECURRING_TOGGLE_KEY, {
@@ -269,5 +341,6 @@ export function registerMutationDefaults(queryClient) {
       const { id, is_active, userId, businessId } = vars || {}
       return setRecurringActive(id, is_active, userId, businessId)
     },
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recurring-transactions'] }),
   })
 }
