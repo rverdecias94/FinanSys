@@ -34,7 +34,7 @@ const MAX_TIMEOUT_MS = 2_000_000_000
 /**
  * Recordatorios de pago en tiempo real: detecta plantillas recurrentes en modo
  * "recordatorio" vencidas, crea los eventos y expone el estado para que
- * RecurringReminderModal muestre uno a la vez.
+ * RecurringReminderAlert los muestre como tarjetas no bloqueantes.
  *
  * Se vuelve a evaluar (a) al entrar, (b) a la hora exacta de un aplazamiento
  * (setTimeout), (c) cada ~45 s, y (d) al volver a la pestaña/ventana.
@@ -239,6 +239,8 @@ export function useRecurringReminders({ notificationsReady = false, notification
   }
 
   return {
+    // Cola completa: la UI apila hasta 3 tarjetas y resume el resto como "+N más".
+    queue,
     currentReminder: queue.length > 0 ? queue[0] : null,
     total: done + queue.length,
     currentIndex: done,

@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, LogOut, MoreHorizontal, X } from 'lucide-react'
-import { supabase } from '@/config/supabase'
+import { ChevronRight, MoreHorizontal, X } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -32,11 +31,6 @@ function filterTabItems(items, ctx) {
 }
 
 function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
-  const handleLogout = async () => {
-    onOpenChange(false)
-    await supabase.auth.signOut()
-  }
-
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
@@ -122,25 +116,6 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
               )
             })}
           </ul>
-
-          {/* Salir de la app: siempre disponible aquí, también si no hay más secciones. */}
-          <div className={cn('px-3 pb-1', tabs.length > 0 && 'border-t border-border/70 pt-2')}>
-            <button
-              type="button"
-              onClick={handleLogout}
-              className={cn(
-                'flex min-h-[3.25rem] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left',
-                'transition-colors hover:bg-destructive/10 active:bg-destructive/15',
-              )}
-            >
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
-                <LogOut className="h-[1.125rem] w-[1.125rem]" aria-hidden="true" />
-              </span>
-              <span className="min-w-0 flex-1 text-sm font-semibold leading-tight text-destructive">
-                Cerrar sesión
-              </span>
-            </button>
-          </div>
         </div>
       </DialogContent>
     </Dialog>
@@ -148,8 +123,8 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
 }
 
 /**
- * Bottom nav móvil: hasta 4 categorías principales + botón "Más" para el resto
- * y para cerrar sesión (el botón "Más" se muestra siempre).
+ * Bottom nav móvil: hasta 4 categorías principales + botón "Más" solo si sobran categorías.
+ * Cerrar sesión vive en el header móvil (SidebarLayout), no aquí.
  */
 export function MobileBottomNav() {
   const { pathname } = useLocation()
@@ -174,10 +149,10 @@ export function MobileBottomNav() {
     })
   }, [navCtx])
 
-  // «Más» siempre existe: ahí vive «Cerrar sesión», aunque no sobren categorías.
-  const hasMore = true
   const displayTabs = tabs.slice(0, MAX_PRIMARY)
   const moreTabs = tabs.slice(MAX_PRIMARY)
+  // «Más» solo aparece cuando hay categorías excedentes que mostrar.
+  const hasMore = moreTabs.length > 0
 
   const moreActive = useMemo(
     () => moreTabs.some(
@@ -396,13 +371,15 @@ export function MobileBottomNav() {
       />
 
       {/* "Más" sheet — overflow categories */}
-      <MoreSheet
-        open={moreSheetOpen}
-        onOpenChange={setMoreSheetOpen}
-        tabs={moreTabs}
-        navCtx={navCtx}
-        onTabClick={handleMoreTabClick}
-      />
+      {hasMore && (
+        <MoreSheet
+          open={moreSheetOpen}
+          onOpenChange={setMoreSheetOpen}
+          tabs={moreTabs}
+          navCtx={navCtx}
+          onTabClick={handleMoreTabClick}
+        />
+      )}
     </>
   )
 }

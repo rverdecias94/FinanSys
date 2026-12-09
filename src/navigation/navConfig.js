@@ -90,6 +90,8 @@ export const NAV_GROUPS = [
         // Titular siempre; un miembro solo si su rol tiene algún permiso «notifications.*».
         anyPermission: NOTIFICATION_PERMISSIONS,
         badge: 'unread',
+        // En desktop el ítem abre el popover de notificaciones; /notificaciones sigue como página completa.
+        opensPanel: true,
         hint: 'Historial de avisos y qué avisos recibir',
       },
     ],

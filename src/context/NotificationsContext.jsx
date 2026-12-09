@@ -16,6 +16,7 @@ import {
 import { isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound } from '@/utils/notificationSound'
 import { pickArrivals } from '@/utils/notificationArrivals'
 import { canReceiveAnyNotification, resolveNotificationUrl } from '@/utils/notificationTypes'
+import { REMINDERS_REOPEN_EVENT } from '@/utils/reminderSchedule'
 
 export const NotificationsContext = createContext(null)
 
@@ -48,6 +49,9 @@ export function NotificationsProvider({ children }) {
 
   const [realtimeOk, setRealtimeOk] = useState(false)
   const [soundEnabled, setSoundEnabledState] = useState(() => isSoundEnabled())
+  // Estado único del panel (popover desktop / hoja móvil): lo abren la campana, el ítem
+  // «Notificaciones» del sidebar y el «+N más» del aviso de pagos.
+  const [panelOpen, setPanelOpen] = useState(false)
   const seenRef = useRef(null)
 
   const listKey = useMemo(() => ['notifications', 'list', businessId], [businessId])
@@ -118,7 +122,7 @@ export function NotificationsProvider({ children }) {
           : undefined,
       })
     }
-    // El recordatorio de pago ya tiene su propio modal: no duplicar el toast (sí suena).
+    // El recordatorio de pago ya tiene su propia tarjeta flotante: no duplicar el toast (sí suena).
     const toasts = arrivals.filter((n) => !TYPES_WITH_OWN_UI.has(n.type))
     if (toasts.length <= 3) toasts.forEach(show)
     else notify.info(`${toasts.length} avisos nuevos`, { description: 'Míralos en la campana.' })
@@ -170,6 +174,8 @@ export function NotificationsProvider({ children }) {
   const openNotification = useCallback(
     (n) => {
       if (!n.read) markRead([n.id])
+      // Si ese pago sigue pendiente y estaba minimizado, vuelve a mostrarse para poder actuar.
+      if (n.type === 'recurring_due') window.dispatchEvent(new Event(REMINDERS_REOPEN_EVENT))
       if (n.action_url) navigate(resolveNotificationUrl(n))
     },
     [markRead, navigate],
@@ -190,11 +196,13 @@ export function NotificationsProvider({ children }) {
       realtimeOk,
       soundEnabled,
       setSoundEnabled,
+      panelOpen,
+      setPanelOpen,
       markRead,
       markAllRead,
       openNotification,
     }),
-    [available, canReceive, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, markRead, markAllRead, openNotification],
+    [available, canReceive, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, panelOpen, markRead, markAllRead, openNotification],
   )
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
@@ -209,6 +217,8 @@ const FALLBACK = {
   realtimeOk: false,
   soundEnabled: false,
   setSoundEnabled: () => {},
+  panelOpen: false,
+  setPanelOpen: () => {},
   markRead: () => {},
   markAllRead: () => {},
   openNotification: () => {},

@@ -24,16 +24,17 @@ import { FxGateProvider } from '@/context/FxGateContext'
 import { NotificationsProvider, useNotifications } from '@/context/NotificationsContext'
 import { usePlanCycleNotification } from '@/hooks/usePlanCycleNotification'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
+import { NotificationsNavItem, UnreadBadge, navLinkClass } from '@/components/navigation/SidebarNavParts'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import BrandLogo from '@/components/BrandLogo'
 import { MobileBottomNav } from '@/components/navigation/MobileBottomNav'
 import { NAV_GROUPS, groupContainsPath, isSingleRouteGroup, visibleGroupItems } from '@/navigation/navConfig'
-import { formatBadgeCount } from '@/utils/notificationTypes'
 import { usePermissions } from '@/context/PermissionContext'
 import { useRepairRecurringPostings } from '@/hooks/useRepairRecurringPostings'
 import { useEnsureMonthlyPeriodLock } from '@/hooks/useEnsureMonthlyPeriodLock'
 import { useRecurringReminders } from '@/hooks/useRecurringReminders'
-import { RecurringReminderModal } from '@/components/finanzas/RecurringReminderModal'
+import { RecurringReminderAlert } from '@/components/finanzas/RecurringReminderAlert'
 
 // Pantallas de rol (crear/editar/ver): llevan su propia barra inferior fija en móvil.
 const ROLE_EDITOR_PATH = /^\/cuenta\/equipo\/roles\//
@@ -170,7 +171,14 @@ function SidebarLayoutContent() {
   const email = session?.user?.email || 'Usuario Local'
   const mainRef = useRef(null)
   useEnsureMonthlyPeriodLock()
-  const { available: notificationsAvailable, loading: notificationsLoading, unreadCount } = useNotifications()
+  const {
+    available: notificationsAvailable,
+    loading: notificationsLoading,
+    unreadCount,
+    setPanelOpen,
+  } = useNotifications()
+  // Por debajo de lg la navegación es header + bottom nav; el sidebar solo existe en desktop.
+  const isCompact = useIsMobile(1024)
   const recurringReminderState = useRecurringReminders({
     notificationsReady: !notificationsLoading,
     notificationsAvailable,
@@ -270,32 +278,23 @@ function SidebarLayoutContent() {
     })
   }
 
-  const linkClass = ({ isActive }) =>
-    cn(
-      'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-normal transition-colors',
-      isActive
-        ? 'bg-primary text-primary-foreground'
-        : 'text-muted-foreground hover:bg-accent/80 hover:text-foreground'
-    )
-
   const renderItem = (item, mode) => {
     if (item.ownerOnly && !isOwner) return null
+
+    // «Notificaciones» abre el popover (solo en la variante del sidebar que se ve ahora:
+    // evita montar dos popovers a la vez). Sin centro disponible, enlace normal a la página.
+    if (item.opensPanel && notificationsAvailable && !isCompact && (mode === 'icon') === collapsed) {
+      return <NotificationsNavItem key={item.to} item={item} mode={mode} />
+    }
 
     const link =
       mode === 'icon' ? (
         <NavIconLink key={item.to} to={item.to} label={item.label} icon={item.icon} end={item.to === '/'} title={item.hint || item.label} />
       ) : (
-        <NavLink key={item.to} to={item.to} end={item.to === '/'} className={linkClass} title={item.hint || item.label}>
+        <NavLink key={item.to} to={item.to} end={item.to === '/'} className={navLinkClass} title={item.hint || item.label}>
           <item.icon className="h-3.5 w-3.5 shrink-0 opacity-80" />
           <span className="min-w-0 flex-1 truncate">{item.label}</span>
-          {item.badge === 'unread' && unreadCount > 0 && (
-            <span
-              className="flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground"
-              aria-label={`${unreadCount} sin leer`}
-            >
-              {formatBadgeCount(unreadCount)}
-            </span>
-          )}
+          {item.badge === 'unread' && <UnreadBadge count={unreadCount} />}
         </NavLink>
       )
 
@@ -404,7 +403,7 @@ function SidebarLayoutContent() {
             >
               <div className="overflow-hidden">
                 <div className="mt-0.5 space-y-0.5 border-l-2 border-border/80 ml-2 pl-1.5">
-                  <NavLink to="/admin/planes" className={linkClass}>
+                  <NavLink to="/admin/planes" className={navLinkClass}>
                     <ShieldCheck className="h-3.5 w-3.5 shrink-0 opacity-80" />
                     <span>Negocios y pagos</span>
                   </NavLink>
@@ -446,7 +445,6 @@ function SidebarLayoutContent() {
                   <PanelLeftOpen className="h-4 w-4" />
                 </Button>
               </SidebarTooltip>
-              <NotificationBell side="right" align="start" size="h-10 w-10" />
             </div>
 
             <nav className="flex w-full flex-1 flex-col items-center gap-1 overflow-y-auto py-1">
@@ -498,7 +496,6 @@ function SidebarLayoutContent() {
                   {email}
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <NotificationBell side="right" align="end" size="h-8 w-8" />
                   <Button variant="ghost" size="icon" onClick={handleLogout} className="h-8 w-8 shrink-0" aria-label="Cerrar sesión">
                     <LogOut className="w-4 h-4" />
                   </Button>
@@ -546,13 +543,26 @@ function SidebarLayoutContent() {
         <div className="flex h-dvh flex-col overflow-hidden bg-background">
           <OfflineBanner />
           <PaymentReminderBanner />
-          {/* Top bar móvil: solo marca (la navegación va abajo, como app nativa). */}
+          {/* Top bar móvil: marca + campana + cerrar sesión (la navegación va abajo, como app nativa). */}
           <header
             className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-border/80 bg-background/90 px-4 py-2.5 backdrop-blur-xl lg:hidden"
             style={{ paddingTop: 'max(0.625rem, env(safe-area-inset-top, 0px))' }}
           >
             <BrandLogo className="h-8 w-auto object-contain" />
-            <NotificationBell side="bottom" align="end" size="h-9 w-9" className="-mr-1" />
+            {isCompact && (
+              <div className="-mr-1 flex items-center gap-0.5">
+                <NotificationBell side="bottom" align="end" size="h-9 w-9" />
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  aria-label="Cerrar sesión"
+                  title="Cerrar sesión"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
+                </button>
+              </div>
+            )}
           </header>
 
           <main
@@ -575,7 +585,11 @@ function SidebarLayoutContent() {
         <AccountGate />
         <OnboardingWizard />
         <LegalConsentGate />
-        <RecurringReminderModal {...recurringReminderState} />
+        <RecurringReminderAlert
+          {...recurringReminderState}
+          centerAvailable={notificationsAvailable}
+          onOpenCenter={() => setPanelOpen(true)}
+        />
       </div>
     </TooltipProvider>
   )
