@@ -58,7 +58,7 @@ describe('hoja «Más»: flecha solo donde hay sub-menú', () => {
   })
 })
 
-describe('hoja «Más»: cerrar sesión', () => {
+describe('botón «Más»: solo con categorías excedentes, sin cerrar sesión', () => {
   beforeAll(() => {
     window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
   })
@@ -68,23 +68,20 @@ describe('hoja «Más»: cerrar sesión', () => {
     state.allowed = null
   })
 
-  it('titular: «Cerrar sesión» en «Más» llama a signOut', async () => {
+  it('titular: «Más» existe (sobran categorías) y su hoja ya no trae «Cerrar sesión»', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
     await user.click(screen.getByRole('button', { name: 'Más opciones' }))
     const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
-    await user.click(within(nav).getByRole('button', { name: /Cerrar sesión/i }))
-    expect(signOut).toHaveBeenCalledTimes(1)
+    expect(within(nav).queryByRole('button', { name: /Cerrar sesión/i })).toBeNull()
+    expect(signOut).not.toHaveBeenCalled()
   })
 
-  it('miembro con pocos permisos: «Más» sigue existiendo y permite cerrar sesión', async () => {
+  it('miembro con pocos permisos: no sobran categorías, así que «Más» no se muestra', () => {
     state.owner = false
     state.allowed = ['finanzas.view']
-    const user = userEvent.setup()
     render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
-    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
-    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
-    await user.click(within(nav).getByRole('button', { name: /Cerrar sesión/i }))
-    expect(signOut).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('button', { name: 'Más opciones' })).toBeNull()
+    expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeTruthy()
   })
 })

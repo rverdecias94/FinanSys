@@ -4,6 +4,8 @@ import {
   selectActionableReminders,
   nextSnoozeDelayMs,
   mergeReminderQueue,
+  reminderViewKey,
+  MAX_STACKED_REMINDERS,
 } from './reminderSchedule'
 
 // 7 dic 2026, 14:00 hora local del navegador
@@ -72,5 +74,18 @@ describe('mergeReminderQueue', () => {
   it('devuelve la misma referencia si nada cambia (evita renders inútiles)', () => {
     const prev = [{ id: 'a', state: 'pending' }]
     expect(mergeReminderQueue(prev, [{ id: 'a', state: 'pending' }])).toBe(prev)
+  })
+})
+
+describe('reminderViewKey / apilado', () => {
+  it('cambia cuando el recordatorio vuelve tras aplazarlo o posponerlo', () => {
+    const base = { id: 'r1', state: 'pending' }
+    expect(reminderViewKey(base)).toBe(reminderViewKey({ ...base }))
+    expect(reminderViewKey({ ...base, state: 'snoozed', snooze_until: '2026-12-07T20:00:00Z' })).not.toBe(reminderViewKey(base))
+    expect(reminderViewKey({ ...base, state: 'postponed', postponed_to: '2026-12-20' })).not.toBe(reminderViewKey(base))
+  })
+
+  it('apila como máximo 3 tarjetas', () => {
+    expect(MAX_STACKED_REMINDERS).toBe(3)
   })
 })

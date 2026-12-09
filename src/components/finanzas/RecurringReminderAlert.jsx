@@ -1,0 +1,303 @@
+/* eslint-disable react/prop-types */
+import { useEffect, useState } from 'react'
+import { format, parseISO } from 'date-fns'
+import { es } from 'date-fns/locale'
+import { Bell, CalendarDays, ChevronDown, ChevronLeft, Clock } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import {
+  buildSnoozeUntilIso,
+  MAX_STACKED_REMINDERS,
+  REMINDERS_REOPEN_EVENT,
+  reminderViewKey,
+} from '@/utils/reminderSchedule'
+
+function formatDueDate(dateStr) {
+  if (!dateStr) return ''
+  try {
+    return format(parseISO(dateStr), "d 'de' MMMM yyyy", { locale: es })
+  } catch {
+    return dateStr
+  }
+}
+
+function endOfMonthIso() {
+  const now = new Date()
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  return `${last.getFullYear()}-${String(last.getMonth() + 1).padStart(2, '0')}-${String(last.getDate()).padStart(2, '0')}`
+}
+
+function tomorrowIso() {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function minSnoozeTime() {
+  const now = new Date()
+  now.setMinutes(now.getMinutes() + 15)
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
+}
+
+const backButtonClass =
+  'inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
+
+function ReminderCard({
+  reminder,
+  canMinimize,
+  onMinimize,
+  handleRegister,
+  handleSnooze,
+  handlePostpone,
+}) {
+  const [view, setView] = useState('main')
+  const [snoozeTime, setSnoozeTime] = useState('')
+  const [postponeDate, setPostponeDate] = useState('')
+  const [loading, setLoading] = useState(false)
+
+  const { recurring } = reminder
+  const description = recurring?.description || 'Pago recurrente'
+  const amount = recurring?.amount
+  const currency = recurring?.currency || ''
+  const contactName = recurring?.contact?.name
+  const formattedDue = formatDueDate(reminder.due_date)
+  const amountText =
+    amount != null
+      ? `${Number(amount).toLocaleString('es-CU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`.trim()
+      : ''
+
+  const run = async (fn) => {
+    setLoading(true)
+    try {
+      await fn()
+    } finally {
+      setLoading(false)
+    }
+  }
+
+  const onRegister = () => run(() => handleRegister(reminder.id, reminder.recurring_id))
+  const onConfirmSnooze = () => {
+    if (!snoozeTime) return
+    return run(() => handleSnooze(reminder.id, buildSnoozeUntilIso(snoozeTime)))
+  }
+  const onConfirmPostpone = () => {
+    if (!postponeDate) return
+    return run(() => handlePostpone(reminder.id, postponeDate))
+  }
+
+  return (
+    <section
+      role="group"
+      aria-label={`Recordatorio de pago: ${description}`}
+      className="pointer-events-auto w-full shrink-0 rounded-2xl border border-warning/40 bg-card p-3 text-card-foreground shadow-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 lg:motion-safe:slide-in-from-bottom-0 lg:motion-safe:slide-in-from-right-4"
+    >
+      <div className="flex items-center gap-2.5">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warning/15">
+          <Bell className="h-[18px] w-[18px] text-warning" aria-hidden="true" />
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold leading-tight">Recordatorio de pago</p>
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">Vencía el {formattedDue}</p>
+        </div>
+        {canMinimize && (
+          <button
+            type="button"
+            onClick={onMinimize}
+            disabled={loading}
+            aria-label="Minimizar recordatorio"
+            title="Minimizar: queda en la campana"
+            className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            <ChevronDown className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
+        )}
+      </div>
+
+      <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium leading-snug">{description}</p>
+          {contactName && (
+            <p className="truncate text-xs text-muted-foreground">{contactName}</p>
+          )}
+        </div>
+        {amountText && (
+          <p className="shrink-0 text-sm font-semibold tabular-nums text-destructive">
+            − {amountText}
+          </p>
+        )}
+      </div>
+
+      {view === 'main' && (
+        <div className="mt-2.5 grid grid-cols-2 gap-2">
+          <Button
+            type="button"
+            className="col-span-2 h-10 w-full"
+            disabled={loading}
+            onClick={onRegister}
+          >
+            Registrar operación
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 w-full px-2"
+            disabled={loading}
+            aria-label="Aplazar recordatorio"
+            onClick={() => setView('snooze')}
+          >
+            <Clock className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            Aplazar
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-10 w-full px-2"
+            disabled={loading}
+            aria-label="Posponer a otro día del mes"
+            onClick={() => setView('postpone')}
+          >
+            <CalendarDays className="mr-1.5 h-4 w-4 shrink-0" aria-hidden="true" />
+            Posponer
+          </Button>
+        </div>
+      )}
+
+      {view === 'snooze' && (
+        <div className="mt-2.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <button type="button" className={backButtonClass} onClick={() => setView('main')} disabled={loading}>
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Volver
+            </button>
+            <label htmlFor={`snooze-time-${reminder.id}`} className="min-w-0 flex-1 text-xs font-medium">
+              ¿A qué hora te lo recordamos hoy?
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              id={`snooze-time-${reminder.id}`}
+              type="time"
+              min={minSnoozeTime()}
+              value={snoozeTime}
+              onChange={(e) => setSnoozeTime(e.target.value)}
+              className="h-10 min-w-0 flex-1"
+            />
+            <Button type="button" className="h-10 shrink-0" disabled={!snoozeTime || loading} onClick={onConfirmSnooze}>
+              Aplazar
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Te lo mostramos a esa hora, sin que tengas que recargar la app.
+          </p>
+        </div>
+      )}
+
+      {view === 'postpone' && (
+        <div className="mt-2.5 space-y-2">
+          <div className="flex items-center gap-2">
+            <button type="button" className={backButtonClass} onClick={() => setView('main')} disabled={loading}>
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Volver
+            </button>
+            <label htmlFor={`postpone-date-${reminder.id}`} className="min-w-0 flex-1 text-xs font-medium">
+              ¿A qué día del mes lo posponemos?
+            </label>
+          </div>
+          <div className="flex gap-2">
+            <Input
+              id={`postpone-date-${reminder.id}`}
+              type="date"
+              min={tomorrowIso()}
+              max={endOfMonthIso()}
+              value={postponeDate}
+              onChange={(e) => setPostponeDate(e.target.value)}
+              className="h-10 min-w-0 flex-1"
+            />
+            <Button type="button" className="h-10 shrink-0" disabled={!postponeDate || loading} onClick={onConfirmPostpone}>
+              Posponer
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Para cambiar el día en <strong>todos los meses</strong>, edita el registro repetido desde Finanzas.
+          </p>
+        </div>
+      )}
+    </section>
+  )
+}
+
+/**
+ * Aviso accionable NO bloqueante de pagos por registrar. Vive en el shell, así que
+ * persiste entre rutas y deja operar la app mientras está a la vista.
+ *  - Desktop: tarjetas flotantes arriba a la derecha.
+ *  - Móvil: hoja inferior por encima del bottom nav.
+ * Sin temporizador: solo se cierra con Registrar / Aplazar / Posponer. «Minimizar» lo
+ * oculta y lo deja en la campana (sigue pendiente; no toca la base de datos).
+ * Apila hasta MAX_STACKED_REMINDERS; el resto se resume en «+N más».
+ */
+export function RecurringReminderAlert({
+  queue = [],
+  handleRegister,
+  handleSnooze,
+  handlePostpone,
+  centerAvailable = false,
+  onOpenCenter,
+}) {
+  const [minimized, setMinimized] = useState(() => new Set())
+
+  // Tocar el aviso «Pago por registrar» en la campana vuelve a mostrar los minimizados.
+  useEffect(() => {
+    const reopen = () => setMinimized((prev) => (prev.size === 0 ? prev : new Set()))
+    window.addEventListener(REMINDERS_REOPEN_EVENT, reopen)
+    return () => window.removeEventListener(REMINDERS_REOPEN_EVENT, reopen)
+  }, [])
+
+  const visible = queue.filter((r) => !minimized.has(reminderViewKey(r)))
+  if (visible.length === 0) return null
+
+  const shown = visible.slice(0, MAX_STACKED_REMINDERS)
+  const extra = visible.length - shown.length
+
+  const minimize = (reminder) =>
+    setMinimized((prev) => new Set(prev).add(reminderViewKey(reminder)))
+
+  return (
+    <div
+      role="region"
+      aria-label="Recordatorios de pago"
+      className={[
+        'pointer-events-none fixed z-50 flex flex-col gap-2 overflow-y-auto overscroll-contain',
+        // Móvil: hoja inferior sobre el bottom nav, respetando el área segura.
+        'inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] mx-auto max-h-[min(60dvh,32rem)] max-w-md',
+        // Desktop: arriba a la derecha.
+        'lg:inset-x-auto lg:bottom-auto lg:right-4 lg:top-4 lg:mx-0 lg:max-h-[calc(100dvh-2rem)] lg:w-[22rem]',
+      ].join(' ')}
+    >
+      {shown.map((reminder) => (
+        <ReminderCard
+          key={reminder.id}
+          reminder={reminder}
+          canMinimize={centerAvailable}
+          onMinimize={() => minimize(reminder)}
+          handleRegister={handleRegister}
+          handleSnooze={handleSnooze}
+          handlePostpone={handlePostpone}
+        />
+      ))}
+      {extra > 0 &&
+        (centerAvailable && onOpenCenter ? (
+          <button
+            type="button"
+            onClick={onOpenCenter}
+            className="pointer-events-auto h-9 shrink-0 self-center rounded-full border border-warning/40 bg-card px-4 text-xs font-semibold text-foreground shadow-lg transition-colors hover:bg-muted"
+          >
+            +{extra} más · ver en la campana
+          </button>
+        ) : (
+          <p className="pointer-events-auto shrink-0 self-center rounded-full border border-warning/40 bg-card px-4 py-2 text-xs font-semibold text-muted-foreground shadow-lg">
+            +{extra} más
+          </p>
+        ))}
+    </div>
+  )
+}

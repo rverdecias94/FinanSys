@@ -2,8 +2,22 @@ import { todayLocalIso } from '@/utils/dailyFxReminder'
 
 /**
  * Lógica pura del recordatorio de pago en tiempo real.
- * El hook `useRecurringReminders` la usa para saber cuándo volver a mostrar el modal.
+ * El hook `useRecurringReminders` la usa para saber cuándo volver a mostrar el aviso.
  */
+
+/** Evento global: pide volver a mostrar los avisos de pago que se minimizaron. */
+export const REMINDERS_REOPEN_EVENT = 'gestia:reminders-reopen'
+
+/** Cuántas tarjetas se apilan a la vez; el resto se resume como "+N más". */
+export const MAX_STACKED_REMINDERS = 3
+
+/**
+ * Identidad visible de un recordatorio. Cambia cuando vuelve tras aplazarlo o posponerlo,
+ * así un aviso minimizado reaparece solo cuando de verdad vuelve a tocar.
+ */
+export function reminderViewKey(r) {
+  return `${r.id}|${r.snooze_until || ''}|${r.postponed_to || ''}`
+}
 
 /**
  * "HH:mm" elegida por el usuario (hora local de hoy) → instante absoluto ISO (UTC).

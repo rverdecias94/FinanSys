@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { Link } from 'react-router-dom'
-import { BellOff, CheckCheck, Settings2, Volume2, VolumeX } from 'lucide-react'
+import { BellOff, CheckCheck, ExternalLink, Settings2, Volume2, VolumeX } from 'lucide-react'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useNotifications } from '@/context/NotificationsContext'
@@ -119,16 +119,26 @@ export function NotificationPanel({ onNavigate }) {
             className="ml-1 h-5 w-9 [&>span]:h-4 [&>span]:w-4 data-[state=checked]:[&>span]:translate-x-4"
           />
         </label>
-        {canConfigure && (
+        <div className="flex shrink-0 items-center gap-0.5">
           <Link
-            to="/notificaciones?tab=preferencias"
+            to="/notificaciones"
             onClick={() => onNavigate?.()}
             className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
           >
-            <Settings2 className="h-4 w-4" aria-hidden="true" />
-            Ajustes
+            <ExternalLink className="h-4 w-4" aria-hidden="true" />
+            Ver todo
           </Link>
-        )}
+          {canConfigure && (
+            <Link
+              to="/notificaciones?tab=preferencias"
+              onClick={() => onNavigate?.()}
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+            >
+              <Settings2 className="h-4 w-4" aria-hidden="true" />
+              Ajustes
+            </Link>
+          )}
+        </div>
       </div>
     </div>
   )
