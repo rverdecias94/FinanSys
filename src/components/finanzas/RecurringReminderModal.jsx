@@ -123,7 +123,7 @@ export function RecurringReminderModal({
                     )}
                   </DialogTitle>
                   <DialogDescription className="mt-0.5 text-xs">
-                    Vencía el {formattedDue}
+                    Vence hoy {formattedDue}
                   </DialogDescription>
                 </div>
               </div>
