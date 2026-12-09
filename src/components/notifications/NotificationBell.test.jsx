@@ -69,4 +69,13 @@ describe('NotificationBell', () => {
     expect(screen.getByText('Todo al día')).toBeTruthy()
     expect(screen.getByRole('button', { name: /Marcar todo leído/ }).disabled).toBe(true)
   })
+
+  it('usa el estado compartido del panel: se abre desde fuera (p. ej. «+N más») y avisa al cerrar', () => {
+    const setPanelOpen = vi.fn()
+    renderBell({ panelOpen: true, setPanelOpen })
+    expect(screen.getByText('Todo al día')).toBeTruthy()
+    expect(screen.getByRole('link', { name: /Ver todo/ }).getAttribute('href')).toBe('/notificaciones')
+    fireEvent.click(screen.getByRole('link', { name: /Ver todo/ }))
+    expect(setPanelOpen).toHaveBeenCalledWith(false)
+  })
 })

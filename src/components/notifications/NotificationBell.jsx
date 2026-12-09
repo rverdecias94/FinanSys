@@ -1,16 +1,18 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react'
 import { Bell } from 'lucide-react'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Popover, PopoverTrigger } from '@/components/ui/popover'
 import { Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useIsMobile } from '@/hooks/useIsMobile'
 import { useNotifications } from '@/context/NotificationsContext'
 import { formatBadgeCount } from '@/utils/notificationTypes'
 import { cn } from '@/lib/utils'
 import { NotificationPanel } from './NotificationPanel'
+import { NotificationPopoverContent } from './NotificationPopoverContent'
 
 /**
- * Campana con contador. Móvil (<640 px): hoja inferior. Desktop: popover.
+ * Campana con contador del header móvil/tablet (en desktop el acceso es el ítem «Notificaciones»
+ * del sidebar). Móvil (<640 px): hoja inferior. Tablet: popover.
  * Se oculta sola si el centro de notificaciones aún no existe en la base de datos.
  */
 export function NotificationBell({
@@ -19,9 +21,12 @@ export function NotificationBell({
   align = 'end',
   size = 'h-10 w-10',
 }) {
-  const { available, unreadCount } = useNotifications()
+  const { available, unreadCount, panelOpen, setPanelOpen } = useNotifications()
   const isMobile = useIsMobile(640)
-  const [open, setOpen] = useState(false)
+  // Estado compartido con el sidebar y el «+N más» del aviso de pagos; propio si no hay contexto.
+  const [localOpen, setLocalOpen] = useState(false)
+  const open = panelOpen ?? localOpen
+  const setOpen = setPanelOpen ?? setLocalOpen
 
   if (!available) return null
 
@@ -68,15 +73,7 @@ export function NotificationBell({
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
-      <PopoverContent
-        side={side}
-        align={align}
-        sideOffset={8}
-        collisionPadding={12}
-        className="flex max-h-[min(34rem,calc(100dvh-6rem))] w-[min(24rem,calc(100vw-1.5rem))] flex-col overflow-hidden rounded-2xl bg-background p-0"
-      >
-        <NotificationPanel onNavigate={() => setOpen(false)} />
-      </PopoverContent>
+      <NotificationPopoverContent side={side} align={align} onNavigate={() => setOpen(false)} />
     </Popover>
   )
 }
