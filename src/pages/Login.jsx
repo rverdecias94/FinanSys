@@ -48,7 +48,8 @@ export default function Login() {
       setEmail(location.state.email)
     }
     if (location.state?.notice) {
-      toast.info(location.state.notice, { duration: 8000 })
+      // id fijo: en dev, StrictMode ejecuta el efecto dos veces y el aviso salía repetido.
+      toast.info(location.state.notice, { id: 'auth-notice', duration: 8000 })
       navigate(location.pathname, { replace: true, state: {} })
     }
   }, [location.state, location.pathname, navigate])

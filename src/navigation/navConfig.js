@@ -12,7 +12,7 @@ export const NAV_GROUPS = [
     id: 'inicio',
     label: null,
     items: [
-      { to: '/', label: 'Panel General', icon: ChartArea },
+      { to: '/', label: 'Panel General', icon: ChartArea, permission: 'dashboard.view' },
     ],
   },
   {
@@ -169,7 +169,7 @@ export function visibleGroupItems(group, ctx) {
 /** Tabs del bottom nav móvil: Inicio + 4 categorías (sin «Más»). */
 export function mobileCategoryTabs() {
   return [
-    { id: 'inicio', to: '/', label: 'Inicio', icon: ChartArea, end: true, match: (p) => p === '/' },
+    { id: 'inicio', to: '/', label: 'Inicio', icon: ChartArea, end: true, permission: 'dashboard.view', match: (p) => p === '/' },
     ...NAV_GROUPS.filter((g) => g.mobileTo).map((g) => ({
       id: g.id,
       to: g.mobileTo,

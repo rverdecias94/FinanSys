@@ -29,6 +29,7 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import BrandLogo from '@/components/BrandLogo'
 import { MobileBottomNav } from '@/components/navigation/MobileBottomNav'
+import { ThemeToggle, useThemeScopeSync } from '@/components/navigation/ThemeToggle'
 import { NAV_GROUPS, groupContainsPath, isSingleRouteGroup, visibleGroupItems } from '@/navigation/navConfig'
 import { usePermissions } from '@/context/PermissionContext'
 import { useRepairRecurringPostings } from '@/hooks/useRepairRecurringPostings'
@@ -168,7 +169,8 @@ function SidebarLayoutContent() {
   const { hasPermission, loading: permissionsLoading } = usePermissions()
   const navCtx = { isOwner, hasPermission, permissionsLoading }
   useRepairRecurringPostings()
-  const email = session?.user?.email || 'Usuario Local'
+  useThemeScopeSync()
+  const email =session?.user?.email || 'Usuario Local'
   const mainRef = useRef(null)
   useEnsureMonthlyPeriodLock()
   const {
@@ -452,6 +454,7 @@ function SidebarLayoutContent() {
             </nav>
 
             <div className="mt-auto flex w-full flex-col items-center gap-1 border-t border-border pt-2">
+              <ThemeToggle size="h-10 w-10" />
               <SidebarTooltip label="Cerrar sesión">
                 <Button
                   variant="ghost"
@@ -496,6 +499,7 @@ function SidebarLayoutContent() {
                   {email}
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
+                  <ThemeToggle size="h-8 w-8" />
                   <Button variant="ghost" size="icon" onClick={handleLogout} className="h-8 w-8 shrink-0" aria-label="Cerrar sesión">
                     <LogOut className="w-4 h-4" />
                   </Button>
@@ -552,6 +556,7 @@ function SidebarLayoutContent() {
             {isCompact && (
               <div className="-mr-1 flex items-center gap-0.5">
                 <NotificationBell side="bottom" align="end" size="h-9 w-9" />
+                <ThemeToggle />
                 <button
                   type="button"
                   onClick={handleLogout}

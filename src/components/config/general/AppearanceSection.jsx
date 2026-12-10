@@ -17,7 +17,7 @@ export function AppearanceSection({ isOwner, themeLabel, themeValue, onTheme, fo
         <div className="grid gap-4 lg:grid-cols-2">
           <div className="space-y-2">
             <Label>Modo</Label>
-            <Select value={themeValue} onValueChange={onTheme} disabled={!isOwner}>
+            <Select value={themeValue} onValueChange={onTheme}>
               <SelectTrigger>
                 <SelectValue placeholder="Selecciona" />
               </SelectTrigger>
@@ -48,7 +48,7 @@ export function AppearanceSection({ isOwner, themeLabel, themeValue, onTheme, fo
             </div>
           </div>
         </div>
-        {!isOwner && <p className="text-xs text-muted-foreground">Solo el propietario puede modificar la apariencia.</p>}
+        {!isOwner && <p className="text-xs text-muted-foreground">El modo claro/oscuro es personal (se guarda en este dispositivo para tu usuario y rol). El resto de la apariencia solo la modifica el propietario.</p>}
       </CardContent>
     </Card>
   )

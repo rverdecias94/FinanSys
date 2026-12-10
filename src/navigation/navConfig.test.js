@@ -128,3 +128,19 @@ describe('grupo de una sola ruta', () => {
     expect(isSingleRouteGroup(group('cuenta'), editorCtx)).toBe(false)
   })
 })
+
+describe('Cajero (solo pos.use)', () => {
+  const cajeroCtx = { isOwner: false, hasPermission: (code) => code === 'pos.use' }
+
+  it('no ve Panel General ni la pestaña Inicio, y sí el Mostrador', () => {
+    expect(visibleGroupItems(group('inicio'), cajeroCtx)).toEqual([])
+    expect(isNavItemVisible(mobileCategoryTabs()[0], cajeroCtx)).toBe(false)
+    const all = NAV_GROUPS.flatMap((g) => visibleGroupItems(g, cajeroCtx).map((i) => i.to))
+    expect(all).toEqual(['/mostrador'])
+  })
+
+  it('el titular y quien tiene dashboard.view siguen viendo Panel General', () => {
+    expect(visibleGroupItems(group('inicio'), { isOwner: true })).toHaveLength(1)
+    expect(visibleGroupItems(group('inicio'), editorCtx)).toHaveLength(1)
+  })
+})
