@@ -143,7 +143,9 @@ export default function App() {
                     <Route path="/cuenta" element={<Navigate to="/cuenta/negocio" replace />} />
 
                     <Route path="/mi-tienda" element={<MiTiendaPage />} />
-                    <Route path="/mostrador" element={<MostradorPage />} />
+                    <Route path="/mostrador" element={<ProtectedRoute requiredPermission="pos.use" />}>
+                      <Route index element={<MostradorPage />} />
+                    </Route>
 
                     <Route path="/admin/planes" element={<ProtectedRoute systemAdminOnly />}>
                       <Route index element={<AdminPlans />} />

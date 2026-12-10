@@ -83,7 +83,7 @@ export const NAV_GROUPS = [
     mobileIcon: ShoppingCart,
     mobileDescription: 'Punto de venta Élite',
     items: [
-      { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, ownerOnly: true, hint: 'Cobra ventas en persona' },
+      { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
     ],
   },
   {

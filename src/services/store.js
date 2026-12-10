@@ -61,6 +61,27 @@ export async function registerCounterSale({ payload, items, overrides, clientUui
   return data
 }
 
+// Contexto del POS (catálogo a la venta + cajas + caja de ingresos): lectura acotada por
+// pos.use. Un Cajero no tiene SELECT sobre products/accounts, por eso va por RPC.
+export async function getPosContext() {
+  const { data, error } = await supabase.rpc('pos_get_context')
+  if (error) throw error
+  return data || { products: [], accounts: [], income_accounts: {}, business_name: null }
+}
+
+// Cierre de turno (solo lectura): totales por caja/moneda y últimas ventas del día.
+// `since` = instante ISO de inicio del turno (opcional); `all` = todo el mostrador
+// (la RPC solo lo respeta con finanzas.view; si no, devuelve solo las ventas propias).
+export async function getPosShiftReport({ date, since = null, all = false }) {
+  const { data, error } = await supabase.rpc('pos_shift_report', {
+    p_date: date,
+    p_since: since,
+    p_all: all,
+  })
+  if (error) throw error
+  return data || { scope: 'mine', date, totals: [], sales: [] }
+}
+
 // Rechazar un pedido: solo cambia el estado, sin tocar Finanzas ni stock.
 export async function rejectStoreOrder(orderId) {
   const { data, error } = await supabase.rpc('set_catalog_order_status', {
