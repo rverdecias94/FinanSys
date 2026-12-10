@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Banknote, CheckCircle2, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  Banknote, CheckCircle2, ClipboardList, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
   Search, ShoppingCart, Trash2, UserRound, Wallet, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -13,12 +13,13 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useBusiness } from '@/context/BusinessContext'
+import { usePermissions } from '@/context/PermissionContext'
 import { useFxGate } from '@/context/FxGateContext'
 import { useSubscription } from '@/context/SubscriptionContext'
-import { supabase } from '@/config/supabase'
+import ShiftPanel from '@/components/mostrador/ShiftPanel'
 import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
-import { getStoreSettings, listStoreAccounts, registerCounterSale } from '@/services/store'
+import { getPosContext, registerCounterSale } from '@/services/store'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
   buildCounterSaleArgs, buildLines, changeFor, defaultAccountId, findProductByCode, maxQty, setLineQty,
@@ -205,7 +206,7 @@ function CustomerPicker({ businessId, customer, onChange }) {
 
 function TicketPanel({
   lines, totals, onQty, onClear, businessId,
-  customer, onCustomer, note, onNote,
+  customer, onCustomer, canPickCustomer, note, onNote,
   accounts, accountByCurrency, onAccount, panelRef, onCheckout,
 }) {
   const count = lines.reduce((n, l) => n + l.quantity, 0)
@@ -279,10 +280,13 @@ function TicketPanel({
         )}
 
         <div className="space-y-4 border-t pt-4">
-          <div className="space-y-1.5">
-            <Label htmlFor="pos-customer" className="text-xs font-medium text-muted-foreground">Cliente (opcional)</Label>
-            <CustomerPicker businessId={businessId} customer={customer} onChange={onCustomer} />
-          </div>
+          {/* Los clientes salen de Contactos (finanzas.view): un Cajero con solo pos.use no los ve. */}
+          {canPickCustomer && (
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-customer" className="text-xs font-medium text-muted-foreground">Cliente (opcional)</Label>
+              <CustomerPicker businessId={businessId} customer={customer} onChange={onCustomer} />
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <Label htmlFor="pos-note" className="text-xs font-medium text-muted-foreground">Nota (opcional)</Label>
@@ -559,7 +563,8 @@ function ReceiptDialog({ receipt, onClose }) {
 }
 
 export default function MostradorPage() {
-  const { businessId, isOwner } = useBusiness()
+  const { businessId } = useBusiness()
+  const { isOwner, hasPermission } = usePermissions()
   const { subscription } = useSubscription()
   const [search, setSearch] = useState('')
   const [scan, setScan] = useState('')
@@ -570,6 +575,7 @@ export default function MostradorPage() {
   const [checkout, setCheckout] = useState(null) // { uuid } mientras el cobro está abierto
   const [paying, setPaying] = useState(false)
   const [receipt, setReceipt] = useState(null)
+  const [shiftOpen, setShiftOpen] = useState(false)
   const scanRef = useRef(null)
   const ticketRef = useRef(null)
   const queryClient = useQueryClient()
@@ -577,37 +583,16 @@ export default function MostradorPage() {
 
   const isElite = subscription?.plan_id === 'ultra'
 
-  const productsQuery = useQuery({
-    queryKey: ['pos-products', businessId],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from('products')
-        .select('id, name, category, unit_price, currency, stock, stock_unit, sku, barcode')
-        .eq('user_id', businessId)
-        .eq('is_for_sale', true)
-        .order('name')
-        .limit(500)
-      if (error) throw error
-      return data || []
-    },
-    enabled: Boolean(businessId && isOwner && isElite),
+  // Una sola lectura acotada por pos.use (un Cajero no tiene SELECT directo sobre products/accounts).
+  const contextQuery = useQuery({
+    queryKey: ['pos-context', businessId],
+    queryFn: getPosContext,
+    enabled: Boolean(businessId && isElite),
   })
+  const accounts = useMemo(() => contextQuery.data?.accounts || [], [contextQuery.data])
+  const incomeAccounts = contextQuery.data?.income_accounts
 
-  // Cajas de ingreso: mismas fuentes que «Mi Tienda → Caja de ingresos».
-  const accountsQuery = useQuery({
-    queryKey: ['store-accounts', businessId],
-    queryFn: () => listStoreAccounts(businessId),
-    enabled: Boolean(businessId && isOwner && isElite),
-  })
-  const settingsQuery = useQuery({
-    queryKey: ['pos-store-settings', businessId],
-    queryFn: () => getStoreSettings(businessId),
-    enabled: Boolean(businessId && isOwner && isElite),
-  })
-  const accounts = useMemo(() => accountsQuery.data || [], [accountsQuery.data])
-  const incomeAccounts = settingsQuery.data?.store_income_accounts
-
-  const products = useMemo(() => productsQuery.data || [], [productsQuery.data])
+  const products = useMemo(() => contextQuery.data?.products || [], [contextQuery.data])
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase()
     if (!term) return products
@@ -697,14 +682,15 @@ export default function MostradorPage() {
         label,
         customer,
         note,
-        businessName: settingsQuery.data?.store_name,
+        businessName: contextQuery.data?.business_name,
       })
       setReceipt({ ...doc, customerPhone: customer?.phone || '' })
       setCheckout(null)
       clearTicket()
       // La venta tocó stock, finanzas y cajas: refresca esas vistas (igual que aceptar un pedido de tienda).
-      queryClient.invalidateQueries({ queryKey: ['pos-products', businessId] })
+      queryClient.invalidateQueries({ queryKey: ['pos-context', businessId] })
       queryClient.invalidateQueries({ queryKey: ['store-products', businessId] })
+      queryClient.invalidateQueries({ queryKey: ['pos-shift'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['products'] })
@@ -716,19 +702,11 @@ export default function MostradorPage() {
       }
       // Stock cambiado desde otro sitio: recarga el catálogo para ver lo real.
       if (err?.code === '23514' || err?.code === 'P0001' || err?.code === 'P0002') {
-        queryClient.invalidateQueries({ queryKey: ['pos-products', businessId] })
+        queryClient.invalidateQueries({ queryKey: ['pos-context', businessId] })
       }
     } finally {
       setPaying(false)
     }
-  }
-
-  if (!isOwner) {
-    return (
-      <div className="flex h-64 items-center justify-center px-4 text-center">
-        <p className="text-muted-foreground">Solo el propietario puede usar el mostrador.</p>
-      </div>
-    )
   }
 
   if (!isElite) return <EliteUpsell />
@@ -742,6 +720,18 @@ export default function MostradorPage() {
           </div>
           Mostrador
         </h1>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 gap-1.5"
+            onClick={() => setShiftOpen(true)}
+          >
+            <ClipboardList className="h-4 w-4" aria-hidden="true" />
+            <span className="hidden sm:inline">Cierre de turno</span>
+            <span className="sm:hidden">Turno</span>
+          </Button>
         {lines.length > 0 && (
           <Button
             type="button"
@@ -753,6 +743,7 @@ export default function MostradorPage() {
             Ver ticket · {lines.reduce((n, l) => n + l.quantity, 0)}
           </Button>
         )}
+        </div>
       </div>
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
@@ -795,14 +786,14 @@ export default function MostradorPage() {
             </div>
           </div>
 
-          {productsQuery.isLoading ? (
+          {contextQuery.isLoading ? (
             <div className="flex h-40 items-center justify-center">
               <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
             </div>
-          ) : productsQuery.isError ? (
+          ) : contextQuery.isError ? (
             <div className="space-y-2 rounded-xl border border-dashed py-10 text-center">
               <p className="text-sm text-destructive">No se pudieron cargar los productos.</p>
-              <Button variant="outline" size="sm" onClick={() => productsQuery.refetch()}>Reintentar</Button>
+              <Button variant="outline" size="sm" onClick={() => contextQuery.refetch()}>Reintentar</Button>
             </div>
           ) : products.length === 0 ? (
             <div className="rounded-xl border border-dashed px-4 py-12 text-center">
@@ -835,6 +826,7 @@ export default function MostradorPage() {
           businessId={businessId}
           customer={customer}
           onCustomer={setCustomer}
+          canPickCustomer={isOwner || hasPermission('finanzas.view')}
           note={note}
           onNote={setNote}
           accounts={accounts}
@@ -856,6 +848,7 @@ export default function MostradorPage() {
         onConfirm={confirmPayment}
       />
       <ReceiptDialog receipt={receipt} onClose={() => { setReceipt(null); scanRef.current?.focus() }} />
+      <ShiftPanel open={shiftOpen} onOpenChange={setShiftOpen} businessId={businessId} />
     </div>
   )
 }
