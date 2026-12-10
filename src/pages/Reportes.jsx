@@ -154,7 +154,7 @@ const Reportes = () => {
   // Flujo registrado (Q5/E2): entradas/salidas por fecha de transacción (cualquier status).
   const { data: cashTotals, isLoading: recordedLoading } = useQuery({
     queryKey: ['cashflow', 'recorded', effectiveUserId, dateFilter?.startDate, dateFilter?.endDate],
-    queryFn: () => getFilteredTotals({ from: dateFilter?.startDate, to: dateFilter?.endDate, userId, businessId }),
+    queryFn: () => getFilteredTotals({ from: dateFilter?.startDate, to: dateFilter?.endDate, userId, businessId, excludeFx: true }),
     enabled: listingsEnabled && canViewFinanzas
   })
   const recordedFlow = buildCashFlow(cashTotals)
@@ -162,7 +162,7 @@ const Reportes = () => {
   // Flujo liquidado (E2): abonos por paid_at + altas al contado sin ledger.
   const { data: settledSources, isLoading: settledLoading } = useQuery({
     queryKey: ['cashflow', 'settled', effectiveUserId, dateFilter?.startDate, dateFilter?.endDate],
-    queryFn: () => fetchSettledCashSources({ from: dateFilter?.startDate, to: dateFilter?.endDate, userId, businessId }),
+    queryFn: () => fetchSettledCashSources({ from: dateFilter?.startDate, to: dateFilter?.endDate, userId, businessId, excludeFx: true }),
     enabled: listingsEnabled && canViewFinanzas && cashBasis === 'settled'
   })
   const settledFlow = settledSources
@@ -282,7 +282,8 @@ const Reportes = () => {
       from: dateFilter?.startDate,
       to: dateFilter?.endDate,
       userId,
-      businessId
+      businessId,
+      excludeFx: true
     })
 
     const data = rows.map(t => ({
@@ -384,9 +385,9 @@ const Reportes = () => {
       const asDoc = { asLegacy: false }
 
       if (type === 'finanzas') {
-        const rows = await fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId })
+        const rows = await fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId, excludeFx: true })
         const prev = getPreviousRange(dateFilter)
-        const prevRows = await fetchTransactionsForExport({ from: prev.startDate, to: prev.endDate, userId, businessId })
+        const prevRows = await fetchTransactionsForExport({ from: prev.startDate, to: prev.endDate, userId, businessId, excludeFx: true })
         doc = buildReport('finanzas', {
           ...common,
           transactions: rows,
@@ -410,7 +411,7 @@ const Reportes = () => {
         fname = `informe_inventario_${dateFilter?.type}`
       } else if (type === 'executive') {
         const [tx, mov, inv] = await Promise.all([
-          fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId }),
+          fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId, excludeFx: true }),
           fetchMovementsForExport({ startDate: dateFilter.startDate, endDate: dateFilter.endDate, userId, businessId }),
           fetchInventorySummaryForExport(),
         ])
@@ -442,7 +443,7 @@ const Reportes = () => {
       } else if (type === 'reconcile') {
         // E7: venta–stock–cobro + rotación valorizada. Pagos del período + paid_amount como respaldo.
         const [tx, mov, settled] = await Promise.all([
-          fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId }),
+          fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId, excludeFx: true }),
           fetchMovementsForReporting({
             startDate: dateFilter.startDate,
             endDate: dateFilter.endDate,
@@ -450,7 +451,7 @@ const Reportes = () => {
             businessId,
             scope: 'through_end',
           }),
-          fetchSettledCashSources({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId }),
+          fetchSettledCashSources({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId, excludeFx: true }),
         ])
         doc = buildReport('reconcile', {
           ...common,
@@ -462,8 +463,8 @@ const Reportes = () => {
       } else if (type === 'global') {
         const prev = getPreviousRange(dateFilter)
         const [tx, prevTx, mov, inv] = await Promise.all([
-          fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId }),
-          fetchTransactionsForExport({ from: prev.startDate, to: prev.endDate, userId, businessId }),
+          fetchTransactionsForExport({ from: dateFilter.startDate, to: dateFilter.endDate, userId, businessId, excludeFx: true }),
+          fetchTransactionsForExport({ from: prev.startDate, to: prev.endDate, userId, businessId, excludeFx: true }),
           fetchMovementsForExport({ startDate: dateFilter.startDate, endDate: dateFilter.endDate, userId, businessId }),
           fetchInventorySummaryForExport()
         ])
@@ -888,7 +889,8 @@ const Reportes = () => {
                         userId,
                         businessId,
                         page,
-                        pageSize
+                        pageSize,
+                        excludeFx: true
                       })}
                       enabled={listingsEnabled}
                       onMeta={({ count }) => setFinanceCount(count)}

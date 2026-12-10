@@ -282,8 +282,13 @@ export async function updateTransaction(transactionId, payload, userId, business
   })
 }
 
+// Categoría de los asientos de «Cambio de moneda» del Mostrador (cobro en otra moneda):
+// mueven las cajas pero no son ingresos/gastos del negocio, así que Reportes los excluye.
+export const FX_CATEGORY = 'Cambio de moneda'
+const withoutFxCategory = (q) => q.or(`category.is.null,category.neq."${FX_CATEGORY}"`)
+
 export async function listTransactions({
-  from, to, category, type, currency, contactId, userId, businessId, limit, page, pageSize,
+  from, to, category, type, currency, contactId, userId, businessId, limit, page, pageSize, excludeFx = false,
 }) {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
@@ -310,6 +315,7 @@ export async function listTransactions({
   if (type) q = q.eq('type', type)
   if (currency) q = q.eq('currency', currency)
   if (contactId) q = q.eq('contact_id', contactId)
+  if (excludeFx) q = withoutFxCategory(q)
 
   const { data, error, count } = await q
   if (error) throw error
@@ -458,11 +464,11 @@ export async function setPeriodLock(through, userId) {
 }
 
 export async function fetchTransactionsForExport({
-  from, to, category, type, currency, contactId, userId, businessId,
+  from, to, category, type, currency, contactId, userId, businessId, excludeFx = false,
 }) {
   const pageSize = 1000
   const first = await listTransactions({
-    from, to, category, type, currency, contactId, userId, businessId, page: 1, pageSize,
+    from, to, category, type, currency, contactId, userId, businessId, page: 1, pageSize, excludeFx,
   })
   const initialRows = first?.data || []
   const count = Number(first?.count || 0)
@@ -475,7 +481,7 @@ export async function fetchTransactionsForExport({
   const rows = [...initialRows]
   for (let page = 2; page <= totalPages; page++) {
     const res = await listTransactions({
-      from, to, category, type, currency, contactId, userId, businessId, page, pageSize,
+      from, to, category, type, currency, contactId, userId, businessId, page, pageSize, excludeFx,
     })
     rows.push(...(res?.data || []))
   }
@@ -566,6 +572,7 @@ function buildFilteredTransactionQuery({
   businessId,
   excludeVoided = false,
   incomeAndExpenseOnly = false,
+  excludeFx = false,
 }) {
   let q = supabase
     .from('transactions')
@@ -580,6 +587,7 @@ function buildFilteredTransactionQuery({
   if (type) q = q.eq('type', type)
   if (currency) q = q.eq('currency', currency)
   if (contactId) q = q.eq('contact_id', contactId)
+  if (excludeFx) q = withoutFxCategory(q)
 
   return q
 }
@@ -642,7 +650,7 @@ export function computeTotals(rows) {
  * Abonos por paid_at + candidatos a alta al contado (paid sin ledger).
  * No usa paid_amount como movimiento de caja (es caché).
  */
-export async function fetchSettledCashSources({ from, to, userId, businessId } = {}) {
+export async function fetchSettledCashSources({ from, to, userId, businessId, excludeFx = false } = {}) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
 
   let payQ = supabase
@@ -670,6 +678,7 @@ export async function fetchSettledCashSources({ from, to, userId, businessId } =
     .in('type', ['income', 'expense'])
   if (from) txQ = txQ.gte('date', from)
   if (to) txQ = txQ.lte('date', to)
+  if (excludeFx) txQ = withoutFxCategory(txQ)
 
   const { data: paidTxs, error: txErr } = await txQ
   if (txErr) throw txErr
