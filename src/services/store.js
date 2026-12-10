@@ -63,10 +63,15 @@ export async function registerCounterSale({ payload, items, overrides, clientUui
 
 // Contexto del POS (catálogo a la venta + cajas + caja de ingresos): lectura acotada por
 // pos.use. Un Cajero no tiene SELECT sobre products/accounts, por eso va por RPC.
-export async function getPosContext() {
-  const { data, error } = await supabase.rpc('pos_get_context')
+// `date` (YYYY-MM-DD local) fija el día de las tasas: devuelve fx.cup_per_unit (CUP por 1 unidad)
+// y fx.missing (monedas activas sin tasa de ese día). El Cajero no lee exchange_rates por RLS.
+export async function getPosContext(date = null) {
+  const { data, error } = await supabase.rpc('pos_get_context', { p_date: date })
   if (error) throw error
-  return data || { products: [], accounts: [], income_accounts: {}, business_name: null }
+  return data || {
+    products: [], accounts: [], income_accounts: {}, business_name: null,
+    fx: { date, currencies: [], cup_per_unit: {}, missing: [] },
+  }
 }
 
 // Cierre de turno (solo lectura): totales por caja/moneda y últimas ventas del día.

@@ -84,7 +84,7 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
           <DialogHeader>
             <DialogTitle>Cierre de turno</DialogTitle>
             <DialogDescription>
-              Ventas cobradas en el mostrador hoy. Úsalo para cuadrar el efectivo de cada caja.
+              Movimiento de cada caja por las ventas de hoy (incluye los vueltos en CUP de los cobros en otra moneda). Úsalo para cuadrar el efectivo.
             </DialogDescription>
           </DialogHeader>
 
@@ -130,7 +130,7 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
                     <div key={`${t.account_id}-${t.currency}`} className="rounded-xl border bg-card p-3">
                       <div className="flex items-baseline justify-between gap-3">
                         <p className="min-w-0 truncate text-sm font-semibold">{t.account_name}</p>
-                        <Money value={t.total} currency={t.currency} className="shrink-0 text-lg font-bold text-success" />
+                        <Money value={t.total} currency={t.currency} className={`shrink-0 text-lg font-bold ${Number(t.total) < 0 ? 'text-destructive' : 'text-success'}`} />
                       </div>
                       <div className="mt-1 flex flex-wrap justify-between gap-x-4 text-xs text-muted-foreground">
                         <span>Efectivo: <Money value={t.cash_total} currency={t.currency} className="font-medium text-foreground" /></span>
@@ -172,6 +172,14 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
                             )}
                           </p>
                           <p className="truncate text-xs text-muted-foreground">{ticketItemsText(t.description)}</p>
+                          {t.payCurrency && t.payTendered != null && (
+                            <p className="text-xs text-muted-foreground">
+                              Pagó <Money value={t.payTendered} currency={t.payCurrency} className="font-medium text-foreground" />
+                              {t.changeCup != null && (
+                                <> · vuelto <Money value={t.changeCup} currency="CUP" className="font-medium text-foreground" /></>
+                              )}
+                            </p>
+                          )}
                         </div>
                         <div className="flex shrink-0 flex-col items-end gap-1.5">
                           <div className="text-right text-sm font-semibold">

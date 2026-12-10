@@ -22,8 +22,8 @@ import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { getPosContext, registerCounterSale } from '@/services/store'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
-  buildCounterSaleArgs, buildLines, changeFor, defaultAccountId, findProductByCode, maxQty, setLineQty,
-  totalsByCurrency,
+  buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
+  findProductByCode, isCrossPayment, maxQty, setLineQty, totalsByCurrency,
 } from '@/utils/posTicket'
 import {
   buildReceipt, downloadPosReceiptPdf, receiptText, whatsappShareUrl,
@@ -347,16 +347,25 @@ const METHODS = [
 ]
 
 function CheckoutDialog({
-  open, busy, totals, accounts, accountByCurrency, customer, onClose, onConfirm,
+  open, busy, totals, accounts, accountByCurrency, customer, fx, onClose, onConfirm,
 }) {
   const [method, setMethod] = useState('cash')
   const [label, setLabel] = useState('')
   const [received, setReceived] = useState({}) // { [moneda]: texto }
+  // Moneda con la que paga el cliente: null = cada moneda del ticket en la suya (flujo clásico).
+  const [payCur, setPayCur] = useState(() => (totals.length === 1 ? totals[0].currency : null))
+  const [tenderedText, setTenderedText] = useState('')
+
+  const rates = fx?.cup_per_unit
+  // Solo se ofrecen monedas con tasa de hoy (para convertir hace falta la del ticket y la de pago).
+  const payOptions = (fx?.currencies || []).filter((c) => cupPerUnit(c, rates) !== null)
+  const cross = method === 'cash' && isCrossPayment(totals, payCur)
+  const xp = cross ? crossPayment({ totals, rates, payCurrency: payCur, tenderedText }) : null
 
   const calc = totals.map(({ currency, amount }) => ({
     currency, amount, ...changeFor(amount, received[currency]),
   }))
-  const cashOk = method === 'other' || calc.every((c) => c.valid)
+  const cashOk = method === 'other' || (cross ? xp.valid : calc.every((c) => c.valid))
   const accountName = (currency) => {
     const id = accountByCurrency[currency]
     return accounts.find((a) => String(a.id) === String(id))?.name || `Efectivo ${currency}`
@@ -365,14 +374,19 @@ function CheckoutDialog({
   const confirm = () => onConfirm({
     method,
     label,
-    received: method === 'cash'
+    received: method === 'cash' && !cross
       ? Object.fromEntries(calc.map((c) => [c.currency, { received: c.received, change: c.change }]))
       : {},
+    cross: cross
+      ? { currency: payCur, tendered: xp.tendered, rate: xp.rate, totalCup: xp.totalCup, changeCup: xp.changeCup }
+      : null,
   })
+
+  const choosePayCur = (code) => { setPayCur(code); setTenderedText('') }
 
   return (
     <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
-      <DialogContent className="max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <DialogContent className="max-h-[92dvh] max-w-md overflow-y-auto" onOpenAutoFocus={(e) => e.preventDefault()}>
         <DialogHeader>
           <DialogTitle>Cobrar venta</DialogTitle>
           <DialogDescription>
@@ -412,62 +426,179 @@ function CheckoutDialog({
           </div>
         )}
 
-        <div className="space-y-3">
-          {calc.map((c) => (
-            <div key={c.currency} className="space-y-2 rounded-xl border bg-muted/30 p-3">
-              <div className="flex items-baseline justify-between gap-3">
-                <span className="text-sm font-medium text-muted-foreground">Total {c.currency}</span>
-                <span className="text-xl font-extrabold tabular-nums">{formatCatalogPrice(c.amount, c.currency)}</span>
-              </div>
+        {method === 'cash' && payOptions.length > 1 && (
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-muted-foreground">El cliente paga con</p>
+            <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Moneda con la que paga el cliente">
+              {totals.length > 1 && (
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={payCur === null}
+                  onClick={() => choosePayCur(null)}
+                  className={`h-9 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${payCur === null ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                >
+                  Según ticket
+                </button>
+              )}
+              {payOptions.map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  role="radio"
+                  aria-checked={payCur === code}
+                  onClick={() => choosePayCur(code)}
+                  className={`h-9 min-w-14 rounded-full border px-3 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${payCur === code ? 'border-primary bg-primary text-primary-foreground' : 'bg-background text-muted-foreground hover:text-foreground'}`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
 
-              {method === 'cash' && (
+        {cross ? (
+          <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
+            <div className="space-y-1">
+              {totals.map(({ currency, amount }) => (
+                <div key={currency} className="flex items-baseline justify-between gap-3 text-sm">
+                  <span className="text-muted-foreground">Total {currency}</span>
+                  <span className="font-semibold tabular-nums">{formatCatalogPrice(amount, currency)}</span>
+                </div>
+              ))}
+              <div className="flex items-baseline justify-between gap-3 border-t pt-1.5">
+                <span className="text-sm font-medium text-muted-foreground">Total en CUP</span>
+                <span className="text-xl font-extrabold tabular-nums">
+                  {xp.totalCup === null ? '—' : formatCatalogPrice(xp.totalCup, 'CUP')}
+                </span>
+              </div>
+              {xp.rate !== null && (
+                <p className="text-xs text-muted-foreground">
+                  Tasa de hoy: 1 {payCur} = {formatCatalogPrice(xp.rate, 'CUP')}
+                </p>
+              )}
+            </div>
+
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+              <Input
+                id="pos-tendered"
+                aria-label={`Importe que entrega el cliente en ${payCur}`}
+                value={tenderedText}
+                onChange={(e) => setTenderedText(e.target.value)}
+                placeholder={`Entrega el cliente (${payCur})`}
+                inputMode="decimal"
+                autoComplete="off"
+                className="h-11 text-base tabular-nums"
+              />
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11"
+                disabled={xp.rate === null || xp.totalCup === null}
+                onClick={() => setTenderedText(String(exactTender(xp.totalCup, xp.rate) ?? ''))}
+              >
+                Exacto
+              </Button>
+            </div>
+
+            {xp.tendered !== null && (
+              <p className="text-xs tabular-nums text-muted-foreground">
+                Equivale a {formatCatalogPrice(xp.tenderedCup, 'CUP')}
+              </p>
+            )}
+
+            <div
+              className={`flex items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm font-semibold tabular-nums ${xp.error === 'short' || xp.error === 'rate' ? 'bg-destructive/10 text-destructive' : xp.changeCup > 0 ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'}`}
+              aria-live="polite"
+            >
+              {xp.error === 'rate' ? (
+                <span>Falta la tasa de hoy</span>
+              ) : xp.error === 'amount' ? (
+                <span>Indica cuánto entrega el cliente</span>
+              ) : xp.error === 'short' ? (
                 <>
-                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
-                    <Input
-                      id={`pos-received-${c.currency}`}
-                      aria-label={`Importe recibido en ${c.currency}`}
-                      value={received[c.currency] ?? ''}
-                      onChange={(e) => setReceived((prev) => ({ ...prev, [c.currency]: e.target.value }))}
-                      placeholder="Importe recibido"
-                      inputMode="decimal"
-                      autoComplete="off"
-                      className="h-11 text-base tabular-nums"
-                    />
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-11"
-                      onClick={() => setReceived((prev) => ({ ...prev, [c.currency]: String(c.amount) }))}
-                    >
-                      Exacto
-                    </Button>
-                  </div>
-                  <div
-                    className={`flex items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm font-semibold tabular-nums ${!c.valid ? 'bg-destructive/10 text-destructive' : c.change > 0 ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'}`}
-                    aria-live="polite"
-                  >
-                    {!c.valid ? (
-                      <>
-                        <span>{c.received === null ? 'Importe no válido' : 'Faltan'}</span>
-                        {c.received !== null && <span>{formatCatalogPrice(c.short, c.currency)}</span>}
-                      </>
-                    ) : (
-                      <>
-                        <span>Cambio</span>
-                        <span>{formatCatalogPrice(c.change, c.currency)}</span>
-                      </>
-                    )}
-                  </div>
+                  <span>Faltan</span>
+                  <span>{formatCatalogPrice(xp.shortCup, 'CUP')}</span>
+                </>
+              ) : (
+                <>
+                  <span>Vuelto en CUP</span>
+                  <span>{formatCatalogPrice(xp.changeCup, 'CUP')}</span>
                 </>
               )}
-
-              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 truncate">Entra en: {accountName(c.currency)}</span>
-              </p>
             </div>
-          ))}
-        </div>
+
+            <div className="space-y-1 text-xs text-muted-foreground">
+              <p className="flex items-center gap-1.5">
+                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">Entra en: {accountName(payCur)}</span>
+              </p>
+              {xp.changeCup > 0 && (
+                <p className="flex items-center gap-1.5">
+                  <Banknote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">El vuelto sale de: {accountName('CUP')}</span>
+                </p>
+              )}
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {calc.map((c) => (
+              <div key={c.currency} className="space-y-2 rounded-xl border bg-muted/30 p-3">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-sm font-medium text-muted-foreground">Total {c.currency}</span>
+                  <span className="text-xl font-extrabold tabular-nums">{formatCatalogPrice(c.amount, c.currency)}</span>
+                </div>
+
+                {method === 'cash' && (
+                  <>
+                    <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                      <Input
+                        id={`pos-received-${c.currency}`}
+                        aria-label={`Importe recibido en ${c.currency}`}
+                        value={received[c.currency] ?? ''}
+                        onChange={(e) => setReceived((prev) => ({ ...prev, [c.currency]: e.target.value }))}
+                        placeholder="Importe recibido"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        className="h-11 text-base tabular-nums"
+                      />
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-11"
+                        onClick={() => setReceived((prev) => ({ ...prev, [c.currency]: String(c.amount) }))}
+                      >
+                        Exacto
+                      </Button>
+                    </div>
+                    <div
+                      className={`flex items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm font-semibold tabular-nums ${!c.valid ? 'bg-destructive/10 text-destructive' : c.change > 0 ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'}`}
+                      aria-live="polite"
+                    >
+                      {!c.valid ? (
+                        <>
+                          <span>{c.received === null ? 'Importe no válido' : 'Faltan'}</span>
+                          {c.received !== null && <span>{formatCatalogPrice(c.short, c.currency)}</span>}
+                        </>
+                      ) : (
+                        <>
+                          <span>Cambio</span>
+                          <span>{formatCatalogPrice(c.change, c.currency)}</span>
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
+
+                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span className="min-w-0 truncate">Entra en: {accountName(c.currency)}</span>
+                </p>
+              </div>
+            ))}
+          </div>
+        )}
 
         <div className="grid gap-2 sm:grid-cols-2">
           <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={onClose}>
@@ -536,7 +667,7 @@ function ReceiptDialog({ receipt, onClose }) {
                 <span className="text-sm font-medium text-muted-foreground">Total {t.currency}</span>
                 <span>{formatCatalogPrice(t.amount, t.currency)}</span>
               </div>
-              {receipt.method === 'cash' && t.received != null && t.received > t.amount && (
+              {!receipt.cross && receipt.method === 'cash' && t.received != null && t.received > t.amount && (
                 <div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
                   <span className="text-muted-foreground">Recibido {formatCatalogPrice(t.received, t.currency)}</span>
                   <span className="font-bold text-success">Cambio {formatCatalogPrice(t.change, t.currency)}</span>
@@ -544,6 +675,22 @@ function ReceiptDialog({ receipt, onClose }) {
               )}
             </div>
           ))}
+          {receipt.cross && (
+            <div className="space-y-1 border-t pt-2 text-sm tabular-nums">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-muted-foreground">Total en CUP</span>
+                <span className="font-semibold">{formatCatalogPrice(receipt.cross.totalCup, 'CUP')}</span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-muted-foreground">Pagó · 1 {receipt.cross.payCurrency} = {formatCatalogPrice(receipt.cross.rate, 'CUP')}</span>
+                <span className="font-semibold">{formatCatalogPrice(receipt.cross.tendered, receipt.cross.payCurrency)}</span>
+              </div>
+              <div className="flex items-baseline justify-between gap-3 font-bold text-success">
+                <span>Vuelto en CUP</span>
+                <span>{formatCatalogPrice(receipt.cross.changeCup, 'CUP')}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
@@ -586,9 +733,11 @@ export default function MostradorPage() {
   // Una sola lectura acotada por pos.use (un Cajero no tiene SELECT directo sobre products/accounts).
   const contextQuery = useQuery({
     queryKey: ['pos-context', businessId],
-    queryFn: getPosContext,
+    queryFn: () => getPosContext(todayLocalIso()),
     enabled: Boolean(businessId && isElite),
   })
+  // Tasas del día (CUP por 1 unidad) que el servidor lee por el Cajero: él no lee exchange_rates.
+  const fx = contextQuery.data?.fx
   const accounts = useMemo(() => contextQuery.data?.accounts || [], [contextQuery.data])
   const incomeAccounts = contextQuery.data?.income_accounts
 
@@ -654,14 +803,24 @@ export default function MostradorPage() {
     setCheckout({ uuid: crypto.randomUUID() })
   }
 
-  const confirmPayment = async ({ method, label, received }) => {
+  const confirmPayment = async ({ method, label, received, cross }) => {
     if (!checkout || paying) return
     setPaying(true)
     try {
-      // Gate de la tasa del día (solo pide algo si hay monedas con tasa y falta la de hoy).
-      const fxOk = await ensureTodayFx({ reasonKey: 'pos_sale' })
-      if (!fxOk) return
+      // Tasa del día. El titular puede fijarla en el momento (modal); un miembro (Cajero) no lee
+      // exchange_rates, así que se comprueba con lo que el servidor devolvió en el contexto del POS.
+      if (isOwner) {
+        const fxOk = await ensureTodayFx({ reasonKey: 'pos_sale' })
+        if (!fxOk) return
+        await contextQuery.refetch()
+      } else if ((fx?.missing || []).length > 0) {
+        notify.error(
+          `Falta la tasa de hoy (${fx.missing.join(', ')}). Pídele al titular del negocio que la registre antes de continuar.`,
+        )
+        return
+      }
       const args = buildCounterSaleArgs({
+        cross,
         lines,
         customer,
         note,
@@ -683,6 +842,16 @@ export default function MostradorPage() {
         customer,
         note,
         businessName: contextQuery.data?.business_name,
+        // El servidor es quien convierte: se muestra SU total en CUP, tasa y vuelto.
+        cross: result?.cross?.pay_currency
+          ? {
+              payCurrency: result.cross.pay_currency,
+              tendered: Number(result.cross.pay_tendered),
+              rate: Number(result.cross.cup_per_pay_unit),
+              totalCup: Number(result.cross.total_cup),
+              changeCup: Number(result.cross.change_cup),
+            }
+          : null,
       })
       setReceipt({ ...doc, customerPhone: customer?.phone || '' })
       setCheckout(null)
@@ -844,6 +1013,7 @@ export default function MostradorPage() {
         accounts={accounts}
         accountByCurrency={accountByCurrency}
         customer={customer}
+        fx={fx}
         onClose={() => setCheckout(null)}
         onConfirm={confirmPayment}
       />

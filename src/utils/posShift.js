@@ -14,6 +14,9 @@ export function groupSalesByFolio(sales = []) {
         paymentMethod: s.payment_method || 'cash',
         paymentLabel: s.payment_label || null,
         description: s.description || '',
+        payCurrency: s.pay_currency || null,
+        payTendered: s.pay_tendered != null ? Number(s.pay_tendered) : null,
+        changeCup: s.change_cup != null ? Number(s.change_cup) : null,
         rows: [],
       })
     }
