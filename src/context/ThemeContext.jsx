@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useState } from "react";
 const ThemeContext = createContext({
   theme: "system",
   setTheme: () => null,
+  setScope: () => null,
 });
 
 /** Fondos de la UI → barras superior/inferior de la PWA (Android/Chrome). */
@@ -66,10 +67,38 @@ function applyThemeColor(resolved) {
   }
 }
 
+/** Clave de ámbito del tema: usuario + rol dentro del negocio. */
+export function themeScopeFor({ userId, isOwner, roleId, roleName }) {
+  if (!userId) return null
+  return `${userId}:${isOwner ? 'owner' : roleId || roleName || 'member'}`
+}
+
+/** Clave de localStorage del tema: global (login) o ligada a usuario + rol. */
+export function themeStorageKey(baseKey, scope) {
+  return scope ? `${baseKey}:${scope}` : baseKey;
+}
+
+function readStoredTheme(baseKey, scope, fallback) {
+  try {
+    // Sin valor propio del usuario/rol → hereda el último tema global.
+    return (
+      localStorage.getItem(themeStorageKey(baseKey, scope)) ||
+      localStorage.getItem(baseKey) ||
+      fallback
+    );
+  } catch {
+    return fallback;
+  }
+}
+
 export function ThemeProvider({ children, defaultTheme = "system", storageKey = "vite-ui-theme", ...props }) {
-  const [theme, setTheme] = useState(
-    () => localStorage.getItem(storageKey) || defaultTheme
-  );
+  // scope = "<userId>:<owner|roleId>"; lo fija <ThemeScopeSync /> al iniciar sesión.
+  const [scope, setScope] = useState(null);
+  const [theme, setTheme] = useState(() => readStoredTheme(storageKey, null, defaultTheme));
+
+  useEffect(() => {
+    setTheme(readStoredTheme(storageKey, scope, defaultTheme));
+  }, [scope, storageKey, defaultTheme]);
 
   useEffect(() => {
     const root = window.document.documentElement;
@@ -94,8 +123,15 @@ export function ThemeProvider({ children, defaultTheme = "system", storageKey = 
 
   const value = {
     theme,
+    setScope,
     setTheme: (next) => {
-      localStorage.setItem(storageKey, next);
+      try {
+        localStorage.setItem(themeStorageKey(storageKey, scope), next);
+        // Último tema usado: lo hereda la pantalla de login y cuentas nuevas.
+        localStorage.setItem(storageKey, next);
+      } catch {
+        /* ignore */
+      }
       setTheme(next);
     },
   };

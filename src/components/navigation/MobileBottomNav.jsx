@@ -141,7 +141,7 @@ export function MobileBottomNav() {
 
   const tabs = useMemo(() => {
     return mobileCategoryTabs().flatMap((tab) => {
-      if (!tab.siblings) return [tab]
+      if (!tab.siblings) return filterTabItems([tab], navCtx).length > 0 ? [tab] : []
       const siblings = filterTabItems(tab.siblings, navCtx)
       if (siblings.length === 0) return []
       const to = siblings.some((item) => item.to === tab.to) ? tab.to : siblings[0].to

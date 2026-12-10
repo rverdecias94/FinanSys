@@ -79,8 +79,15 @@ export default function Signup() {
     setError(null)
 
     try {
-      const { error } = await supabase.auth.signUp({ email, password })
+      const { data, error } = await supabase.auth.signUp({ email, password })
       if (error) throw error
+
+      // Supabase responde "ok" sin enviar correo cuando el email ya está registrado
+      // (identities vacío): no mostrar «revisa tu correo» en ese caso.
+      if (Array.isArray(data?.user?.identities) && data.user.identities.length === 0) {
+        setError('Este correo ya tiene una cuenta. Inicia sesión con tu contraseña o con Google.')
+        return
+      }
 
       await supabase.auth.signOut()
 
