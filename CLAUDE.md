@@ -158,6 +158,7 @@ npx vitest run    # tests una sola vez (NO usar --reporter=basic: vitest 4 no lo
 - `README.md`, `DESIGN.md`, `DOCUMENTACION_VISUAL.md`, `Especificacion_Almacen.md`, `INTEGRACION_PERMISOS.md`.
 - `docs/PLAN_DE_TRABAJO.md` — **plan priorizado vigente** (auditoría council 2026-06-17: 1 crítico, 29 altos, 35 medios, 39 bajos). Empezar aquí.
 - `docs/PLAN_*.md` (RBAC, arquitectura, downgrade, admin panel).
+- `docs/PLAN_POS_MOSTRADOR.md` — propuesta de **Punto de Venta (mostrador)**: reutiliza `register_sale`/`accept_store_order`, cajas y folio; fases 1-5 (2026-12-10, sin implementar).
 
 ## graphify
 Grafo en `graphify-out/`. Los hooks PreToolUse aplican modo strict (bloquean el primer Read/Grep hasta usar `graphify query/explain/path`). Tras cambios de código: `graphify update .` (el hook PostToolUse lo hace automáticamente).
