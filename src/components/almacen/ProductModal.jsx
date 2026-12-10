@@ -6,7 +6,8 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { deleteProduct, generateProductSku } from '@/services/almacen'
+import { deleteProduct, generateProductSku, nextInternalBarcode } from '@/services/almacen'
+import { barcodeWarning } from '@/utils/barcode'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -45,6 +46,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
   const requeueGuardRef = useRef(new Set())
   const userId = session?.user?.id
   const [loading, setLoading] = useState(false)
+  const [barcodeBusy, setBarcodeBusy] = useState(false)
   const defaultCurrency = currencies.find(c => c.is_default)?.code || (currencies.length > 0 ? currencies[0].code : 'USD')
 
   const emptyForm = () => ({
@@ -179,6 +181,16 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     },
   })
 
+  const generateBarcode = async () => {
+    setBarcodeBusy(true)
+    try {
+      const code = await nextInternalBarcode(userId, businessId)
+      if (code) setFormData((prev) => ({ ...prev, barcode: code }))
+    } finally {
+      setBarcodeBusy(false)
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     const priceForValidation = formData.is_for_sale
@@ -289,13 +301,32 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               </div>
             </div>
             <div className="grid gap-1.5 min-w-0">
-              <Label>Código de barras</Label>
-              <Input
-                className="h-11"
-                value={formData.barcode}
-                onChange={e => setFormData({ ...formData, barcode: e.target.value })}
-                placeholder="EAN / UPC"
-              />
+              <Label htmlFor="product-barcode">Código de barras</Label>
+              <div className="flex gap-2">
+                <Input
+                  id="product-barcode"
+                  className="h-11 min-w-0 flex-1"
+                  value={formData.barcode}
+                  onChange={e => setFormData({ ...formData, barcode: e.target.value.trim() })}
+                  // La pistola lectora termina con Enter: que rellene el campo, no guarde el formulario.
+                  onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
+                  placeholder="Escanéalo o genera uno"
+                  inputMode="numeric"
+                  autoComplete="off"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 shrink-0 px-3"
+                  disabled={barcodeBusy}
+                  onClick={generateBarcode}
+                >
+                  Generar
+                </Button>
+              </div>
+              {barcodeWarning(formData.barcode) && (
+                <p className="text-xs text-warning">{barcodeWarning(formData.barcode)}</p>
+              )}
             </div>
           </div>
 

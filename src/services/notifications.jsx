@@ -136,6 +136,7 @@ export const getSupabaseErrorMessage = (error) => {
   if (error.code) {
     switch (error.code) {
       case '23505': // unique_violation
+        if (/barcode/i.test(String(error.message || ''))) return "Ya hay un producto con ese código de barras."
         return "Este registro ya existe (valor duplicado)."
       case '23503': // foreign_key_violation
         return "No se puede realizar esta acción porque el registro está relacionado con otros datos."

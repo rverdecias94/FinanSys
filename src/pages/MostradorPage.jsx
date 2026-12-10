@@ -733,6 +733,23 @@ export default function MostradorPage() {
   const [receipt, setReceipt] = useState(null)
   const [shiftOpen, setShiftOpen] = useState(false)
   const scanRef = useRef(null)
+
+  // Pistola lectora: el cursor vive siempre en «Escanear código». Con ratón/teclado se enfoca al
+  // entrar; y si la pistola «teclea» con el foco en otro lado (sin un campo ni diálogo abierto),
+  // el primer carácter lleva el foco al campo de escaneo para no perder el código.
+  useEffect(() => {
+    if (window.matchMedia?.('(pointer: fine)').matches) scanRef.current?.focus()
+    const onKey = (e) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.key.length !== 1) return
+      const el = document.activeElement
+      const tag = el?.tagName
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || el?.isContentEditable) return
+      if (document.querySelector('[role="dialog"]')) return
+      scanRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
   const ticketRef = useRef(null)
   const queryClient = useQueryClient()
   const { ensureTodayFx } = useFxGate()

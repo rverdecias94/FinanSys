@@ -2,6 +2,7 @@ import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId, validateResourceAccess } from '@/services/team'
+import { INTERNAL_PREFIX, buildInternalEan13, internalSeq } from '@/utils/barcode'
 
 /**
  * Función auxiliar para obtener el userUuid efectivo
@@ -642,6 +643,26 @@ export function generateProductSku(name) {
     .toUpperCase() || 'PRD'
   const seq = String(Date.now()).slice(-4)
   return `${base}-${seq}`
+}
+
+// Siguiente código de barras INTERNO (EAN-13, prefijo 20) libre del negocio: el mayor ya usado + 1.
+// Sin conexión (o si falla la consulta) cae a un consecutivo basado en la hora, que no choca en la práctica.
+export async function nextInternalBarcode(userId, businessId) {
+  try {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline')
+    const { data, error } = await supabase
+      .from('products')
+      .select('barcode')
+      .eq('user_id', getEffectiveUserUuid(userId, businessId))
+      .like('barcode', `${INTERNAL_PREFIX}%`)
+      .order('barcode', { ascending: false })
+      .limit(20)
+    if (error) throw error
+    const max = (data || []).reduce((m, r) => Math.max(m, internalSeq(r.barcode)), 0)
+    return buildInternalEan13(max + 1)
+  } catch {
+    return buildInternalEan13(Math.floor(Date.now() / 1000) % 9999999999)
+  }
 }
 
 export async function recordMovement(movementData, userId, businessId) {
