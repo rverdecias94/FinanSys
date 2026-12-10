@@ -6,6 +6,7 @@ import { CurrencyProvider } from '@/context/CurrencyContext'
 import { PermissionProvider } from '@/context/PermissionContext'
 import { BusinessProvider } from '@/context/BusinessContext'
 import ProtectedRoute from '@/routes/ProtectedRoute'
+import HomeRoute from '@/routes/HomeRoute'
 import BillingGate from '@/routes/BillingGate'
 import SidebarLayout from '@/layouts/SidebarLayout'
 import { Toaster } from '@/components/ui/sonner'
@@ -49,6 +50,7 @@ const Terminos = lazyRetry(() => import('@/pages/Terminos'))
 const Privacidad = lazyRetry(() => import('@/pages/Privacidad'))
 const Tienda = lazyRetry(() => import('@/pages/Tienda'))
 const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
+const MostradorPage = lazyRetry(() => import('@/pages/MostradorPage'))
 
 // El catálogo público se retiró: /catalogo/:slug redirige a la tienda.
 function CatalogRedirect() {
@@ -84,7 +86,7 @@ export default function App() {
                 <Route path="/pago-atrasado" element={<PagoAtrasado />} />
                 <Route element={<BillingGate />}>
                   <Route element={<SidebarLayout />}>
-                    <Route path="/" element={<Dashboard />} />
+                    <Route path="/" element={<HomeRoute><Dashboard /></HomeRoute>} />
                     <Route path="/finanzas" element={<ProtectedRoute requiredPermission="finanzas.view" />}>
                       <Route index element={<FinanzasMejorado />} />
                     </Route>
@@ -142,6 +144,9 @@ export default function App() {
                     <Route path="/cuenta" element={<Navigate to="/cuenta/negocio" replace />} />
 
                     <Route path="/mi-tienda" element={<MiTiendaPage />} />
+                    <Route path="/mostrador" element={<ProtectedRoute requiredPermission="pos.use" />}>
+                      <Route index element={<MostradorPage />} />
+                    </Route>
 
                     <Route path="/admin/planes" element={<ProtectedRoute systemAdminOnly />}>
                       <Route index element={<AdminPlans />} />

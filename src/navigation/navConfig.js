@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell,
+  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart,
 } from 'lucide-react'
 import { NOTIFICATION_PERMISSIONS } from '@/utils/notificationTypes'
 
@@ -73,6 +73,17 @@ export const NAV_GROUPS = [
     mobileDescription: 'Tienda online Élite',
     items: [
       { to: '/mi-tienda', label: 'Mi Tienda', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
+    ],
+  },
+  {
+    id: 'mostrador',
+    label: 'Mostrador',
+    mobileTo: '/mostrador',
+    mobileLabel: 'Mostrador',
+    mobileIcon: ShoppingCart,
+    mobileDescription: 'Punto de venta Élite',
+    items: [
+      { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
     ],
   },
   {

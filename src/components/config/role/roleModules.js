@@ -1,5 +1,5 @@
 import {
-  Bell, FileText, Layers, LayoutDashboard, Settings, ShieldAlert, ShieldCheck, Wallet, Warehouse,
+  Bell, FileText, Layers, LayoutDashboard, Settings, ShieldAlert, ShieldCheck, ShoppingCart, Wallet, Warehouse,
 } from 'lucide-react'
 
 /**
@@ -14,6 +14,7 @@ export const MODULE_META = [
   { module: 'Reportes', icon: FileText },
   { module: 'Configuración', icon: Settings },
   { module: 'Logs', icon: ShieldAlert },
+  { module: 'Mostrador', icon: ShoppingCart },
   { module: 'Notificaciones', icon: Bell },
 ]
 

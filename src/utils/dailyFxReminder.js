@@ -65,6 +65,7 @@ export function shouldShowDailyFxModal({
  * - warehouse_in: entrada de almacén sella fx_units_per_base
  * - replacement_price: precios sugeridos de reposición
  * - finance_today_fx: movimiento financiero en moneda no-base con fecha de hoy
+ * - pos_sale: venta de mostrador (ingreso en moneda no-base con fecha de hoy)
  */
 export const FX_REQUIRED_REASONS = {
   warehouse_in:
@@ -73,6 +74,8 @@ export const FX_REQUIRED_REASONS = {
     'Para aplicar precios de reposición necesitamos la tasa de hoy; si no, el sugerido quedaría descuadrado.',
   finance_today_fx:
     'Esta operación en otra moneda usa la tasa del día. Regístrala ahora para sellarla bien.',
+  pos_sale:
+    'Para cobrar esta venta necesitamos la tasa de hoy: el ingreso en otra moneda se registra con ella.',
 }
 
 export const FX_REMINDER_OFF_CONSEQUENCES =
