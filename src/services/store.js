@@ -48,6 +48,19 @@ export async function acceptStoreOrder(orderId) {
   return data
 }
 
+// Venta directa de mostrador (POS): ingreso por moneda + stock + COGS, cobrada, atómica e
+// idempotente por `clientUuid` (se genera al abrir el cobro y se reutiliza en los reintentos).
+export async function registerCounterSale({ payload, items, overrides, clientUuid }) {
+  const { data, error } = await supabase.rpc('register_counter_sale', {
+    p_payload: payload,
+    p_items: items,
+    p_account_overrides: overrides || {},
+    p_client_uuid: clientUuid,
+  })
+  if (error) throw error
+  return data
+}
+
 // Rechazar un pedido: solo cambia el estado, sin tocar Finanzas ni stock.
 export async function rejectStoreOrder(orderId) {
   const { data, error } = await supabase.rpc('set_catalog_order_status', {
