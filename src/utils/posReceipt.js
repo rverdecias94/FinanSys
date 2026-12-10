@@ -5,12 +5,13 @@ import { formatCatalogPrice } from '@/utils/publicCatalog'
 // Modelo del comprobante a partir de lo cobrado (la respuesta de la RPC + el ticket).
 // `paid` = { [moneda]: { received, change } }.
 export function buildReceipt({
-  folio, lines, totals, paid, method, label, customer, note, businessName, date = new Date(), cross = null,
+  folio, lines, totals, paid, method, label, customer, note, businessName, storeWhatsapp = '', date = new Date(), cross = null,
 }) {
   return {
     folio,
     date,
     businessName: businessName || 'Gestia',
+    storeWhatsapp: storeWhatsapp || '',
     lines: lines.map((l) => ({
       name: l.name,
       quantity: l.quantity,
@@ -65,7 +66,8 @@ export function receiptText(r) {
 
 // Enlace de WhatsApp: al número del cliente si lo hay (solo dígitos), si no, selector de chat.
 export function whatsappShareUrl(text, phone) {
-  const digits = String(phone ?? '').replace(/\D/g, '')
+  let digits = String(phone ?? '').replace(/\D/g, '')
+  if (digits.length === 8) digits = `53${digits}` // móvil de Cuba sin código de país
   return `https://wa.me/${digits.length >= 8 ? digits : ''}?text=${encodeURIComponent(text)}`
 }
 

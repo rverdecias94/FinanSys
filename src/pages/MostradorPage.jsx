@@ -346,8 +346,27 @@ const METHODS = [
   { id: 'other', label: 'Otro' },
 ]
 
+function AccountSelect({ id, label, currency, accounts, value, onChange }) {
+  return (
+    <div className="grid grid-cols-[minmax(0,7rem)_minmax(0,1fr)] items-center gap-2">
+      <Label htmlFor={id} className="text-xs font-normal text-muted-foreground">{label}</Label>
+      <select
+        id={id}
+        className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        value={String(value ?? '')}
+        onChange={(e) => onChange(currency, e.target.value)}
+      >
+        <option value="">Automática (Efectivo {currency})</option>
+        {accounts.filter((a) => a.currency_code === currency).map((a) => (
+          <option key={a.id} value={a.id}>{a.name}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
 function CheckoutDialog({
-  open, busy, totals, accounts, accountByCurrency, customer, fx, onClose, onConfirm,
+  open, busy, totals, accounts, accountFor, onAccount, customer, fx, onClose, onConfirm,
 }) {
   const [method, setMethod] = useState('cash')
   const [label, setLabel] = useState('')
@@ -367,9 +386,22 @@ function CheckoutDialog({
   }))
   const cashOk = method === 'other' || (cross ? xp.valid : calc.every((c) => c.valid))
   const accountName = (currency) => {
-    const id = accountByCurrency[currency]
+    const id = accountFor(currency)
     return accounts.find((a) => String(a.id) === String(id))?.name || `Efectivo ${currency}`
   }
+
+  // Foco en el campo de lo que entrega el cliente (con el cursor activo) al abrir el cobro,
+  // al cambiar de método o de moneda de pago.
+  const firstCurrency = totals[0]?.currency
+  useEffect(() => {
+    if (!open || method !== 'cash') return undefined
+    const id = cross ? 'pos-tendered' : `pos-received-${firstCurrency}`
+    const t = setTimeout(() => {
+      const el = document.getElementById(id)
+      if (el) { el.focus(); el.select?.() }
+    }, 60)
+    return () => clearTimeout(t)
+  }, [open, method, cross, payCur, firstCurrency])
 
   const confirm = () => onConfirm({
     method,
@@ -460,7 +492,7 @@ function CheckoutDialog({
         {cross ? (
           <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
             <div className="space-y-1">
-              {totals.map(({ currency, amount }) => (
+              {totals.filter(({ currency }) => currency !== 'CUP').map(({ currency, amount }) => (
                 <div key={currency} className="flex items-baseline justify-between gap-3 text-sm">
                   <span className="text-muted-foreground">Total {currency}</span>
                   <span className="font-semibold tabular-nums">{formatCatalogPrice(amount, currency)}</span>
@@ -528,16 +560,24 @@ function CheckoutDialog({
               )}
             </div>
 
-            <div className="space-y-1 text-xs text-muted-foreground">
-              <p className="flex items-center gap-1.5">
-                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span className="min-w-0 truncate">Entra en: {accountName(payCur)}</span>
-              </p>
-              {xp.changeCup > 0 && (
-                <p className="flex items-center gap-1.5">
-                  <Banknote className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">El vuelto sale de: {accountName('CUP')}</span>
-                </p>
+            <div className="space-y-2">
+              <AccountSelect
+                id="pos-pay-account"
+                label={`Entra en (${payCur})`}
+                currency={payCur}
+                accounts={accounts}
+                value={accountFor(payCur)}
+                onChange={onAccount}
+              />
+              {xp.changeCup > 0 && payCur !== 'CUP' && (
+                <AccountSelect
+                  id="pos-change-account"
+                  label="Vuelto sale de (CUP)"
+                  currency="CUP"
+                  accounts={accounts}
+                  value={accountFor('CUP')}
+                  onChange={onAccount}
+                />
               )}
             </div>
           </div>
@@ -619,7 +659,9 @@ function ReceiptDialog({ receipt, onClose }) {
   if (!receipt) return null
 
   const shareWhatsApp = () => {
-    window.open(whatsappShareUrl(receiptText(receipt), receipt.customerPhone), '_blank', 'noopener,noreferrer')
+    // Número del cliente si lo hay; si no, el WhatsApp definido en la info de la tienda.
+    const phone = receipt.customerPhone || receipt.storeWhatsapp
+    window.open(whatsappShareUrl(receiptText(receipt), phone), '_blank', 'noopener,noreferrer')
   }
   const savePdf = async () => {
     setPdfBusy(true)
@@ -763,6 +805,12 @@ export default function MostradorPage() {
     return out
   }, [totals, accountOverride, accounts, incomeAccounts])
 
+  // Caja de cualquier moneda (también la de pago y la del vuelto, que pueden no estar en el ticket).
+  const accountFor = (currency) => (
+    accountOverride[currency] ?? defaultAccountId(currency, accounts, incomeAccounts) ?? ''
+  )
+  const setAccount = (currency, id) => setAccountOverride((prev) => ({ ...prev, [currency]: id }))
+
   const setQty = (product, qty) => setCart((prev) => setLineQty(prev, product, qty))
 
   const addProduct = (product) => {
@@ -842,6 +890,7 @@ export default function MostradorPage() {
         customer,
         note,
         businessName: contextQuery.data?.business_name,
+        storeWhatsapp: contextQuery.data?.store_whatsapp,
         // El servidor es quien convierte: se muestra SU total en CUP, tasa y vuelto.
         cross: result?.cross?.pay_currency
           ? {
@@ -1011,7 +1060,8 @@ export default function MostradorPage() {
         busy={paying}
         totals={totals}
         accounts={accounts}
-        accountByCurrency={accountByCurrency}
+        accountFor={accountFor}
+        onAccount={setAccount}
         customer={customer}
         fx={fx}
         onClose={() => setCheckout(null)}
