@@ -77,3 +77,58 @@ export function defaultAccountId(currency, accounts, incomeAccounts) {
   const cash = inCurrency.find((a) => norm(a.name) === `efectivo ${norm(currency)}`)
   return cash ? cash.id : null
 }
+
+/* ── Cobro (Fase 3) ───────────────────────────────────────────────────── */
+
+const round2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100
+
+// Texto de un importe tecleado («1 200,50», «20.5») → número ≥ 0, o null si está vacío/inválido.
+export function parseAmount(text) {
+  const raw = String(text ?? '').trim().replace(/\s/g, '')
+  if (!raw) return null
+  const normalized = raw.includes(',') && !raw.includes('.') ? raw.replace(',', '.') : raw.replace(/,/g, '')
+  const n = Number(normalized)
+  return Number.isFinite(n) && n >= 0 ? n : null
+}
+
+// Cambio (vuelto) de una moneda. Importe vacío = pago exacto.
+// → { received, change, short, valid }
+export function changeFor(total, receivedText) {
+  const amount = round2(total)
+  const typed = parseAmount(receivedText)
+  if (String(receivedText ?? '').trim() !== '' && typed === null) {
+    return { received: null, change: 0, short: 0, valid: false }
+  }
+  const received = typed === null ? amount : round2(typed)
+  const short = Math.max(0, round2(amount - received))
+  return { received, change: Math.max(0, round2(received - amount)), short, valid: short === 0 }
+}
+
+// Argumentos de la RPC register_counter_sale a partir del ticket y del cobro.
+// `received` solo viaja en efectivo; `accountOverride` solo con las cajas elegidas a mano.
+export function buildCounterSaleArgs({
+  lines, customer, note, method, label, received, accountOverride, localDate, clientUuid,
+}) {
+  const overrides = {}
+  for (const [currency, id] of Object.entries(accountOverride || {})) {
+    if (id !== '' && id != null) overrides[currency] = String(id)
+  }
+  const payload = {
+    payment_method: method === 'other' ? 'other' : 'cash',
+    local_date: localDate,
+  }
+  if (method === 'other' && label?.trim()) payload.payment_label = label.trim()
+  if (customer?.id != null) payload.contact_id = customer.id
+  if (note?.trim()) payload.note = note.trim()
+  if (method !== 'other' && received && Object.keys(received).length) payload.received = received
+  return {
+    payload,
+    items: lines.map((l) => ({
+      product_id: l.productId,
+      quantity: l.quantity,
+      unit_price: l.unit_price,
+    })),
+    overrides,
+    clientUuid,
+  }
+}

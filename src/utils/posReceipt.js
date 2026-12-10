@@ -1,0 +1,135 @@
+// Comprobante del POS de mostrador (Fase 3): modelo, texto para WhatsApp y PDF tipo ticket.
+import { format } from 'date-fns'
+import { formatCatalogPrice } from '@/utils/publicCatalog'
+
+// Modelo del comprobante a partir de lo cobrado (la respuesta de la RPC + el ticket).
+// `paid` = { [moneda]: { received, change } }.
+export function buildReceipt({
+  folio, lines, totals, paid, method, label, customer, note, businessName, date = new Date(),
+}) {
+  return {
+    folio,
+    date,
+    businessName: businessName || 'Gestia',
+    lines: lines.map((l) => ({
+      name: l.name,
+      quantity: l.quantity,
+      unit_price: l.unit_price,
+      currency: l.currency,
+      amount: l.amount,
+    })),
+    totals: totals.map(({ currency, amount }) => ({
+      currency,
+      amount,
+      received: paid?.[currency]?.received ?? null,
+      change: paid?.[currency]?.change ?? 0,
+    })),
+    method: method === 'other' ? 'other' : 'cash',
+    label: label?.trim() || '',
+    customerName: customer?.name || '',
+    note: note?.trim() || '',
+  }
+}
+
+const methodText = (r) => (r.method === 'other' ? (r.label || 'Otro método') : 'Efectivo')
+
+// Texto plano del comprobante (WhatsApp).
+export function receiptText(r) {
+  const out = [
+    `*${r.businessName}*`,
+    `Ticket ${r.folio || '—'} · ${format(r.date, 'dd/MM/yyyy HH:mm')}`,
+  ]
+  if (r.customerName) out.push(`Cliente: ${r.customerName}`)
+  out.push('')
+  for (const l of r.lines) {
+    out.push(`${l.quantity} × ${l.name} — ${formatCatalogPrice(l.amount, l.currency)}`)
+  }
+  out.push('')
+  for (const t of r.totals) {
+    out.push(`*Total ${t.currency}: ${formatCatalogPrice(t.amount, t.currency)}*`)
+    if (r.method === 'cash' && t.received != null && t.received > t.amount) {
+      out.push(`Recibido: ${formatCatalogPrice(t.received, t.currency)} · Cambio: ${formatCatalogPrice(t.change, t.currency)}`)
+    }
+  }
+  out.push(`Pago: ${methodText(r)}`)
+  out.push('', '¡Gracias por su compra!')
+  return out.join('\n')
+}
+
+// Enlace de WhatsApp: al número del cliente si lo hay (solo dígitos), si no, selector de chat.
+export function whatsappShareUrl(text, phone) {
+  const digits = String(phone ?? '').replace(/\D/g, '')
+  return `https://wa.me/${digits.length >= 8 ? digits : ''}?text=${encodeURIComponent(text)}`
+}
+
+// PDF tipo ticket (80 mm de ancho, alto según el contenido).
+export async function downloadPosReceiptPdf(r) {
+  const { default: jsPDF } = await import('jspdf')
+  const W = 80
+  const M = 5
+  const probe = new jsPDF({ unit: 'mm', format: [W, 400] })
+  probe.setFontSize(8)
+  const wrap = (text, width) => probe.splitTextToSize(String(text), width)
+
+  const rows = r.lines.map((l) => ({
+    name: wrap(l.name, W - 2 * M),
+    detail: `${l.quantity} × ${formatCatalogPrice(l.unit_price, l.currency)}`,
+    amount: formatCatalogPrice(l.amount, l.currency),
+  }))
+  const height = 38
+    + rows.reduce((h, row) => h + row.name.length * 4 + 5, 0)
+    + r.totals.length * 14 + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
+
+  const doc = new jsPDF({ unit: 'mm', format: [W, Math.max(height, 90)] })
+  let y = 9
+  const center = (text, size, bold = false) => {
+    doc.setFont(undefined, bold ? 'bold' : 'normal')
+    doc.setFontSize(size)
+    doc.text(String(text), W / 2, y, { align: 'center' })
+  }
+  const rule = () => { doc.setDrawColor(190); doc.line(M, y, W - M, y); y += 4 }
+
+  center(r.businessName, 12, true); y += 5
+  center(`Ticket ${r.folio || '—'}`, 9, true); y += 4
+  center(format(r.date, 'dd/MM/yyyy HH:mm'), 8); y += 4
+  if (r.customerName) { center(`Cliente: ${r.customerName}`, 8); y += 4 }
+  y += 1; rule()
+
+  doc.setFontSize(8)
+  for (const row of rows) {
+    doc.setFont(undefined, 'bold')
+    doc.text(row.name, M, y)
+    y += row.name.length * 4
+    doc.setFont(undefined, 'normal')
+    doc.text(row.detail, M, y)
+    doc.text(row.amount, W - M, y, { align: 'right' })
+    y += 5
+  }
+  rule()
+
+  for (const t of r.totals) {
+    doc.setFont(undefined, 'bold'); doc.setFontSize(10)
+    doc.text(`Total ${t.currency}`, M, y)
+    doc.text(formatCatalogPrice(t.amount, t.currency), W - M, y, { align: 'right' })
+    y += 5
+    if (r.method === 'cash' && t.received != null && t.received > t.amount) {
+      doc.setFont(undefined, 'normal'); doc.setFontSize(8)
+      doc.text(`Recibido ${formatCatalogPrice(t.received, t.currency)}`, M, y)
+      doc.text(`Cambio ${formatCatalogPrice(t.change, t.currency)}`, W - M, y, { align: 'right' })
+      y += 4
+    }
+    y += 1
+  }
+  doc.setFont(undefined, 'normal'); doc.setFontSize(8)
+  doc.text(`Pago: ${methodText(r)}`, M, y); y += 5
+  if (r.note) {
+    const noteLines = wrap(`Nota: ${r.note}`, W - 2 * M)
+    doc.text(noteLines, M, y); y += noteLines.length * 4 + 1
+  }
+  y += 2
+  doc.setTextColor(120)
+  center('¡Gracias por su compra!', 8); y += 4
+  center('Documento informativo. No es factura electrónica.', 6)
+
+  doc.save(`ticket_${String(r.folio || 'venta').replace(/[^\w.-]+/g, '_')}.pdf`)
+}

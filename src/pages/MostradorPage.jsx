@@ -1,22 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Crown, Loader2, Minus, Plus, Receipt, ScanBarcode, Search, ShoppingCart, Trash2, UserRound, Wallet, X,
+  Banknote, CheckCircle2, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  Search, ShoppingCart, Trash2, UserRound, Wallet, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useBusiness } from '@/context/BusinessContext'
+import { useFxGate } from '@/context/FxGateContext'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { supabase } from '@/config/supabase'
 import { listContacts } from '@/services/contacts'
-import { notify } from '@/services/notifications'
-import { getStoreSettings, listStoreAccounts } from '@/services/store'
+import { getSupabaseErrorMessage, notify } from '@/services/notifications'
+import { getStoreSettings, listStoreAccounts, registerCounterSale } from '@/services/store'
+import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
-  buildLines, defaultAccountId, findProductByCode, maxQty, setLineQty, totalsByCurrency,
+  buildCounterSaleArgs, buildLines, changeFor, defaultAccountId, findProductByCode, maxQty, setLineQty,
+  totalsByCurrency,
 } from '@/utils/posTicket'
+import {
+  buildReceipt, downloadPosReceiptPdf, receiptText, whatsappShareUrl,
+} from '@/utils/posReceipt'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { stockUnitShort } from '@/utils/stockUnit'
 
@@ -175,7 +185,7 @@ function CustomerPicker({ businessId, customer, onChange }) {
                 <li key={c.id}>
                   <button
                     type="button"
-                    onClick={() => { onChange({ id: c.id, name: c.name }); setTerm(''); setDebounced('') }}
+                    onClick={() => { onChange({ id: c.id, name: c.name, phone: c.phone || '' }); setTerm(''); setDebounced('') }}
                     className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60"
                   >
                     <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -196,7 +206,7 @@ function CustomerPicker({ businessId, customer, onChange }) {
 function TicketPanel({
   lines, totals, onQty, onClear, businessId,
   customer, onCustomer, note, onNote,
-  accounts, accountByCurrency, onAccount, panelRef,
+  accounts, accountByCurrency, onAccount, panelRef, onCheckout,
 }) {
   const count = lines.reduce((n, l) => n + l.quantity, 0)
   return (
@@ -312,12 +322,239 @@ function TicketPanel({
             </div>
           )}
 
-          <Button type="button" className="h-11 w-full" disabled title="Disponible próximamente">
+          <Button type="button" className="h-11 w-full gap-2" disabled={lines.length === 0} onClick={onCheckout}>
+            <Banknote className="h-4 w-4" aria-hidden="true" />
             Cobrar
+            {totals.length > 0 && (
+              <span className="tabular-nums">· {totals.map((t) => formatCatalogPrice(t.amount, t.currency)).join(' + ')}</span>
+            )}
           </Button>
         </div>
       </CardContent>
     </Card>
+  )
+}
+
+/* ── Cobro (Fase 3) ───────────────────────────────────────────────────── */
+
+const METHODS = [
+  { id: 'cash', label: 'Efectivo' },
+  { id: 'other', label: 'Otro' },
+]
+
+function CheckoutDialog({
+  open, busy, totals, accounts, accountByCurrency, customer, onClose, onConfirm,
+}) {
+  const [method, setMethod] = useState('cash')
+  const [label, setLabel] = useState('')
+  const [received, setReceived] = useState({}) // { [moneda]: texto }
+
+  const calc = totals.map(({ currency, amount }) => ({
+    currency, amount, ...changeFor(amount, received[currency]),
+  }))
+  const cashOk = method === 'other' || calc.every((c) => c.valid)
+  const accountName = (currency) => {
+    const id = accountByCurrency[currency]
+    return accounts.find((a) => String(a.id) === String(id))?.name || `Efectivo ${currency}`
+  }
+
+  const confirm = () => onConfirm({
+    method,
+    label,
+    received: method === 'cash'
+      ? Object.fromEntries(calc.map((c) => [c.currency, { received: c.received, change: c.change }]))
+      : {},
+  })
+
+  return (
+    <Dialog open={open} onOpenChange={(o) => { if (!o && !busy) onClose() }}>
+      <DialogContent className="max-w-md" onOpenAutoFocus={(e) => e.preventDefault()}>
+        <DialogHeader>
+          <DialogTitle>Cobrar venta</DialogTitle>
+          <DialogDescription>
+            {customer ? `Cliente: ${customer.name}` : 'Venta de mostrador, sin cliente.'}
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Método de pago">
+          {METHODS.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              role="radio"
+              aria-checked={method === m.id}
+              onClick={() => setMethod(m.id)}
+              className={`h-10 rounded-md text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring ${method === m.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        {method === 'other' && (
+          <div className="space-y-1.5">
+            <Label htmlFor="pos-pay-label" className="text-xs font-medium text-muted-foreground">
+              ¿Con qué pagó? (opcional)
+            </Label>
+            <Input
+              id="pos-pay-label"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              placeholder="Ej: Transfermóvil, tarjeta…"
+              maxLength={60}
+              className="h-10"
+              autoComplete="off"
+            />
+          </div>
+        )}
+
+        <div className="space-y-3">
+          {calc.map((c) => (
+            <div key={c.currency} className="space-y-2 rounded-xl border bg-muted/30 p-3">
+              <div className="flex items-baseline justify-between gap-3">
+                <span className="text-sm font-medium text-muted-foreground">Total {c.currency}</span>
+                <span className="text-xl font-extrabold tabular-nums">{formatCatalogPrice(c.amount, c.currency)}</span>
+              </div>
+
+              {method === 'cash' && (
+                <>
+                  <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+                    <Input
+                      id={`pos-received-${c.currency}`}
+                      aria-label={`Importe recibido en ${c.currency}`}
+                      value={received[c.currency] ?? ''}
+                      onChange={(e) => setReceived((prev) => ({ ...prev, [c.currency]: e.target.value }))}
+                      placeholder="Importe recibido"
+                      inputMode="decimal"
+                      autoComplete="off"
+                      className="h-11 text-base tabular-nums"
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-11"
+                      onClick={() => setReceived((prev) => ({ ...prev, [c.currency]: String(c.amount) }))}
+                    >
+                      Exacto
+                    </Button>
+                  </div>
+                  <div
+                    className={`flex items-baseline justify-between gap-3 rounded-lg px-3 py-2 text-sm font-semibold tabular-nums ${!c.valid ? 'bg-destructive/10 text-destructive' : c.change > 0 ? 'bg-success/10 text-success' : 'bg-muted text-muted-foreground'}`}
+                    aria-live="polite"
+                  >
+                    {!c.valid ? (
+                      <>
+                        <span>{c.received === null ? 'Importe no válido' : 'Faltan'}</span>
+                        {c.received !== null && <span>{formatCatalogPrice(c.short, c.currency)}</span>}
+                      </>
+                    ) : (
+                      <>
+                        <span>Cambio</span>
+                        <span>{formatCatalogPrice(c.change, c.currency)}</span>
+                      </>
+                    )}
+                  </div>
+                </>
+              )}
+
+              <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span className="min-w-0 truncate">Entra en: {accountName(c.currency)}</span>
+              </p>
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={onClose}>
+            Volver al ticket
+          </Button>
+          <Button type="button" className="h-11 gap-2" disabled={busy || !cashOk} onClick={confirm}>
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
+            {busy ? 'Cobrando…' : 'Confirmar cobro'}
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function ReceiptDialog({ receipt, onClose }) {
+  const [pdfBusy, setPdfBusy] = useState(false)
+  if (!receipt) return null
+
+  const shareWhatsApp = () => {
+    window.open(whatsappShareUrl(receiptText(receipt), receipt.customerPhone), '_blank', 'noopener,noreferrer')
+  }
+  const savePdf = async () => {
+    setPdfBusy(true)
+    try {
+      await downloadPosReceiptPdf(receipt)
+    } catch (err) {
+      notify.error(err?.message || 'No se pudo generar el PDF')
+    } finally {
+      setPdfBusy(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
+      <DialogContent className="max-w-md">
+        <DialogHeader className="items-center text-center sm:text-center">
+          <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-success/10">
+            <CheckCircle2 className="h-7 w-7 text-success" aria-hidden="true" />
+          </div>
+          <DialogTitle>Venta cobrada</DialogTitle>
+          <DialogDescription>
+            Ticket <span className="font-semibold text-foreground">{receipt.folio || '—'}</span>
+            {receipt.customerName ? ` · ${receipt.customerName}` : ''}
+          </DialogDescription>
+        </DialogHeader>
+
+        <ul className="max-h-48 divide-y overflow-y-auto rounded-xl border text-sm">
+          {receipt.lines.map((l, i) => (
+            <li key={`${l.name}-${i}`} className="flex items-start justify-between gap-3 px-3 py-2">
+              <span className="min-w-0">
+                <span className="line-clamp-2 font-medium">{l.name}</span>
+                <span className="text-xs tabular-nums text-muted-foreground">
+                  {l.quantity} × {formatCatalogPrice(l.unit_price, l.currency)}
+                </span>
+              </span>
+              <span className="shrink-0 font-semibold tabular-nums">{formatCatalogPrice(l.amount, l.currency)}</span>
+            </li>
+          ))}
+        </ul>
+
+        <div className="space-y-2 rounded-xl bg-muted/40 px-3 py-2.5">
+          {receipt.totals.map((t) => (
+            <div key={t.currency} className="space-y-1">
+              <div className="flex items-baseline justify-between gap-3 font-extrabold tabular-nums">
+                <span className="text-sm font-medium text-muted-foreground">Total {t.currency}</span>
+                <span>{formatCatalogPrice(t.amount, t.currency)}</span>
+              </div>
+              {receipt.method === 'cash' && t.received != null && t.received > t.amount && (
+                <div className="flex items-baseline justify-between gap-3 text-sm tabular-nums">
+                  <span className="text-muted-foreground">Recibido {formatCatalogPrice(t.received, t.currency)}</span>
+                  <span className="font-bold text-success">Cambio {formatCatalogPrice(t.change, t.currency)}</span>
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Button type="button" variant="outline" className="h-11 gap-2" onClick={shareWhatsApp}>
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            WhatsApp
+          </Button>
+          <Button type="button" variant="outline" className="h-11 gap-2" disabled={pdfBusy} onClick={savePdf}>
+            {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
+            Imprimir / PDF
+          </Button>
+        </div>
+        <Button type="button" className="h-11 w-full" onClick={onClose}>Nueva venta</Button>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -330,8 +567,13 @@ export default function MostradorPage() {
   const [customer, setCustomer] = useState(null) // { id, name } | null
   const [note, setNote] = useState('')
   const [accountOverride, setAccountOverride] = useState({}) // { [moneda]: id | '' }
+  const [checkout, setCheckout] = useState(null) // { uuid } mientras el cobro está abierto
+  const [paying, setPaying] = useState(false)
+  const [receipt, setReceipt] = useState(null)
   const scanRef = useRef(null)
   const ticketRef = useRef(null)
+  const queryClient = useQueryClient()
+  const { ensureTodayFx } = useFxGate()
 
   const isElite = subscription?.plan_id === 'ultra'
 
@@ -418,6 +660,67 @@ export default function MostradorPage() {
     setCustomer(null)
     setNote('')
     setAccountOverride({})
+  }
+
+  // El uuid del ticket se fija al abrir el cobro: un reintento tras un fallo de red
+  // reutiliza el mismo y la RPC no duplica la venta.
+  const openCheckout = () => {
+    if (lines.length === 0) return
+    setCheckout({ uuid: crypto.randomUUID() })
+  }
+
+  const confirmPayment = async ({ method, label, received }) => {
+    if (!checkout || paying) return
+    setPaying(true)
+    try {
+      // Gate de la tasa del día (solo pide algo si hay monedas con tasa y falta la de hoy).
+      const fxOk = await ensureTodayFx({ reasonKey: 'pos_sale' })
+      if (!fxOk) return
+      const args = buildCounterSaleArgs({
+        lines,
+        customer,
+        note,
+        method,
+        label,
+        received: Object.fromEntries(Object.entries(received).map(([c, v]) => [c, v.received])),
+        accountOverride,
+        localDate: todayLocalIso(),
+        clientUuid: checkout.uuid,
+      })
+      const result = await registerCounterSale(args)
+      const doc = buildReceipt({
+        folio: result?.folio,
+        lines,
+        totals,
+        paid: received,
+        method,
+        label,
+        customer,
+        note,
+        businessName: settingsQuery.data?.store_name,
+      })
+      setReceipt({ ...doc, customerPhone: customer?.phone || '' })
+      setCheckout(null)
+      clearTicket()
+      // La venta tocó stock, finanzas y cajas: refresca esas vistas (igual que aceptar un pedido de tienda).
+      queryClient.invalidateQueries({ queryKey: ['pos-products', businessId] })
+      queryClient.invalidateQueries({ queryKey: ['store-products', businessId] })
+      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+      queryClient.invalidateQueries({ queryKey: ['transactions'] })
+      queryClient.invalidateQueries({ queryKey: ['products'] })
+      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+    } catch (err) {
+      // Sin tasa / sin conexión el gate ya avisó con su propio mensaje.
+      if (err?.message !== 'FX_OFFLINE' && err?.message !== 'FX_OWNER_REQUIRED') {
+        notify.error(getSupabaseErrorMessage(err))
+      }
+      // Stock cambiado desde otro sitio: recarga el catálogo para ver lo real.
+      if (err?.code === '23514' || err?.code === 'P0001' || err?.code === 'P0002') {
+        queryClient.invalidateQueries({ queryKey: ['pos-products', businessId] })
+      }
+    } finally {
+      setPaying(false)
+    }
   }
 
   if (!isOwner) {
@@ -537,8 +840,22 @@ export default function MostradorPage() {
           accounts={accounts}
           accountByCurrency={accountByCurrency}
           onAccount={(currency, id) => setAccountOverride((prev) => ({ ...prev, [currency]: id }))}
+          onCheckout={openCheckout}
         />
       </div>
+
+      <CheckoutDialog
+        key={checkout?.uuid || 'closed'}
+        open={Boolean(checkout)}
+        busy={paying}
+        totals={totals}
+        accounts={accounts}
+        accountByCurrency={accountByCurrency}
+        customer={customer}
+        onClose={() => setCheckout(null)}
+        onConfirm={confirmPayment}
+      />
+      <ReceiptDialog receipt={receipt} onClose={() => { setReceipt(null); scanRef.current?.focus() }} />
     </div>
   )
 }
