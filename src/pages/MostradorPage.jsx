@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Banknote, CheckCircle2, ClipboardList, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
-  Search, ShoppingCart, Trash2, UserRound, Wallet, X,
+  Search, ShoppingCart, Trash2, UserRound, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -207,7 +207,7 @@ function CustomerPicker({ businessId, customer, onChange }) {
 function TicketPanel({
   lines, totals, onQty, onClear, businessId,
   customer, onCustomer, canPickCustomer, note, onNote,
-  accounts, accountByCurrency, onAccount, panelRef, onCheckout,
+  panelRef, onCheckout,
 }) {
   const count = lines.reduce((n, l) => n + l.quantity, 0)
   return (
@@ -301,31 +301,6 @@ function TicketPanel({
             />
           </div>
 
-          {totals.length > 0 && (
-            <div className="space-y-2">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                <Wallet className="h-3.5 w-3.5" aria-hidden="true" />
-                Caja de cobro
-              </p>
-              {totals.map(({ currency }) => (
-                <div key={currency} className="grid grid-cols-[3.25rem_minmax(0,1fr)] items-center gap-2">
-                  <Label htmlFor={`pos-account-${currency}`} className="font-normal">{currency}</Label>
-                  <select
-                    id={`pos-account-${currency}`}
-                    className="h-10 w-full min-w-0 rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    value={String(accountByCurrency[currency] ?? '')}
-                    onChange={(e) => onAccount(currency, e.target.value)}
-                  >
-                    <option value="">Automática (Efectivo {currency})</option>
-                    {accounts.filter((a) => a.currency_code === currency).map((a) => (
-                      <option key={a.id} value={a.id}>{a.name}</option>
-                    ))}
-                  </select>
-                </div>
-              ))}
-            </div>
-          )}
-
           <Button type="button" className="h-11 w-full gap-2" disabled={lines.length === 0} onClick={onCheckout}>
             <Banknote className="h-4 w-4" aria-hidden="true" />
             Cobrar
@@ -385,11 +360,6 @@ function CheckoutDialog({
     currency, amount, ...changeFor(amount, received[currency]),
   }))
   const cashOk = method === 'other' || (cross ? xp.valid : calc.every((c) => c.valid))
-  const accountName = (currency) => {
-    const id = accountFor(currency)
-    return accounts.find((a) => String(a.id) === String(id))?.name || `Efectivo ${currency}`
-  }
-
   // Foco en el campo de lo que entrega el cliente (con el cursor activo) al abrir el cobro,
   // al cambiar de método o de moneda de pago.
   const firstCurrency = totals[0]?.currency
@@ -561,24 +531,17 @@ function CheckoutDialog({
             </div>
 
             <div className="space-y-2">
-              <AccountSelect
-                id="pos-pay-account"
-                label={`Entra en (${payCur})`}
-                currency={payCur}
-                accounts={accounts}
-                value={accountFor(payCur)}
-                onChange={onAccount}
-              />
-              {xp.changeCup > 0 && payCur !== 'CUP' && (
+              {[...new Set([payCur, ...totals.map((t) => t.currency), ...(xp.changeCup > 0 ? ['CUP'] : [])])].map((cur) => (
                 <AccountSelect
-                  id="pos-change-account"
-                  label="Vuelto sale de (CUP)"
-                  currency="CUP"
+                  key={cur}
+                  id={`pos-account-${cur}`}
+                  label={cur === payCur ? `Entra en (${cur})` : cur === 'CUP' && xp.changeCup > 0 ? 'Caja CUP (vuelto)' : `Caja ${cur}`}
+                  currency={cur}
                   accounts={accounts}
-                  value={accountFor('CUP')}
+                  value={accountFor(cur)}
                   onChange={onAccount}
                 />
-              )}
+              ))}
             </div>
           </div>
         ) : (
@@ -631,10 +594,14 @@ function CheckoutDialog({
                   </>
                 )}
 
-                <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                  <Wallet className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span className="min-w-0 truncate">Entra en: {accountName(c.currency)}</span>
-                </p>
+                <AccountSelect
+                  id={`pos-account-${c.currency}`}
+                  label="Entra en"
+                  currency={c.currency}
+                  accounts={accounts}
+                  value={accountFor(c.currency)}
+                  onChange={onAccount}
+                />
               </div>
             ))}
           </div>
@@ -795,15 +762,6 @@ export default function MostradorPage() {
   const lines = useMemo(() => buildLines(cart, products), [cart, products])
   const totals = useMemo(() => totalsByCurrency(lines), [lines])
   const qtyById = useMemo(() => Object.fromEntries(lines.map((l) => [l.productId, l.quantity])), [lines])
-
-  // Caja efectiva por moneda: elección manual → configurada en la tienda → Efectivo {moneda} → '' (automática).
-  const accountByCurrency = useMemo(() => {
-    const out = {}
-    for (const { currency } of totals) {
-      out[currency] = accountOverride[currency] ?? defaultAccountId(currency, accounts, incomeAccounts) ?? ''
-    }
-    return out
-  }, [totals, accountOverride, accounts, incomeAccounts])
 
   // Caja de cualquier moneda (también la de pago y la del vuelto, que pueden no estar en el ticket).
   const accountFor = (currency) => (
@@ -1047,9 +1005,6 @@ export default function MostradorPage() {
           canPickCustomer={isOwner || hasPermission('finanzas.view')}
           note={note}
           onNote={setNote}
-          accounts={accounts}
-          accountByCurrency={accountByCurrency}
-          onAccount={(currency, id) => setAccountOverride((prev) => ({ ...prev, [currency]: id }))}
           onCheckout={openCheckout}
         />
       </div>
