@@ -5,7 +5,7 @@ import { formatCatalogPrice } from '@/utils/publicCatalog'
 // Modelo del comprobante a partir de lo cobrado (la respuesta de la RPC + el ticket).
 // `paid` = { [moneda]: { received, change } }.
 export function buildReceipt({
-  folio, lines, totals, paid, method, label, customer, note, businessName, date = new Date(),
+  folio, lines, totals, paid, method, label, customer, note, businessName, date = new Date(), cross = null,
 }) {
   return {
     folio,
@@ -28,6 +28,8 @@ export function buildReceipt({
     label: label?.trim() || '',
     customerName: customer?.name || '',
     note: note?.trim() || '',
+    // Cobro en otra moneda: { payCurrency, tendered, rate, totalCup, changeCup } (vuelto siempre en CUP).
+    cross: cross && cross.payCurrency ? cross : null,
   }
 }
 
@@ -47,9 +49,14 @@ export function receiptText(r) {
   out.push('')
   for (const t of r.totals) {
     out.push(`*Total ${t.currency}: ${formatCatalogPrice(t.amount, t.currency)}*`)
-    if (r.method === 'cash' && t.received != null && t.received > t.amount) {
+    if (!r.cross && r.method === 'cash' && t.received != null && t.received > t.amount) {
       out.push(`Recibido: ${formatCatalogPrice(t.received, t.currency)} · Cambio: ${formatCatalogPrice(t.change, t.currency)}`)
     }
+  }
+  if (r.cross) {
+    out.push(`Total en CUP: ${formatCatalogPrice(r.cross.totalCup, 'CUP')}`)
+    out.push(`Pagó: ${formatCatalogPrice(r.cross.tendered, r.cross.payCurrency)} (tasa 1 ${r.cross.payCurrency} = ${formatCatalogPrice(r.cross.rate, 'CUP')})`)
+    out.push(`Vuelto: ${formatCatalogPrice(r.cross.changeCup, 'CUP')}`)
   }
   out.push(`Pago: ${methodText(r)}`)
   out.push('', '¡Gracias por su compra!')
@@ -78,7 +85,7 @@ export async function downloadPosReceiptPdf(r) {
   }))
   const height = 38
     + rows.reduce((h, row) => h + row.name.length * 4 + 5, 0)
-    + r.totals.length * 14 + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
+    + r.totals.length * 14 + (r.cross ? 18 : 0) + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
 
   const doc = new jsPDF({ unit: 'mm', format: [W, Math.max(height, 90)] })
   let y = 9
@@ -112,7 +119,7 @@ export async function downloadPosReceiptPdf(r) {
     doc.text(`Total ${t.currency}`, M, y)
     doc.text(formatCatalogPrice(t.amount, t.currency), W - M, y, { align: 'right' })
     y += 5
-    if (r.method === 'cash' && t.received != null && t.received > t.amount) {
+    if (!r.cross && r.method === 'cash' && t.received != null && t.received > t.amount) {
       doc.setFont(undefined, 'normal'); doc.setFontSize(8)
       doc.text(`Recibido ${formatCatalogPrice(t.received, t.currency)}`, M, y)
       doc.text(`Cambio ${formatCatalogPrice(t.change, t.currency)}`, W - M, y, { align: 'right' })
@@ -121,6 +128,16 @@ export async function downloadPosReceiptPdf(r) {
     y += 1
   }
   doc.setFont(undefined, 'normal'); doc.setFontSize(8)
+  if (r.cross) {
+    doc.text(`Total en CUP`, M, y)
+    doc.text(formatCatalogPrice(r.cross.totalCup, 'CUP'), W - M, y, { align: 'right' }); y += 4
+    doc.text(`Pagó (1 ${r.cross.payCurrency} = ${formatCatalogPrice(r.cross.rate, 'CUP')})`, M, y)
+    doc.text(formatCatalogPrice(r.cross.tendered, r.cross.payCurrency), W - M, y, { align: 'right' }); y += 4
+    doc.setFont(undefined, 'bold')
+    doc.text('Vuelto en CUP', M, y)
+    doc.text(formatCatalogPrice(r.cross.changeCup, 'CUP'), W - M, y, { align: 'right' }); y += 5
+    doc.setFont(undefined, 'normal')
+  }
   doc.text(`Pago: ${methodText(r)}`, M, y); y += 5
   if (r.note) {
     const noteLines = wrap(`Nota: ${r.note}`, W - 2 * M)

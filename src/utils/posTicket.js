@@ -107,7 +107,7 @@ export function changeFor(total, receivedText) {
 // Argumentos de la RPC register_counter_sale a partir del ticket y del cobro.
 // `received` solo viaja en efectivo; `accountOverride` solo con las cajas elegidas a mano.
 export function buildCounterSaleArgs({
-  lines, customer, note, method, label, received, accountOverride, localDate, clientUuid,
+  lines, customer, note, method, label, received, accountOverride, localDate, clientUuid, cross,
 }) {
   const overrides = {}
   for (const [currency, id] of Object.entries(accountOverride || {})) {
@@ -121,6 +121,12 @@ export function buildCounterSaleArgs({
   if (customer?.id != null) payload.contact_id = customer.id
   if (note?.trim()) payload.note = note.trim()
   if (method !== 'other' && received && Object.keys(received).length) payload.received = received
+  // Cobro en otra moneda (solo efectivo): el servidor convierte con la tasa del día y devuelve en CUP.
+  if (method !== 'other' && cross?.currency && cross.tendered > 0) {
+    payload.pay_currency = cross.currency
+    payload.pay_tendered = cross.tendered
+    delete payload.received
+  }
   return {
     payload,
     items: lines.map((l) => ({
@@ -130,5 +136,59 @@ export function buildCounterSaleArgs({
     })),
     overrides,
     clientUuid,
+  }
+}
+
+/* ── Cobro en otra moneda (Fase 5) ────────────────────────────────────── */
+
+// `rates` = fx.cup_per_unit de pos_get_context: { CUP: 1, USD: 970, MLC: 557.14 } (CUP por 1 unidad).
+export function cupPerUnit(currency, rates) {
+  const r = Number(rates?.[String(currency || '').toUpperCase()])
+  return Number.isFinite(r) && r > 0 ? r : null
+}
+
+// ¿Hay que convertir? Sí si alguna moneda del ticket difiere de la de pago.
+export function isCrossPayment(totals, payCurrency) {
+  return Boolean(payCurrency) && totals.some((t) => t.currency !== payCurrency)
+}
+
+// Total del ticket en CUP (cada moneda a su tasa del día); null si falta alguna tasa.
+export function ticketTotalCup(totals, rates) {
+  let sum = 0
+  for (const { currency, amount } of totals) {
+    const rate = cupPerUnit(currency, rates)
+    if (rate === null) return null
+    sum += round2(amount) * rate
+  }
+  return round2(sum)
+}
+
+// Importe mínimo (a céntimos) en la moneda de pago que cubre el total en CUP.
+export function exactTender(totalCup, payRate) {
+  if (!(payRate > 0) || totalCup === null) return null
+  return Math.ceil((totalCup / payRate) * 100 - 1e-9) / 100
+}
+
+// Cálculo del cobro en otra moneda. El vuelto SIEMPRE se devuelve en CUP.
+// → { rate, totalCup, tendered, tenderedCup, changeCup, shortCup, valid, error }
+export function crossPayment({ totals, rates, payCurrency, tenderedText }) {
+  const rate = cupPerUnit(payCurrency, rates)
+  const totalCup = ticketTotalCup(totals, rates)
+  if (rate === null || totalCup === null) {
+    return { rate, totalCup, tendered: null, tenderedCup: 0, changeCup: 0, shortCup: 0, valid: false, error: 'rate' }
+  }
+  const typed = parseAmount(tenderedText)
+  if (typed === null || typed <= 0) {
+    return { rate, totalCup, tendered: null, tenderedCup: 0, changeCup: 0, shortCup: 0, valid: false, error: 'amount' }
+  }
+  const tendered = round2(typed)
+  const tenderedCup = round2(tendered * rate)
+  const shortCup = Math.max(0, round2(totalCup - tenderedCup))
+  return {
+    rate, totalCup, tendered, tenderedCup,
+    changeCup: Math.max(0, round2(tenderedCup - totalCup)),
+    shortCup,
+    valid: shortCup === 0,
+    error: shortCup === 0 ? null : 'short',
   }
 }
