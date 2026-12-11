@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Banknote, CheckCircle2, ClipboardList, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  Banknote, Camera, CheckCircle2, ClipboardList, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
   Search, ShoppingCart, Trash2, UserRound, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -733,6 +734,7 @@ export default function MostradorPage() {
   const [receipt, setReceipt] = useState(null)
   const [shiftOpen, setShiftOpen] = useState(false)
   const scanRef = useRef(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
 
   // Pistola lectora: el cursor vive siempre en «Escanear código». Con ratón/teclado se enfoca al
   // entrar; y si la pistola «teclea» con el foco en otro lado (sin un campo ni diálogo abierto),
@@ -799,8 +801,8 @@ export default function MostradorPage() {
     return true
   }
 
-  const submitScan = () => {
-    const code = scan.trim()
+  const submitScan = (value = scan) => {
+    const code = String(value).trim()
     if (!code) return
     const product = findProductByCode(products, code)
     if (!product) {
@@ -809,7 +811,7 @@ export default function MostradorPage() {
       notify.success(`${product.name} añadido`)
     }
     setScan('')
-    scanRef.current?.focus()
+    if (!cameraOpen) scanRef.current?.focus()
   }
 
   const clearTicket = () => {
@@ -964,7 +966,8 @@ export default function MostradorPage() {
                 </button>
               )}
             </div>
-            <div className="relative min-w-0">
+            <div className="flex min-w-0 gap-2">
+            <div className="relative min-w-0 flex-1">
               <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input
                 ref={scanRef}
@@ -976,6 +979,17 @@ export default function MostradorPage() {
                 autoComplete="off"
                 aria-label="Escanear código de barras"
               />
+            </div>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-11 shrink-0 p-0"
+                onClick={() => setCameraOpen(true)}
+                aria-label="Escanear con la cámara"
+                title="Escanear con la cámara"
+              >
+                <Camera className="h-5 w-5" aria-hidden="true" />
+              </Button>
             </div>
           </div>
 
@@ -1038,6 +1052,12 @@ export default function MostradorPage() {
         fx={fx}
         onClose={() => setCheckout(null)}
         onConfirm={confirmPayment}
+      />
+      <BarcodeScannerDialog
+        open={cameraOpen}
+        continuous
+        onClose={() => { setCameraOpen(false); scanRef.current?.focus() }}
+        onDetect={(code) => submitScan(code)}
       />
       <ReceiptDialog receipt={receipt} onClose={() => { setReceipt(null); scanRef.current?.focus() }} />
       <ShiftPanel open={shiftOpen} onOpenChange={setShiftOpen} businessId={businessId} />

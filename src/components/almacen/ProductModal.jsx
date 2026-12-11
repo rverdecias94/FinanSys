@@ -8,6 +8,8 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { deleteProduct, generateProductSku, nextInternalBarcode } from '@/services/almacen'
 import { barcodeWarning } from '@/utils/barcode'
+import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
+import { Camera } from 'lucide-react'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -47,6 +49,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
   const userId = session?.user?.id
   const [loading, setLoading] = useState(false)
   const [barcodeBusy, setBarcodeBusy] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const defaultCurrency = currencies.find(c => c.is_default)?.code || (currencies.length > 0 ? currencies[0].code : 'USD')
 
   const emptyForm = () => ({
@@ -317,6 +320,16 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 <Button
                   type="button"
                   variant="outline"
+                  className="h-11 w-11 shrink-0 p-0"
+                  onClick={() => setCameraOpen(true)}
+                  aria-label="Escanear con la cámara"
+                  title="Escanear con la cámara"
+                >
+                  <Camera className="h-5 w-5" aria-hidden="true" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
                   className="h-11 shrink-0 px-3"
                   disabled={barcodeBusy}
                   onClick={generateBarcode}
@@ -572,6 +585,11 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
         tone="destructive"
         onConfirm={handleDelete}
         loading={loading}
+      />
+      <BarcodeScannerDialog
+        open={cameraOpen}
+        onClose={() => setCameraOpen(false)}
+        onDetect={(code) => setFormData((prev) => ({ ...prev, barcode: code }))}
       />
     </Dialog>
   )
