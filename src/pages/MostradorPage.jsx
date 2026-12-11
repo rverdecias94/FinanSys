@@ -356,6 +356,8 @@ function CheckoutDialog({
   const payOptions = (fx?.currencies || []).filter((c) => cupPerUnit(c, rates) !== null)
   const cross = method === 'cash' && isCrossPayment(totals, payCur)
   const xp = cross ? crossPayment({ totals, rates, payCurrency: payCur, tenderedText }) : null
+  // Lo que debe entregar el cliente si paga TODO el ticket en la moneda elegida (redondeado hacia arriba).
+  const due = xp && xp.rate !== null && xp.totalCup !== null ? exactTender(xp.totalCup, xp.rate) : null
 
   const calc = totals.map(({ currency, amount }) => ({
     currency, amount, ...changeFor(amount, received[currency]),
@@ -463,19 +465,37 @@ function CheckoutDialog({
         {cross ? (
           <div className="space-y-3 rounded-xl border bg-muted/30 p-3">
             <div className="space-y-1">
-              {totals.filter(({ currency }) => currency !== 'CUP').map(({ currency, amount }) => (
-                <div key={currency} className="flex items-baseline justify-between gap-3 text-sm">
-                  <span className="text-muted-foreground">Total {currency}</span>
-                  <span className="font-semibold tabular-nums">{formatCatalogPrice(amount, currency)}</span>
-                </div>
-              ))}
+              {/* Desglose del ticket por moneda; las que no son la de pago, con su equivalente. */}
+              {totals.map(({ currency, amount }) => {
+                const inPay = currency !== payCur && xp.rate !== null
+                  ? (amount * (cupPerUnit(currency, rates) ?? 0)) / xp.rate
+                  : null
+                return (
+                  <div key={currency} className="flex items-baseline justify-between gap-3 text-sm">
+                    <span className="text-muted-foreground">Productos en {currency}</span>
+                    <span className="text-right tabular-nums">
+                      <span className="font-semibold">{formatCatalogPrice(amount, currency)}</span>
+                      {inPay !== null && (
+                        <span className="block text-xs text-muted-foreground">
+                          ≈ {formatCatalogPrice(inPay, payCur)}
+                        </span>
+                      )}
+                    </span>
+                  </div>
+                )
+              })}
               <div className="flex items-baseline justify-between gap-3 border-t pt-1.5">
-                <span className="text-sm font-medium text-muted-foreground">Total en CUP</span>
+                <span className="text-sm font-medium text-muted-foreground">Total a pagar en {payCur}</span>
                 <span className="text-xl font-extrabold tabular-nums">
-                  {xp.totalCup === null ? '—' : formatCatalogPrice(xp.totalCup, 'CUP')}
+                  {due === null ? '—' : formatCatalogPrice(due, payCur)}
                 </span>
               </div>
-              {xp.rate !== null && (
+              {payCur !== 'CUP' && xp.totalCup !== null && (
+                <p className="text-xs text-muted-foreground">
+                  Equivale a {formatCatalogPrice(xp.totalCup, 'CUP')}
+                </p>
+              )}
+              {xp.rate !== null && payCur !== 'CUP' && (
                 <p className="text-xs text-muted-foreground">
                   Tasa de hoy: 1 {payCur} = {formatCatalogPrice(xp.rate, 'CUP')}
                 </p>
