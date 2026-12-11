@@ -3,7 +3,8 @@ import { useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Pencil, AlertTriangle, CheckCircle2, Search, Package, CloudOff } from 'lucide-react'
+import { Pencil, AlertTriangle, CheckCircle2, Search, Package, CloudOff, Printer } from 'lucide-react'
+import { LabelPrintDialog } from './LabelPrintDialog'
 import { ProductModal } from './ProductModal'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -12,7 +13,7 @@ import { useCurrency } from '@/context/CurrencyContext'
 import { usePermissions } from '@/context/PermissionContext'
 import { ResponsiveListing } from '@/components/common/ResponsiveListing'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
-import { listProducts } from '@/services/almacen'
+import { listProducts, listProductsForSelection } from '@/services/almacen'
 import { notify } from '@/services/notifications'
 import { countQueuedMutations } from '@/offline/syncEngine'
 import { PRODUCT_CREATE_KEY } from '@/offline/mutationDefaults'
@@ -31,6 +32,8 @@ export function ProductList({
   const [modalOpen, setModalOpen] = useState(false)
   const [search, setSearch] = useState('')
   const [category, setCategory] = useState('all')
+  const [labelProducts, setLabelProducts] = useState(null) // null = cerrado; array = productos a etiquetar
+  const [labelsLoading, setLabelsLoading] = useState(false)
   const { checkLimit, recordUsage, getRemainingUsage } = useSubscription()
   const { formatCurrency, businessCurrencies } = useCurrency()
   const { hasPermission } = usePermissions()
@@ -43,6 +46,22 @@ export function ProductList({
     }
     setEditingProduct(product)
     setModalOpen(true)
+  }
+
+  const openAllLabels = async () => {
+    setLabelsLoading(true)
+    try {
+      const all = await listProductsForSelection({ userId, businessId })
+      const q = search.trim().toLowerCase()
+      setLabelProducts(all.filter((p) => (
+        (category === 'all' || p.category === category)
+        && (!q || [p.name, p.sku, p.barcode].some((v) => String(v ?? '').toLowerCase().includes(q)))
+      )))
+    } catch (err) {
+      notify.error(err?.message || 'No se pudieron cargar los productos')
+    } finally {
+      setLabelsLoading(false)
+    }
   }
 
   const handleCreate = () => {
@@ -119,13 +138,24 @@ export function ProductList({
             </div>
           </div>
 
-          {hasPermission('warehouse.edit') && (
-            <div className="flex shrink-0 items-center gap-1">
+          <div className="flex shrink-0 items-center gap-1">
+            {!pending && String(p.barcode ?? '').trim() && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="Imprimir etiqueta"
+                title="Imprimir etiqueta"
+                onClick={() => setLabelProducts([p])}
+              >
+                <Printer className="h-4 w-4" />
+              </Button>
+            )}
+            {hasPermission('warehouse.edit') && (
               <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleEdit(p)}>
                 <Pencil className="h-4 w-4" />
               </Button>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </PendingSyncRow>
     )
@@ -157,11 +187,22 @@ export function ProductList({
             </SelectContent>
           </Select>
         </div>
-        {hasPermission('warehouse.create') && (
-          <Button onClick={handleCreate} className="h-11 w-full justify-center sm:w-auto">
-            + Nuevo Producto
+        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+          <Button
+            variant="outline"
+            className="h-11 w-full justify-center gap-2 sm:w-auto"
+            disabled={labelsLoading || !online}
+            onClick={openAllLabels}
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Etiquetas
           </Button>
-        )}
+          {hasPermission('warehouse.create') && (
+            <Button onClick={handleCreate} className="h-11 w-full justify-center sm:w-auto">
+              + Nuevo Producto
+            </Button>
+          )}
+        </div>
       </div>
 
       <ResponsiveListing
@@ -174,6 +215,13 @@ export function ProductList({
           ? 'No hay productos registrados'
           : 'Sin copia local de productos. Entra con conexión una vez para guardarla aquí.'}
         loadingMessage="Cargando productos..."
+      />
+
+      <LabelPrintDialog
+        open={labelProducts !== null}
+        products={labelProducts || []}
+        title={labelProducts?.length === 1 ? 'Imprimir etiqueta' : 'Imprimir etiquetas'}
+        onClose={() => setLabelProducts(null)}
       />
 
       <ProductModal
