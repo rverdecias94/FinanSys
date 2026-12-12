@@ -11,8 +11,13 @@
 //   ['warehouse_movements', 'create']
 //   ['products', 'create'|'update']
 //   ['recurring_transactions', 'create'|'update'|'delete'|'toggle']
+//   ['pos_sales', 'create']   (cobro del Mostrador; RPC register_counter_sale)
 
 import { createTransaction, updateTransaction, registerSale, registerPayment } from '@/services/finanzas'
+import { registerCounterSale } from '@/services/store'
+import { notify, getSupabaseErrorMessage } from '@/services/notifications'
+import { isNetworkError, shouldTreatAsOffline } from '@/offline/isNetworkError'
+import { describePosSale } from '@/offline/optimisticPos'
 import { createContact, updateContact, deleteContact } from '@/services/contacts'
 import {
   createItem,
@@ -53,6 +58,13 @@ export const RECURRING_CREATE_KEY = ['recurring_transactions', 'create']
 export const RECURRING_UPDATE_KEY = ['recurring_transactions', 'update']
 export const RECURRING_DELETE_KEY = ['recurring_transactions', 'delete']
 export const RECURRING_TOGGLE_KEY = ['recurring_transactions', 'toggle']
+export const POS_SALE_CREATE_KEY = ['pos_sales', 'create']
+
+// Vistas que cambian al cerrarse una venta de mostrador (ingreso, stock, cajas, turno).
+const POS_SALE_INVALIDATE = [
+  'pos-context', 'store-products', 'pos-shift', 'dashboard', 'transactions',
+  'filteredTotals', 'products', 'warehouse', 'accounts',
+]
 
 export function serializeContactPayload(payload = {}) {
   return {
@@ -342,5 +354,40 @@ export function registerMutationDefaults(queryClient) {
       return setRecurringActive(id, is_active, userId, businessId)
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['recurring-transactions'] }),
+  })
+
+  // Cobro del Mostrador. register_counter_sale es atómica e idempotente por `clientUuid`
+  // (se genera al abrir el cobro y viaja en las variables): reintentar al reconectar, o tras
+  // recargar con la cola persistida, nunca duplica la venta. Variables 100 % serializables.
+  queryClient.setMutationDefaults(POS_SALE_CREATE_KEY, {
+    mutationFn: async (vars) => {
+      const { payload, items, overrides, clientUuid } = vars || {}
+      return registerCounterSale({ payload, items, overrides, clientUuid })
+    },
+    // Si la red cae justo al sincronizar, la venta NO se pierde: se reintenta (y se re-pausa mientras
+    // no haya red) solo ante errores de red. Un rechazo del servidor (stock…) no se reintenta.
+    // La página usa `retry: false` en su cobro en línea para no quedarse esperando.
+    retry: (_count, error) => isNetworkError(error),
+    retryDelay: (count) => Math.min(1000 * 2 ** count, 15000),
+    // El error de una venta en cola ocurre sin nadie mirando (al reconectar): el toast genérico
+    // del MutationCache no basta, hay que decir QUÉ venta falló. `silentError` lo evita duplicado.
+    meta: { silentError: true },
+    // En los defaults (no en la página): tras recargar la cola se reanuda SIN observador.
+    onSuccess: (data) => {
+      for (const key of POS_SALE_INVALIDATE) queryClient.invalidateQueries({ queryKey: [key] })
+      if (data?.idempotent) notify.info('Una venta del Mostrador ya estaba registrada; no se duplicó.')
+    },
+    onError: (error, vars) => {
+      if (isNetworkError(error) || shouldTreatAsOffline(error)) return // se reintenta al reconectar
+      // El servidor rechazó la venta (p. ej. stock insuficiente): refresca el catálogo real.
+      queryClient.invalidateQueries({ queryKey: ['pos-context'] })
+      // Las ventas hechas en línea ya las explica la propia página; aquí solo las de la cola.
+      if (vars?.offline) {
+        notify.error('No se pudo confirmar una venta hecha sin conexión', {
+          description: `${describePosSale(vars)} · ${getSupabaseErrorMessage(error)}. Regístrala de nuevo.`,
+          duration: 30000,
+        })
+      }
+    },
   })
 }

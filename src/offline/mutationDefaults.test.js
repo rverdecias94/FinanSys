@@ -15,6 +15,7 @@ import {
   PRODUCT_UPDATE_KEY,
   RECURRING_CREATE_KEY,
   RECURRING_TOGGLE_KEY,
+  POS_SALE_CREATE_KEY,
 } from './mutationDefaults'
 
 vi.mock('@/services/finanzas', () => ({
@@ -42,6 +43,10 @@ vi.mock('@/services/almacen', () => ({
   registerMovement: vi.fn(async () => ({ product_id: 7, resulting_stock: 12 })),
   createProduct: vi.fn(async () => ({ id: 8, name: 'Caja' })),
   updateProduct: vi.fn(async () => ({ id: 7, name: 'Tornillo' })),
+}))
+
+vi.mock('@/services/store', () => ({
+  registerCounterSale: vi.fn(async () => ({ folio: 'T-1', idempotent: false })),
 }))
 
 vi.mock('@/services/recurringTransactions', () => ({
@@ -285,5 +290,31 @@ describe('registerMutationDefaults', () => {
     })
     expect(setRecurringActive).toHaveBeenCalledWith(31, false, 'u1', 'b1')
   })
-})
 
+  it('POS: el cobro del mostrador se reconstruye desde los defaults con su client_uuid', async () => {
+    const { registerCounterSale } = await import('@/services/store')
+    const def = queryClient.getMutationDefaults(POS_SALE_CREATE_KEY)
+    expect(typeof def.mutationFn).toBe('function')
+    expect(def.meta).toEqual({ silentError: true })
+    await def.mutationFn({
+      payload: { payment_method: 'cash', local_date: '2026-12-12' },
+      items: [{ product_id: 7, quantity: 1, unit_price: 5 }],
+      overrides: {},
+      clientUuid: 'pos-1',
+      summary: '1 × X',
+      offline: true,
+    })
+    expect(registerCounterSale).toHaveBeenCalledWith({
+      payload: { payment_method: 'cash', local_date: '2026-12-12' },
+      items: [{ product_id: 7, quantity: 1, unit_price: 5 }],
+      overrides: {},
+      clientUuid: 'pos-1',
+    })
+  })
+
+  it('POS: solo reintenta ante errores de red (no ante rechazos del servidor)', () => {
+    const def = queryClient.getMutationDefaults(POS_SALE_CREATE_KEY)
+    expect(def.retry(0, new TypeError('Failed to fetch'))).toBe(true)
+    expect(def.retry(3, Object.assign(new Error('Stock insuficiente'), { code: '23514' }))).toBe(false)
+  })
+})

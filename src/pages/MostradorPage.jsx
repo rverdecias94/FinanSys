@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Banknote, Camera, CheckCircle2, ClipboardList, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
-  Search, ShoppingCart, Trash2, UserRound, X,
+  Banknote, Camera, CheckCircle2, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  Search, ShoppingCart, Trash2, UserRound, WifiOff, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -16,18 +16,26 @@ import { Textarea } from '@/components/ui/textarea'
 import { useBusiness } from '@/context/BusinessContext'
 import { usePermissions } from '@/context/PermissionContext'
 import { useFxGate } from '@/context/FxGateContext'
+import { useOnlineStatus } from '@/hooks/useOnlineStatus'
+import { usePendingPosSales } from '@/hooks/usePendingPosSales'
+import { POS_SALE_CREATE_KEY } from '@/offline/mutationDefaults'
+import { applyOptimisticPosStock, buildPosSaleSummary } from '@/offline/optimisticPos'
+import { isNetworkError } from '@/offline/isNetworkError'
+import { markOffline } from '@/offline/networkGuard'
 import { useSubscription } from '@/context/SubscriptionContext'
+import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
 import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
-import { getPosContext, registerCounterSale } from '@/services/store'
+import { notifyOfflineQueued } from '@/services/notifyWrap'
+import { getPosContext } from '@/services/store'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
   buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
   findProductByCode, isCrossPayment, maxQty, setLineQty, totalsByCurrency,
 } from '@/utils/posTicket'
 import {
-  buildReceipt, downloadPosReceiptPdf, receiptText, whatsappShareUrl,
+  buildReceipt, downloadPosReceiptPdf, receiptFolio, receiptText, whatsappShareUrl,
 } from '@/utils/posReceipt'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { stockUnitShort } from '@/utils/stockUnit'
@@ -666,15 +674,35 @@ function ReceiptDialog({ receipt, onClose }) {
     <Dialog open onOpenChange={(o) => { if (!o) onClose() }}>
       <DialogContent className="max-w-md">
         <DialogHeader className="items-center text-center sm:text-center">
-          <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-success/10">
-            <CheckCircle2 className="h-7 w-7 text-success" aria-hidden="true" />
-          </div>
-          <DialogTitle>Venta cobrada</DialogTitle>
+          {receipt.pending ? (
+            <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-warning/10">
+              <CloudOff className="h-7 w-7 text-warning" aria-hidden="true" />
+            </div>
+          ) : (
+            <div className="mb-1 flex h-12 w-12 items-center justify-center rounded-full bg-success/10">
+              <CheckCircle2 className="h-7 w-7 text-success" aria-hidden="true" />
+            </div>
+          )}
+          <DialogTitle>{receipt.pending ? 'Venta guardada sin conexión' : 'Venta cobrada'}</DialogTitle>
           <DialogDescription>
-            Ticket <span className="font-semibold text-foreground">{receipt.folio || '—'}</span>
+            Ticket <span className="font-semibold text-foreground">{receiptFolio(receipt)}</span>
             {receipt.customerName ? ` · ${receipt.customerName}` : ''}
           </DialogDescription>
         </DialogHeader>
+
+        {receipt.pending && (
+          <div
+            role="status"
+            className="flex items-start gap-2 rounded-xl border border-warning/40 border-l-4 border-l-warning bg-warning/5 px-3 py-2.5 text-sm"
+          >
+            <CloudOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+            <p className="min-w-0 text-muted-foreground">
+              <span className="font-semibold text-warning">Pendiente de sincronizar.</span>{' '}
+              El folio, el ingreso y el stock se confirman al volver la conexión. Si no hubiera
+              stock suficiente, te avisaremos para que la regularices.
+            </p>
+          </div>
+        )}
 
         <ul className="max-h-48 divide-y overflow-y-auto rounded-xl border text-sm">
           {receipt.lines.map((l, i) => (
@@ -775,6 +803,14 @@ export default function MostradorPage() {
   const ticketRef = useRef(null)
   const queryClient = useQueryClient()
   const { ensureTodayFx } = useFxGate()
+  const online = useOnlineStatus()
+  const queuedSales = usePendingPosSales()
+  // Las variables son serializables y el mutationFn vive en offline/mutationDefaults: así la cola
+  // sobrevive a una recarga y se reanuda sola al reconectar (mismo outbox que Finanzas).
+  // Cobro en línea: sin reintentos (si falla por red se pasa a la cola al momento, sin dejar el botón esperando).
+  const saleMutation = useMutation({ mutationKey: POS_SALE_CREATE_KEY, retry: false })
+  // Cobro sin conexión: hereda los reintentos de red de los defaults y queda en cola.
+  const queueMutation = useMutation({ mutationKey: POS_SALE_CREATE_KEY })
 
   const isElite = subscription?.plan_id === 'ultra'
 
@@ -786,6 +822,12 @@ export default function MostradorPage() {
   })
   // Tasas del día (CUP por 1 unidad) que el servidor lee por el Cajero: él no lee exchange_rates.
   const fx = contextQuery.data?.fx
+  // Sin red el cobro en otra moneda solo es fiable con la tasa de HOY ya guardada; si la copia local
+  // es de otro día se oculta (el servidor convertiría con otra tasa que la del comprobante).
+  const fxForCheckout = useMemo(
+    () => (!online && fx && fx.date !== todayLocalIso() ? { ...fx, currencies: [] } : fx),
+    [online, fx],
+  )
   const accounts = useMemo(() => contextQuery.data?.accounts || [], [contextQuery.data])
   const incomeAccounts = contextQuery.data?.income_accounts
 
@@ -852,31 +894,57 @@ export default function MostradorPage() {
     if (!checkout || paying) return
     setPaying(true)
     try {
-      // Tasa del día. El titular puede fijarla en el momento (modal); un miembro (Cajero) no lee
-      // exchange_rates, así que se comprueba con lo que el servidor devolvió en el contexto del POS.
-      if (isOwner) {
-        const fxOk = await ensureTodayFx({ reasonKey: 'pos_sale' })
-        if (!fxOk) return
-        await contextQuery.refetch()
-      } else if ((fx?.missing || []).length > 0) {
-        notify.error(
-          `Falta la tasa de hoy (${fx.missing.join(', ')}). Pídele al titular del negocio que la registre antes de continuar.`,
-        )
-        return
+      const offline = !onlineManager.isOnline()
+      // Sin conexión no hay gate de tasa ni refetch (quedarían esperando la red): cobrar en la moneda
+      // del ticket no necesita tasa, y el cobro cruzado ya va acotado a la tasa de hoy guardada.
+      if (!offline) {
+        // Tasa del día. El titular puede fijarla en el momento (modal); un miembro (Cajero) no lee
+        // exchange_rates, así que se comprueba con lo que el servidor devolvió en el contexto del POS.
+        if (isOwner) {
+          const fxOk = await ensureTodayFx({ reasonKey: 'pos_sale' })
+          if (!fxOk) return
+          await contextQuery.refetch()
+        } else if ((fx?.missing || []).length > 0) {
+          notify.error(
+            `Falta la tasa de hoy (${fx.missing.join(', ')}). Pídele al titular del negocio que la registre antes de continuar.`,
+          )
+          return
+        }
       }
-      const args = buildCounterSaleArgs({
-        cross,
-        lines,
-        customer,
-        note,
-        method,
-        label,
-        received: Object.fromEntries(Object.entries(received).map(([c, v]) => [c, v.received])),
-        accountOverride,
-        localDate: todayLocalIso(),
-        clientUuid: checkout.uuid,
-      })
-      const result = await registerCounterSale(args)
+      const args = {
+        ...buildCounterSaleArgs({
+          cross,
+          lines,
+          customer,
+          note,
+          method,
+          label,
+          received: Object.fromEntries(Object.entries(received).map(([c, v]) => [c, v.received])),
+          accountOverride,
+          localDate: todayLocalIso(),
+          clientUuid: checkout.uuid,
+        }),
+        // Para poder explicar qué venta falló si el servidor la rechaza al sincronizar.
+        summary: buildPosSaleSummary(lines, totals),
+      }
+
+      let result = null
+      let queued = offline
+      if (offline) {
+        queueMutation.mutate({ ...args, offline: true })
+      } else {
+        try {
+          result = await saleMutation.mutateAsync(args)
+        } catch (err) {
+          if (!isNetworkError(err)) throw err
+          // «En línea» pero sin Internet real: se pasa a la cola con el MISMO client_uuid. Si la
+          // primera petición sí llegó al servidor, el reintento es idempotente (no duplica).
+          markOffline()
+          queued = true
+          queueMutation.mutate({ ...args, offline: true })
+        }
+      }
+
       const doc = buildReceipt({
         folio: result?.folio,
         lines,
@@ -888,28 +956,39 @@ export default function MostradorPage() {
         note,
         businessName: contextQuery.data?.business_name,
         storeWhatsapp: contextQuery.data?.store_whatsapp,
-        // El servidor es quien convierte: se muestra SU total en CUP, tasa y vuelto.
-        cross: result?.cross?.pay_currency
-          ? {
-              payCurrency: result.cross.pay_currency,
-              tendered: Number(result.cross.pay_tendered),
-              rate: Number(result.cross.cup_per_pay_unit),
-              totalCup: Number(result.cross.total_cup),
-              changeCup: Number(result.cross.change_cup),
-            }
-          : null,
+        pending: queued,
+        // En línea el servidor es quien convierte: se muestra SU total en CUP, tasa y vuelto.
+        // En cola se muestra el cálculo local (provisional; el servidor lo recalcula al sincronizar).
+        cross: queued
+          ? (cross
+            ? {
+                payCurrency: cross.currency,
+                tendered: cross.tendered,
+                rate: cross.rate,
+                totalCup: cross.totalCup,
+                changeCup: cross.changeCup,
+              }
+            : null)
+          : (result?.cross?.pay_currency
+            ? {
+                payCurrency: result.cross.pay_currency,
+                tendered: Number(result.cross.pay_tendered),
+                rate: Number(result.cross.cup_per_pay_unit),
+                totalCup: Number(result.cross.total_cup),
+                changeCup: Number(result.cross.change_cup),
+              }
+            : null),
       })
       setReceipt({ ...doc, customerPhone: customer?.phone || '' })
       setCheckout(null)
       clearTicket()
-      // La venta tocó stock, finanzas y cajas: refresca esas vistas (igual que aceptar un pedido de tienda).
-      queryClient.invalidateQueries({ queryKey: ['pos-context', businessId] })
-      queryClient.invalidateQueries({ queryKey: ['store-products', businessId] })
-      queryClient.invalidateQueries({ queryKey: ['pos-shift'] })
-      queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      queryClient.invalidateQueries({ queryKey: ['transactions'] })
-      queryClient.invalidateQueries({ queryKey: ['products'] })
-      queryClient.invalidateQueries({ queryKey: ['accounts'] })
+      if (queued) {
+        // Sin servidor no se valida el stock: se descuenta del catálogo local para no revender lo mismo.
+        applyOptimisticPosStock(queryClient, businessId, args.items)
+        notifyOfflineQueued('Venta')
+      }
+      // En línea, las vistas que toca la venta (stock, finanzas, cajas, turno) las refresca el onSuccess
+      // de mutationDefaults — el mismo camino que sigue la venta al sincronizarse desde la cola.
     } catch (err) {
       // Sin tasa / sin conexión el gate ya avisó con su propio mensaje.
       if (err?.message !== 'FX_OFFLINE' && err?.message !== 'FX_OWNER_REQUIRED') {
@@ -960,6 +1039,8 @@ export default function MostradorPage() {
         )}
         </div>
       </div>
+
+      <PosOfflineBanner online={online} queued={queuedSales} />
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Catálogo */}
@@ -1017,6 +1098,14 @@ export default function MostradorPage() {
             <div className="flex h-40 items-center justify-center">
               <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
             </div>
+          ) : !contextQuery.data && !online ? (
+            <div className="rounded-xl border border-dashed px-4 py-12 text-center">
+              <WifiOff className="mx-auto mb-3 h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+              <p className="font-medium text-muted-foreground">Sin conexión y sin catálogo guardado</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Abre el Mostrador una vez con conexión: tus productos quedan guardados para cobrar sin red.
+              </p>
+            </div>
           ) : contextQuery.isError ? (
             <div className="space-y-2 rounded-xl border border-dashed py-10 text-center">
               <p className="text-sm text-destructive">No se pudieron cargar los productos.</p>
@@ -1069,7 +1158,7 @@ export default function MostradorPage() {
         accountFor={accountFor}
         onAccount={setAccount}
         customer={customer}
-        fx={fx}
+        fx={fxForCheckout}
         onClose={() => setCheckout(null)}
         onConfirm={confirmPayment}
       />

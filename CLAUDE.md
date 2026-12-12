@@ -123,6 +123,12 @@
 - **Permisos:** `notifications.finance|warehouse|store|team` (módulo «Notificaciones»). `public.notification_type_permission(tipo)` fija `notifications.required_permission` en `private.push_notification` (ignora el parámetro); plan/sistema/admin = `'owner'`. Alineado con `NOTIFICATION_GROUPS` por `notificationTypes.test.js` (lee el .sql). SQL: `supabase/migrations/20261209_notification_permissions.sql` (aplicada en prod y registrada en `supabase_migrations`, ver §5.6). `NotificationsProvider` no consulta ni suscribe Realtime si el miembro no puede recibir nada.
 - **Roles:** crear/editar/ver rol es **página** (`/cuenta/equipo/roles/nuevo|:id`, `RolePage` + `components/config/role/RoleEditor`), no modal; vuelve a `/cuenta/equipo?tab=roles`. Roles de sistema = solo lectura. En móvil oculta el bottom nav y usa barra inferior propia.
 
+## 5.8 Mostrador offline (Fase 5, verificado 2026-12-12)
+- El cobro del Mostrador usa el outbox de Finanzas: `POS_SALE_CREATE_KEY = ['pos_sales','create']` en `src/offline/mutationDefaults.js` → RPC `register_counter_sale` (idempotente por `clientUuid`, que se fija al abrir el cobro y viaja en las variables). **No requiere migración nueva.**
+- Sin red (`onlineManager`): `MostradorPage` encola (`queueMutation.mutate({...args, offline:true})`), descuenta el stock del catálogo en caché (`applyOptimisticPosStock`) y muestra el comprobante «PENDIENTE» (`receipt.pending`, sin folio). En línea usa `saleMutation.mutateAsync` (`retry:false`); si falla por red pasa a la cola con el mismo uuid.
+- Los defaults reintentan SOLO errores de red (la venta no se pierde si la red cae al sincronizar); un rechazo del servidor (stock) no se reintenta y avisa con un toast largo que dice QUÉ venta falló (`meta.silentError` evita el toast genérico de `main.jsx`).
+- Cobro en otra moneda offline solo con la tasa de HOY ya guardada en `pos-context` (`fxForCheckout`). La ruta `/mostrador` ya está en el precache de la PWA (todos los chunks JS + `navigateFallback`). Hay que abrir el Mostrador una vez con conexión para tener el catálogo en caché.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
