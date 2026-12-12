@@ -24,6 +24,7 @@ import { isNetworkError } from '@/offline/isNetworkError'
 import { markOffline } from '@/offline/networkGuard'
 import { useSubscription } from '@/context/SubscriptionContext'
 import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
+import PosFailedSales from '@/components/mostrador/PosFailedSales'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
 import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
@@ -926,6 +927,13 @@ export default function MostradorPage() {
         }),
         // Para poder explicar qué venta falló si el servidor la rechaza al sincronizar.
         summary: buildPosSaleSummary(lines, totals),
+        // Detalle legible del ticket para la bandeja de ventas rechazadas (no lo usa la RPC).
+        ticket: {
+          lines: lines.map((l) => ({
+            name: l.name, quantity: l.quantity, unit_price: l.unit_price, currency: l.currency, amount: l.amount,
+          })),
+          totals,
+        },
       }
 
       let result = null
@@ -1041,6 +1049,7 @@ export default function MostradorPage() {
       </div>
 
       <PosOfflineBanner online={online} queued={queuedSales} />
+      <PosFailedSales online={online} />
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Catálogo */}

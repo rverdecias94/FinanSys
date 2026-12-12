@@ -20,6 +20,7 @@ import { QueryClient, MutationCache, QueryCache, defaultShouldDehydrateMutation 
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
 import { queryPersister, CACHE_BUSTER, CACHE_MAX_AGE, shouldPersistQuery } from '@/offline/queryPersister';
 import { clearLocalCache } from '@/offline/localCache';
+import { reloadFailedPosSales } from '@/offline/posFailedSales';
 import { registerMutationDefaults } from '@/offline/mutationDefaults';
 import { setupSyncEngine } from '@/offline/syncEngine';
 import { setupNetworkGuard, markOffline } from '@/offline/networkGuard';
@@ -115,6 +116,7 @@ const clearOfflineCache = () => {
   queryClient.clear();
   queryPersister.removeClient();
   clearLocalCache();
+  reloadFailedPosSales(); // la bandeja del Mostrador vive en localStorage: vaciar también su copia en memoria
 };
 supabase.auth.onAuthStateChange((event, session) => {
   const uid = session?.user?.id ?? null;
