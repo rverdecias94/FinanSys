@@ -1,17 +1,31 @@
 import PropTypes from 'prop-types'
-import { AlertTriangle, Target } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { AlertTriangle, Target, SlidersHorizontal } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { PermissionGuard } from '@/components/common/PermissionGuard'
 
 export function CategoryBudgetCard({ budgets, formatCurrency }) {
+  // Solo aparece si hay límites configurados (y activos) para el mes en curso.
   if (!budgets?.length) return null
 
   return (
     <Card>
       <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-sm font-medium">
-          <Target className="h-4 w-4" />
-          Límites mensuales
-        </CardTitle>
+        <div className="flex items-center justify-between gap-3">
+          <CardTitle className="flex items-center gap-2 text-sm font-medium">
+            <Target className="h-4 w-4" />
+            Límites mensuales
+          </CardTitle>
+          <PermissionGuard permission="config.view">
+            <Link
+              to="/cuenta/negocio#limites-mensuales"
+              className="inline-flex shrink-0 items-center gap-1 rounded text-xs font-medium text-primary hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              Gestionar
+            </Link>
+          </PermissionGuard>
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {budgets.map((budget) => (
