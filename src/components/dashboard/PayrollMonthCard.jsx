@@ -2,9 +2,9 @@ import { Link } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { Briefcase, ArrowRight } from 'lucide-react'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrency } from '@/context/CurrencyContext'
 import { getPayrollMonthSnapshot } from '@/services/employeePayroll'
+import { isPayrollConfigured } from '@/utils/employeePayroll'
 
 export function PayrollMonthCard({ userId, businessId, currency }) {
   const { formatCurrency } = useCurrency()
@@ -16,6 +16,11 @@ export function PayrollMonthCard({ userId, businessId, currency }) {
   })
 
   if (!userId || !businessId) return null
+  // No parpadear: decidimos con los datos ya resueltos. Mientras carga no
+  // mostramos una tarjeta que luego podría desaparecer.
+  if (isLoading) return null
+  // Solo mostrar si el negocio tiene nómina configurada o con datos este mes.
+  if (!isPayrollConfigured(data)) return null
 
   return (
     <Card className="border-primary/15">
@@ -32,35 +37,29 @@ export function PayrollMonthCard({ userId, businessId, currency }) {
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
-        {isLoading ? (
-          <Skeleton className="h-16 w-full" />
-        ) : (
-          <>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-muted-foreground">Proyectado (orientativo)</span>
-              <span className="font-semibold tabular-nums text-destructive">
-                − {formatCurrency(data?.projected || 0, currency)}
-              </span>
-            </div>
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="text-muted-foreground">Ya pagado en el mes</span>
-              <span className="font-semibold tabular-nums text-destructive">
-                − {formatCurrency(data?.paidTotal || 0, currency)}
-              </span>
-            </div>
-            <p className="text-xs text-muted-foreground">
-              {data?.employeeCount || 0} empleado{(data?.employeeCount || 0) === 1 ? '' : 's'} ·{' '}
-              {data?.activeTemplates || 0} plantilla{(data?.activeTemplates || 0) === 1 ? '' : 's'} activa
-            </p>
-            <Link
-              to="/cuenta/personal"
-              className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
-            >
-              Gestionar plantilla
-              <ArrowRight className="h-3 w-3" aria-hidden />
-            </Link>
-          </>
-        )}
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-muted-foreground">Proyectado (orientativo)</span>
+          <span className="font-semibold tabular-nums text-destructive">
+            − {formatCurrency(data?.projected || 0, currency)}
+          </span>
+        </div>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <span className="text-muted-foreground">Ya pagado en el mes</span>
+          <span className="font-semibold tabular-nums text-destructive">
+            − {formatCurrency(data?.paidTotal || 0, currency)}
+          </span>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          {data?.employeeCount || 0} empleado{(data?.employeeCount || 0) === 1 ? '' : 's'} ·{' '}
+          {data?.activeTemplates || 0} plantilla{(data?.activeTemplates || 0) === 1 ? '' : 's'} activa
+        </p>
+        <Link
+          to="/cuenta/personal"
+          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+        >
+          Gestionar plantilla
+          <ArrowRight className="h-3 w-3" aria-hidden />
+        </Link>
       </CardContent>
     </Card>
   )

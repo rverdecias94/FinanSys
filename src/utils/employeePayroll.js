@@ -18,6 +18,21 @@ export function filterNominaTransactions(transactions, contactId) {
   })
 }
 
+/**
+ * ¿El negocio tiene nómina "configurada" o con datos este mes?
+ * Basado en el snapshot de getPayrollMonthSnapshot: hay empleados activos,
+ * plantillas de nómina activas, una proyección > 0 o algo ya pagado en el mes.
+ * Si nada de eso existe, la tarjeta de Nómina del panel se oculta.
+ */
+export function isPayrollConfigured(snapshot) {
+  if (!snapshot) return false
+  const employeeCount = Number(snapshot.employeeCount) || 0
+  const activeTemplates = Number(snapshot.activeTemplates) || 0
+  const projected = Number(snapshot.projected) || 0
+  const paidTotal = Number(snapshot.paidTotal) || 0
+  return employeeCount > 0 || activeTemplates > 0 || projected > 0 || paidTotal > 0
+}
+
 export function sumPaidInRange(transactions, from, to, contactId) {
   const rows = filterNominaTransactions(transactions, contactId).filter((t) => {
     const d = String(t.date || '').slice(0, 10)
