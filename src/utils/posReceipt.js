@@ -6,9 +6,12 @@ import { formatCatalogPrice } from '@/utils/publicCatalog'
 // `paid` = { [moneda]: { received, change } }.
 export function buildReceipt({
   folio, lines, totals, paid, method, label, customer, note, businessName, storeWhatsapp = '', date = new Date(), cross = null,
+  pending = false,
 }) {
   return {
     folio,
+    // Cobrado sin conexión: sin folio ni confirmación del servidor hasta que se sincronice.
+    pending: Boolean(pending),
     date,
     businessName: businessName || 'Gestia',
     storeWhatsapp: storeWhatsapp || '',
@@ -34,14 +37,20 @@ export function buildReceipt({
   }
 }
 
+// Folio a mostrar: el real, o «PENDIENTE» si la venta aún no se confirmó en el servidor.
+export const receiptFolio = (r) => r.folio || (r.pending ? 'PENDIENTE' : '—')
+
+const PENDING_NOTE = 'Pendiente de sincronizar: el folio y el stock se confirman al reconectar.'
+
 const methodText = (r) => (r.method === 'other' ? (r.label || 'Otro método') : 'Efectivo')
 
 // Texto plano del comprobante (WhatsApp).
 export function receiptText(r) {
   const out = [
     `*${r.businessName}*`,
-    `Ticket ${r.folio || '—'} · ${format(r.date, 'dd/MM/yyyy HH:mm')}`,
+    `Ticket ${receiptFolio(r)} · ${format(r.date, 'dd/MM/yyyy HH:mm')}`,
   ]
+  if (r.pending) out.push(`⚠ ${PENDING_NOTE}`)
   if (r.customerName) out.push(`Cliente: ${r.customerName}`)
   out.push('')
   for (const l of r.lines) {
@@ -85,7 +94,8 @@ export async function downloadPosReceiptPdf(r) {
     detail: `${l.quantity} × ${formatCatalogPrice(l.unit_price, l.currency)}`,
     amount: formatCatalogPrice(l.amount, l.currency),
   }))
-  const height = 38
+  const pendingLines = r.pending ? wrap(PENDING_NOTE, W - 2 * M) : []
+  const height = 38 + (pendingLines.length ? pendingLines.length * 4 + 3 : 0)
     + rows.reduce((h, row) => h + row.name.length * 4 + 5, 0)
     + r.totals.length * 14 + (r.cross ? 18 : 0) + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
 
@@ -99,8 +109,13 @@ export async function downloadPosReceiptPdf(r) {
   const rule = () => { doc.setDrawColor(190); doc.line(M, y, W - M, y); y += 4 }
 
   center(r.businessName, 12, true); y += 5
-  center(`Ticket ${r.folio || '—'}`, 9, true); y += 4
+  center(`Ticket ${receiptFolio(r)}`, 9, true); y += 4
   center(format(r.date, 'dd/MM/yyyy HH:mm'), 8); y += 4
+  if (pendingLines.length) {
+    doc.setFont(undefined, 'bold'); doc.setFontSize(7)
+    doc.text(pendingLines, W / 2, y, { align: 'center' }); y += pendingLines.length * 3 + 2
+    doc.setFont(undefined, 'normal')
+  }
   if (r.customerName) { center(`Cliente: ${r.customerName}`, 8); y += 4 }
   y += 1; rule()
 
@@ -150,5 +165,5 @@ export async function downloadPosReceiptPdf(r) {
   center('¡Gracias por su compra!', 8); y += 4
   center('Documento informativo. No es factura electrónica.', 6)
 
-  doc.save(`ticket_${String(r.folio || 'venta').replace(/[^\w.-]+/g, '_')}.pdf`)
+  doc.save(`ticket_${String(r.folio || (r.pending ? 'pendiente' : 'venta')).replace(/[^\w.-]+/g, '_')}.pdf`)
 }

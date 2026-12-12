@@ -71,6 +71,8 @@ const queryClient = new QueryClient({
         markOffline()
         return
       }
+      // La mutación explica su propio fallo (p. ej. venta del Mostrador en cola).
+      if (mutation.meta?.silentError) return
       const errorMessage = mutation.meta?.errorMessage || getSupabaseErrorMessage(error);
       notify.error(errorMessage);
     },
