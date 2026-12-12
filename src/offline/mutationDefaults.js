@@ -18,6 +18,7 @@ import { registerCounterSale } from '@/services/store'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { isNetworkError, shouldTreatAsOffline } from '@/offline/isNetworkError'
 import { describePosSale } from '@/offline/optimisticPos'
+import { addFailedPosSale, removeFailedPosSale } from '@/offline/posFailedSales'
 import { createContact, updateContact, deleteContact } from '@/services/contacts'
 import {
   createItem,
@@ -373,7 +374,9 @@ export function registerMutationDefaults(queryClient) {
     // del MutationCache no basta, hay que decir QUÉ venta falló. `silentError` lo evita duplicado.
     meta: { silentError: true },
     // En los defaults (no en la página): tras recargar la cola se reanuda SIN observador.
-    onSuccess: (data) => {
+    onSuccess: (data, vars) => {
+      // Si venía de la bandeja de fallidas (reintento), ya entró: se saca de ahí.
+      if (vars?.clientUuid) removeFailedPosSale(vars.clientUuid)
       for (const key of POS_SALE_INVALIDATE) queryClient.invalidateQueries({ queryKey: [key] })
       if (data?.idempotent) notify.info('Una venta del Mostrador ya estaba registrada; no se duplicó.')
     },
@@ -383,8 +386,10 @@ export function registerMutationDefaults(queryClient) {
       queryClient.invalidateQueries({ queryKey: ['pos-context'] })
       // Las ventas hechas en línea ya las explica la propia página; aquí solo las de la cola.
       if (vars?.offline) {
+        // Bandeja persistente: la venta no se pierde de vista, el cajero la reintenta o descarta.
+        addFailedPosSale(vars, getSupabaseErrorMessage(error))
         notify.error('No se pudo confirmar una venta hecha sin conexión', {
-          description: `${describePosSale(vars)} · ${getSupabaseErrorMessage(error)}. Regístrala de nuevo.`,
+          description: `${describePosSale(vars)} · ${getSupabaseErrorMessage(error)}. Quedó en «Ventas con error» del Mostrador.`,
           duration: 30000,
         })
       }
