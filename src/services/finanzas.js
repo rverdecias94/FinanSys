@@ -282,10 +282,21 @@ export async function updateTransaction(transactionId, payload, userId, business
   })
 }
 
-// Categoría de los asientos de «Cambio de moneda» del Mostrador (cobro en otra moneda):
-// mueven las cajas pero no son ingresos/gastos del negocio, así que Reportes los excluye.
+// Categorías «mecánicas» de movimiento de divisa: mueven las cajas pero NO son
+// ingresos/gastos del negocio, así que no se cuentan como operación ni salen en
+// las gráficas/Reportes (las cajas sí las reflejan para cuadrar al céntimo).
+//  · «Cambio de moneda»     → asientos del Mostrador al cobrar en otra moneda.
+//  · «Diferencia de cambio» → diferencia realizada al cobrar un abono en otra tasa.
 export const FX_CATEGORY = 'Cambio de moneda'
-const withoutFxCategory = (q) => q.or(`category.is.null,category.neq."${FX_CATEGORY}"`)
+export const FX_DIFF_CATEGORY = 'Diferencia de cambio'
+export const FX_CATEGORIES = [FX_CATEGORY, FX_DIFF_CATEGORY]
+const FX_CATEGORY_SET = new Set(FX_CATEGORIES)
+export const isFxCategory = (category) => FX_CATEGORY_SET.has(category)
+// Filtro PostgREST: conserva filas sin categoría y excluye las mecánicas de divisa.
+// Se usa and(neq,…) anidado (no not.in) para no meter una coma dentro del or().
+export const fxExclusionFilter = () =>
+  `category.is.null,and(${FX_CATEGORIES.map((c) => `category.neq."${c}"`).join(',')})`
+const withoutFxCategory = (q) => q.or(fxExclusionFilter())
 
 export async function listTransactions({
   from, to, category, type, currency, contactId, userId, businessId, limit, page, pageSize, excludeFx = false,
@@ -772,6 +783,9 @@ export async function getYearlySummary(userId, businessId, year, currency = 'all
     .gte('date', startDate)
     .lt('date', endDate)
 
+  // Las categorías mecánicas de divisa no son ingreso/gasto: fuera del resumen anual.
+  query = withoutFxCategory(query)
+
   if (currency !== 'all') {
     query = query.eq('currency', currency)
   }
@@ -908,22 +922,26 @@ export async function getDashboardStats(userId, businessId) {
   const balanceConfig = await getBalanceConfig(userId, businessId)
   // balanceConfig is now array of { currency_code, current_balance, ... }
 
-  // Fetch transactions
-  const { data: currentMonthData, error: currentError } = await supabase
-    .from('transactions')
-    .select('amount, type, currency, status')
-    .eq('user_id', effectiveUserId)
-    .neq('status', 'void')
-    .gte('date', startCurrentMonth)
-    .lt('date', endCurrentMonth)
+  // Fetch transactions (sin las categorías mecánicas de divisa: no son ingreso/gasto)
+  const { data: currentMonthData, error: currentError } = await withoutFxCategory(
+    supabase
+      .from('transactions')
+      .select('amount, type, currency, status')
+      .eq('user_id', effectiveUserId)
+      .neq('status', 'void')
+      .gte('date', startCurrentMonth)
+      .lt('date', endCurrentMonth)
+  )
 
-  const { data: prevMonthData, error: prevError } = await supabase
-    .from('transactions')
-    .select('amount, type, currency, status')
-    .eq('user_id', effectiveUserId)
-    .neq('status', 'void')
-    .gte('date', startPrevMonth)
-    .lt('date', endPrevMonth)
+  const { data: prevMonthData, error: prevError } = await withoutFxCategory(
+    supabase
+      .from('transactions')
+      .select('amount, type, currency, status')
+      .eq('user_id', effectiveUserId)
+      .neq('status', 'void')
+      .gte('date', startPrevMonth)
+      .lt('date', endPrevMonth)
+  )
 
   if (currentError || prevError) {
     throw currentError || prevError
@@ -1003,11 +1021,18 @@ export async function getRecentActivity(userId, businessId) {
 export async function getFinancialDistribution(userId, businessId, type = 'all', currency = 'all', period = 'ALL') {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
-  // La distribución "Por categoría" usa el MISMO periodo que la gráfica de barras
-  // (Año completo / trimestres del año actual), seleccionable desde su propio filtro.
+  // La distribución "Por categoría" es seleccionable desde su propio filtro:
+  // Mes actual / Año completo / trimestres del año actual.
   const now = new Date()
   const year = now.getFullYear()
-  const [fromMonth, toMonth] = { Q1: [0, 3], Q2: [3, 6], Q3: [6, 9], Q4: [9, 12] }[period] || [0, 12]
+  let fromMonth
+  let toMonth
+  if (period === 'MONTH') {
+    fromMonth = now.getMonth()
+    toMonth = fromMonth + 1
+  } else {
+    [fromMonth, toMonth] = { Q1: [0, 3], Q2: [3, 6], Q3: [6, 9], Q4: [9, 12] }[period] || [0, 12]
+  }
   const startDate = new Date(year, fromMonth, 1).toISOString()
   const endDate = new Date(year, toMonth, 1).toISOString()
 
@@ -1018,6 +1043,9 @@ export async function getFinancialDistribution(userId, businessId, type = 'all',
     .neq('status', 'void')
     .gte('date', startDate)
     .lt('date', endDate)
+
+  // Las categorías mecánicas de divisa no son ingreso/gasto: fuera de la gráfica.
+  query = withoutFxCategory(query)
 
   if (type !== 'all') {
     query = query.eq('type', type)

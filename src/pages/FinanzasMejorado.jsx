@@ -232,6 +232,9 @@ export default function FinanzasMejorado() {
       contactId: contactFilter !== 'all' ? Number(contactFilter) : undefined,
       from: dateFilter?.startDate || undefined,
       to: dateFilter?.endDate || undefined,
+      // Movimientos mecánicos de divisa no son operación del negocio; se ocultan
+      // salvo que se filtre a propósito por esa categoría.
+      excludeFx: categoryFilter === 'all',
     }),
     // Esperar período: evita cachear/mostrar ceros con dateKey null.
     enabled: financeQueriesReady,
@@ -879,6 +882,9 @@ export default function FinanzasMejorado() {
               contactId: contactFilter !== 'all' ? Number(contactFilter) : undefined,
               from: dateFilter?.startDate || undefined,
               to: dateFilter?.endDate || undefined,
+              // Movimientos mecánicos de divisa no son operación del negocio; se ocultan
+              // salvo que se filtre a propósito por esa categoría.
+              excludeFx: categoryFilter === 'all',
             })}
             enabled={financeQueriesReady && canView('finanzas')}
             onMeta={({ count }) => setTxCount(count)}
