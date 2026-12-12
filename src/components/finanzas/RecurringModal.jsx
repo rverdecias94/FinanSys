@@ -36,6 +36,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Calendar } from '@/components/ui/calendar'
+import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { FREQUENCY_LABELS } from '@/services/recurringTransactions'
 import { pickDefaultAccount } from '@/services/accounts'
 
@@ -347,20 +348,14 @@ export function RecurringModal({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>Categoría</FormLabel>
-                    <Select value={field.value} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Elige…" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {categoryOptions.map((name) => (
-                          <SelectItem key={name} value={name}>
-                            {name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <FormControl>
+                      <CategoryCombobox
+                        value={field.value}
+                        onChange={field.onChange}
+                        options={categoryOptions}
+                        placeholder="Elige…"
+                      />
+                    </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
