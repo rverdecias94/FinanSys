@@ -617,6 +617,7 @@ export default function Dashboard() {
                         <SelectValue placeholder="Periodo" />
                       </SelectTrigger>
                       <SelectContent>
+                        <SelectItem value="MONTH">Mes actual</SelectItem>
                         <SelectItem value="ALL">Año completo</SelectItem>
                         <SelectItem value="Q1">Primer trimestre</SelectItem>
                         <SelectItem value="Q2">Segundo trimestre</SelectItem>
