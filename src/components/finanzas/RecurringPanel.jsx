@@ -21,7 +21,7 @@ import { effectiveNextRunForDisplay } from '@/utils/recurringSchedule'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { PermissionGuard } from '@/components/common/PermissionGuard'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
@@ -383,42 +383,45 @@ export function RecurringPanel({
     <>
       <Card id="repeticiones-finanzas">
         <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <CardTitle className="text-base">
-                <button
-                  type="button"
-                  onClick={() => setOpen((o) => !o)}
-                  aria-expanded={open}
-                  aria-controls="repeticiones-finanzas-body"
-                  className="group -ml-1 flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  <ChevronDown
-                    aria-hidden="true"
-                    className={cn(
-                      'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
-                      open ? '' : '-rotate-90',
-                    )}
-                  />
-                  <Repeat aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
-                  <span className="min-w-0 truncate">Se repiten solos</span>
-                  {!isLoading && items.length > 0 && (
-                    <Badge variant="secondary" className="ml-1 shrink-0">{items.length}</Badge>
+          <div className="min-w-0">
+            {/* CAMBIO B1: barra clickeable de ancho completo (más área) con el
+                control de colapsar a la DERECHA (chevron + Mostrar/Ocultar). */}
+            <button
+              type="button"
+              onClick={() => setOpen((o) => !o)}
+              aria-expanded={open}
+              aria-controls="repeticiones-finanzas-body"
+              className="group -mx-2 flex w-full items-center justify-between gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-muted/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span className="flex min-w-0 items-center gap-2">
+                <Repeat aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+                <span className="truncate text-base font-semibold">Se repiten solos</span>
+                {!isLoading && items.length > 0 && (
+                  <Badge variant="secondary" className="shrink-0">{items.length}</Badge>
+                )}
+              </span>
+              <span className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <span className="hidden sm:inline">{open ? 'Ocultar' : 'Mostrar'}</span>
+                <ChevronDown
+                  aria-hidden="true"
+                  className={cn(
+                    'h-5 w-5 shrink-0 transition-transform duration-200 group-hover:text-foreground',
+                    open ? '' : '-rotate-90',
                   )}
-                </button>
-              </CardTitle>
-              <CardDescription className="mt-1">
-                Alquiler, nómina, internet… Gestia los anota cuando toca, sin que te acuerdes.
-              </CardDescription>
-              {salaryItems.length > 0 && (
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Salarios activos ≈ {formatCurrency(salaryMonthlyHint, salaryItems[0]?.currency)} / mes
-                  (orientativo; no incluye aportes).
-                </p>
-              )}
-            </div>
-            <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-              <PermissionGuard permission="finanzas.create">
+                />
+              </span>
+            </button>
+            <CardDescription className="mt-2">
+              Alquiler, nómina, internet… Gestia los anota cuando toca, sin que te acuerdes.
+            </CardDescription>
+            {salaryItems.length > 0 && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Salarios activos ≈ {formatCurrency(salaryMonthlyHint, salaryItems[0]?.currency)} / mes
+                (orientativo; no incluye aportes).
+              </p>
+            )}
+            <PermissionGuard permission="finanzas.create">
+              <div className="mt-3 flex w-full flex-col gap-2 sm:flex-row">
                 <Button
                   type="button"
                   variant="outline"
@@ -431,8 +434,8 @@ export function RecurringPanel({
                   <Plus className="mr-2 h-4 w-4" />
                   Nueva repetición
                 </Button>
-              </PermissionGuard>
-            </div>
+              </div>
+            </PermissionGuard>
           </div>
         </CardHeader>
         {open && (
