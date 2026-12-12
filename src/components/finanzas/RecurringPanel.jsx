@@ -11,9 +11,11 @@ import {
   Repeat,
   TrendingUp,
   TrendingDown,
+  ChevronDown,
 } from 'lucide-react'
 import { format, parseISO, isValid } from 'date-fns'
 import { es } from 'date-fns/locale'
+import { cn } from '@/lib/utils'
 import { effectiveNextRunForDisplay } from '@/utils/recurringSchedule'
 
 import { Button } from '@/components/ui/button'
@@ -89,6 +91,24 @@ export function RecurringPanel({
   const [salaryOnly, setSalaryOnly] = useState(false)
   const generatedRef = useRef(false)
   const deepLinkHandledRef = useRef(false)
+
+  // CAMBIO B1: sección colapsable, CERRADA por defecto. Recordamos la preferencia
+  // del usuario en localStorage, pero si no hay valor guardado arranca colapsada.
+  const [open, setOpen] = useState(() => {
+    if (typeof window === 'undefined') return false
+    try {
+      return window.localStorage.getItem('gestia:recurring-panel-open') === '1'
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      window.localStorage.setItem('gestia:recurring-panel-open', open ? '1' : '0')
+    } catch {
+      /* almacenamiento no disponible: no pasa nada, solo no persiste */
+    }
+  }, [open])
 
   const queryKey = ['recurring-transactions', businessId || userId]
 
@@ -365,9 +385,27 @@ export function RecurringPanel({
         <CardHeader className="pb-3">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Repeat className="h-4 w-4 text-primary" />
-                Se repiten solos
+              <CardTitle className="text-base">
+                <button
+                  type="button"
+                  onClick={() => setOpen((o) => !o)}
+                  aria-expanded={open}
+                  aria-controls="repeticiones-finanzas-body"
+                  className="group -ml-1 flex w-full items-center gap-2 rounded-md px-1 py-0.5 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <ChevronDown
+                    aria-hidden="true"
+                    className={cn(
+                      'h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200',
+                      open ? '' : '-rotate-90',
+                    )}
+                  />
+                  <Repeat aria-hidden="true" className="h-4 w-4 shrink-0 text-primary" />
+                  <span className="min-w-0 truncate">Se repiten solos</span>
+                  {!isLoading && items.length > 0 && (
+                    <Badge variant="secondary" className="ml-1 shrink-0">{items.length}</Badge>
+                  )}
+                </button>
               </CardTitle>
               <CardDescription className="mt-1">
                 Alquiler, nómina, internet… Gestia los anota cuando toca, sin que te acuerdes.
@@ -396,8 +434,11 @@ export function RecurringPanel({
               </PermissionGuard>
             </div>
           </div>
+        </CardHeader>
+        {open && (
+        <CardContent id="repeticiones-finanzas-body">
           {items.some((i) => String(i.category || '').toLowerCase() === 'nómina') && (
-            <div className="mt-3 flex flex-wrap gap-2">
+            <div className="mb-3 flex flex-wrap gap-2">
               <Button
                 type="button"
                 size="sm"
@@ -418,8 +459,6 @@ export function RecurringPanel({
               </Button>
             </div>
           )}
-        </CardHeader>
-        <CardContent>
           {isLoading ? (
             <div className="space-y-3" role="status" aria-label="Cargando repeticiones">
               {Array.from({ length: 3 }).map((_, i) => (
@@ -534,6 +573,7 @@ export function RecurringPanel({
             </div>
           )}
         </CardContent>
+        )}
       </Card>
 
       <RecurringModal

@@ -47,6 +47,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { Calendar } from '@/components/ui/calendar'
 import { Switch } from '@/components/ui/switch'
+import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { PeriodLockedBanner } from '@/components/common/PeriodLockedBanner'
 import { isDateInClosedPeriod } from '@/utils/periodLock'
 import { useFxGate } from '@/context/FxGateContext'
@@ -683,18 +684,16 @@ export function TransactionModal({
                     render={({ field }) => (
                       <FormItem>
                         <FormLabel>Categoría</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
-                          <FormControl>
-                            <SelectTrigger className="h-11">
-                              <SelectValue placeholder="Selecciona una categoría" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent className="max-h-[200px]">
-                            {categoryOptions.map((cat) => (
-                              <SelectItem key={cat} value={cat}>{cat}</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        <FormControl>
+                          <CategoryCombobox
+                            value={field.value}
+                            onChange={field.onChange}
+                            options={categoryOptions}
+                            placeholder="Selecciona una categoría"
+                            disabled={effectiveReadonly}
+                            triggerClassName="h-11"
+                          />
+                        </FormControl>
                         <FormMessage />
                       </FormItem>
                     )}

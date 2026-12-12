@@ -9,6 +9,7 @@ import { getBusinessSettings } from '@/services/businessSettings'
 import { AccountBalancesCard } from '@/components/finanzas/AccountBalancesCard'
 import { TotalDrilldownDialog } from '@/components/finanzas/TotalDrilldownDialog'
 import { CategoryBudgetCard } from '@/components/finanzas/CategoryBudgetCard'
+import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { getCategoryBudgetStatus, currentMonthDate } from '@/services/categoryBudgets'
 import { Button } from '@/components/ui/button'
 import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight } from 'lucide-react'
@@ -682,20 +683,15 @@ export default function FinanzasMejorado() {
           </div>
 
           <div className="w-full space-y-2 sm:w-auto">
-            <Label>Categoría</Label>
-            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-              <SelectTrigger className="w-full sm:w-[200px]">
-                <SelectValue placeholder="Todas las categorías" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">Todas las categorías</SelectItem>
-                {categoryOptions.map(categoryName => (
-                  <SelectItem key={categoryName} value={categoryName}>
-                    {categoryName}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+            <Label htmlFor="finanzas-filtro-categoria">Categoría</Label>
+            <CategoryCombobox
+              id="finanzas-filtro-categoria"
+              value={categoryFilter}
+              onChange={setCategoryFilter}
+              options={[{ value: 'all', label: 'Todas las categorías' }, ...categoryOptions]}
+              placeholder="Todas las categorías"
+              triggerClassName="w-full sm:w-[200px]"
+            />
           </div>
 
           <div className="w-full space-y-2 sm:w-auto">
