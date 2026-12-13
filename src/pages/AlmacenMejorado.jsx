@@ -5,10 +5,6 @@ import { prefetchWarehouseSnapshot } from '@/offline/prefetchReadSnapshots'
 import { CardsBodySkeleton } from '@/components/common/pageSkeletons'
 import {
   Package,
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  SlidersHorizontal,
-  ClipboardCheck,
   Boxes,
   FileText,
   Bell,
@@ -16,7 +12,6 @@ import {
 } from 'lucide-react'
 import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
-import { Button } from '@/components/ui/button'
 import { SectionSwitcher } from '@/components/navigation/SectionSwitcher'
 
 const ALMACEN_SECTIONS = [
@@ -37,6 +32,9 @@ import { MovementList } from '@/components/almacen/MovementList'
 import { DocumentList } from '@/components/almacen/DocumentList'
 import { WarehouseInsightsPanel } from '@/components/almacen/WarehouseInsightsPanel'
 import { WarehouseOperationModal } from '@/components/almacen/WarehouseOperationModal'
+import { ReceiveGoodsModal } from '@/components/almacen/ReceiveGoodsModal'
+import { MovementModal } from '@/components/almacen/MovementModal'
+import { WarehouseActionsBar } from '@/components/almacen/WarehouseActionsBar'
 import { ReplacementMarginPanel } from '@/components/almacen/ReplacementMarginPanel'
 import { notify } from '@/services/notifications'
 import {
@@ -155,22 +153,7 @@ export default function AlmacenMejorado() {
 
       <ReplacementMarginPanel onApplied={refreshWarehouse} />
 
-      {canMove && (
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-          <Button variant="outline" className="h-11 gap-1.5 justify-center" onClick={() => setOpMode('receipt')}>
-            <ArrowDownToLine className="h-4 w-4 text-success" /> Recibir
-          </Button>
-          <Button variant="outline" className="h-11 gap-1.5 justify-center" onClick={() => setOpMode('issue')}>
-            <ArrowUpFromLine className="h-4 w-4 text-destructive" /> Salida
-          </Button>
-          <Button variant="outline" className="h-11 gap-1.5 justify-center" onClick={() => setOpMode('adjustment')}>
-            <SlidersHorizontal className="h-4 w-4" /> Ajustar
-          </Button>
-          <Button variant="outline" className="h-11 gap-1.5 justify-center" onClick={() => setOpMode('count')}>
-            <ClipboardCheck className="h-4 w-4" /> Contar
-          </Button>
-        </div>
-      )}
+      {canMove && <WarehouseActionsBar onAction={setOpMode} />}
 
       <AlmacenDashboard stats={statsData} loading={isRestoring || isLoadingStats} />
 
@@ -227,10 +210,22 @@ export default function AlmacenMejorado() {
         </TabsContent>
       </Tabs>
 
-      <WarehouseOperationModal
-        open={!!opMode}
+      <ReceiveGoodsModal
+        open={opMode === 'receipt'}
         onOpenChange={(o) => { if (!o) setOpMode(null) }}
-        mode={opMode || 'receipt'}
+        products={productsForSelection}
+        onSuccess={refreshWarehouse}
+      />
+      <MovementModal
+        open={opMode === 'quick'}
+        onOpenChange={(o) => { if (!o) setOpMode(null) }}
+        products={productsForSelection}
+        onSuccess={() => { setOpMode(null); refreshWarehouse() }}
+      />
+      <WarehouseOperationModal
+        open={['issue', 'adjustment', 'count'].includes(opMode)}
+        onOpenChange={(o) => { if (!o) setOpMode(null) }}
+        mode={['issue', 'adjustment', 'count'].includes(opMode) ? opMode : 'issue'}
         products={productsForSelection}
         onSuccess={refreshWarehouse}
       />

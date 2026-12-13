@@ -134,6 +134,11 @@
 - `get_store`/`submit_public_catalog_order` usan ofrecido − pendientes; `accept_store_order` y `register_counter_sale` validan y descuentan cupo + stock; `pos_get_context` devuelve `stock` = ofrecido. `register_sale` (Finanzas) y `reverse_sale` NO tocan el cupo. Reponer stock no sube el cupo.
 - Migración `supabase/migrations/20261213_sale_quota.sql` (aplicar ANTES del frontend; probada en Postgres local PGlite, no en prod). Diseño: `docs/superpowers/specs/2026-12-12-cupo-venta-cliente-design.md`.
 
+## 5.10 Almacén: Recibir vs Movimiento rápido + Informe de Recepción (Fase F, 2026-12-12; migración PENDIENTE de aplicar)
+- **Recibir mercancía** (`ReceiveGoodsModal`) = entrada formal: proveedor, documento y nº (`source_ref`), varios productos, comprobante `REC-` + **IR en PDF** (`utils/receptionReportPdf.js`, `buildReceptionReport` en `utils/warehouseDocs.js`). **Movimiento rápido** = ajuste veloz sin papeleo (`QIN-`/`QOUT-`, sin IR, offline). Ambos en `WarehouseActionsBar` con «¿Cuál uso?» (`ACTION_GUIDE`).
+- Migración `20261214_warehouse_receipt_report.sql`: `qty_documented` por línea, transportista, quien entrega/recibe, `supplier_doc_type` y `create_warehouse_document` con 4 params opcionales. Sin ella la UI oculta esos campos (`supportsReceiptReportFields`).
+- Pendiente: Recibir no sella `fx_units_per_base` (solo lo hace el movimiento rápido). Análisis y fuentes: `docs/ANALISIS_ALMACEN_ODOO.md`.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

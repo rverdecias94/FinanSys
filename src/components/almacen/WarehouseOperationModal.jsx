@@ -15,17 +15,9 @@ import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 
 const MODES = {
-  receipt: {
-    title: 'Recepción',
-    description: 'Entrada de mercancía (proveedor u origen).',
-    docType: 'receipt',
-    needsCost: true,
-    needsPartner: true,
-    needsReason: false
-  },
   issue: {
-    title: 'Salida',
-    description: 'Salida de almacén por consumo o entrega.',
+    title: 'Salida con comprobante',
+    description: 'Sacar mercancía por consumo o entrega, con comprobante SAL-. Para algo veloz sin papeleo usa «Movimiento rápido».',
     docType: 'issue',
     needsCost: false,
     needsPartner: false,
@@ -33,7 +25,7 @@ const MODES = {
   },
   adjustment: {
     title: 'Ajuste',
-    description: 'Corregir diferencia con motivo obligatorio.',
+    description: 'Corregir el stock cuando no coincide con la realidad (rotura, pérdida, hallazgo). El motivo es obligatorio y queda en el comprobante AJU-.',
     docType: 'adjustment',
     needsCost: false,
     needsPartner: false,
@@ -48,8 +40,8 @@ const MODES = {
     needsReason: false
   },
   count: {
-    title: 'Conteo',
-    description: 'Comparar stock del sistema con el conteo físico.',
+    title: 'Conteo físico',
+    description: 'Cuenta lo que hay en el estante y el sistema ajusta la diferencia. Cuenta primero; el saldo del sistema se te muestra al terminar.',
     docType: 'count',
     needsCost: false,
     needsPartner: false,
@@ -57,8 +49,8 @@ const MODES = {
   }
 }
 
-export function WarehouseOperationModal({ open, onOpenChange, mode = 'receipt', products = [], onSuccess }) {
-  const cfg = MODES[mode] || MODES.receipt
+export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', products = [], onSuccess }) {
+  const cfg = MODES[mode] || MODES.issue
   const { session } = useSession()
   const { businessId } = useBusiness()
   const userId = session?.user?.id
@@ -135,8 +127,11 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'receipt', 
         }
         if (res?.diff === 0) notify.success('Sin diferencia de conteo')
         else if (res?.needs_approval) notify.warning('Diferencia grande: queda pendiente de aprobación del titular')
-        else if (!res?.stale_snapshot) notify.success('Conteo registrado')
-        else notify.success('Conteo registrado con stock actualizado')
+        else {
+          const d = Number(res?.diff)
+          const detail = Number.isFinite(d) && d !== 0 ? `: diferencia ${d > 0 ? '+' : ''}${d} frente al sistema` : ''
+          notify.success(`Conteo registrado${detail}`)
+        }
       } else {
         const qty = Number(form.qty)
         if (!Number.isFinite(qty) || qty <= 0) {
@@ -197,7 +192,9 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'receipt', 
               <SelectContent>
                 {products.map((p) => (
                   <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name} (Stock: {p.stock}{p.sku ? ` · ${p.sku}` : ''})
+                    {mode === 'count'
+                      ? `${p.name}${p.sku ? ` · ${p.sku}` : ''}`
+                      : `${p.name} (Stock: ${p.stock}${p.sku ? ` · ${p.sku}` : ''})`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -206,13 +203,15 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'receipt', 
 
           {mode === 'count' ? (
             <div className="grid gap-2">
-              <p className="text-sm text-muted-foreground">
-                Stock sistema: <span className="font-medium text-foreground">{selected?.stock ?? '—'}</span>
+              <Label htmlFor="op-counted">Cantidad contada (conteo ciego)</Label>
+              <p className="text-xs text-muted-foreground">
+                Cuenta lo que hay físicamente sin mirar el sistema; al confirmar verás la diferencia.
               </p>
-              <Label>Cantidad contada (ciego: no mires el sistema si puedes)</Label>
               <Input
+                id="op-counted"
                 type="number"
                 min="0"
+                inputMode="decimal"
                 className="h-11"
                 value={form.counted_qty}
                 onChange={(e) => setForm({ ...form, counted_qty: e.target.value })}
