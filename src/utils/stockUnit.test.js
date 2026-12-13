@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  PREPARED_STOCK_UNITS,
   STOCK_UNITS,
   isPackagedUnit,
   isStockUnitCheckError,
@@ -81,6 +82,20 @@ describe('stockUnit', () => {
     expect(isPackagedUnit('desconocida')).toBe(false)
     expect(isPackagedUnit('box')).toBe(true)
     expect(isPackagedUnit('sack')).toBe(true)
+  })
+
+  it('unidades de elaborados: porción, taza, plato, vaso; no entran al selector de Almacén', () => {
+    expect(PREPARED_STOCK_UNITS.map((u) => u.value)).toEqual(['portion', 'cup', 'plate', 'glass', 'unit'])
+    expect(stockUnitShort('portion')).toBe('porción')
+    expect(stockUnitPlural('portion')).toBe('porciones')
+    expect(stockUnitPlural('cup')).toBe('tazas')
+    expect(stockUnitPlural('plate')).toBe('platos')
+    expect(stockUnitPlural('glass')).toBe('vasos')
+    expect(normalizeStockUnit('cup')).toBe('cup')
+    expect(isPackagedUnit('portion')).toBe(false)
+    expect(normalizeUnitsPerBox('portion', 4)).toBe(null)
+    expect(STOCK_UNITS.map((u) => u.value)).not.toContain('portion')
+    PREPARED_STOCK_UNITS.forEach((u) => expect(u.value).toMatch(/^[a-z][a-z_]*$/))
   })
 
   it('unitsPerLabel nombra la unidad elegida', () => {

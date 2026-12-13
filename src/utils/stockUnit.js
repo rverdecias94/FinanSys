@@ -22,7 +22,24 @@ export const STOCK_UNITS = [
   { value: 'container', label: 'Contenedor', short: 'contenedor', plural: 'contenedores' },
 ]
 
+/**
+ * Unidades de venta de productos ELABORADOS (café, comida): no entran al selector
+ * de Almacén (`STOCK_UNITS`) pero se resuelven con las mismas funciones de etiqueta.
+ * Ninguna es «empaquetada» (no usan units_per_box).
+ */
+export const PREPARED_STOCK_UNITS = [
+  { value: 'portion', label: 'Porción', short: 'porción', plural: 'porciones' },
+  { value: 'cup', label: 'Taza', short: 'taza', plural: 'tazas' },
+  { value: 'plate', label: 'Plato', short: 'plato', plural: 'platos' },
+  { value: 'glass', label: 'Vaso', short: 'vaso', plural: 'vasos' },
+  { value: 'unit', label: 'Unidad', short: 'unidad', plural: 'unidades' },
+]
+
 const UNIT_BY_VALUE = new Map(STOCK_UNITS.map((u) => [u.value, u]))
+PREPARED_STOCK_UNITS.forEach((u) => {
+  if (!UNIT_BY_VALUE.has(u.value)) UNIT_BY_VALUE.set(u.value, u)
+})
+const PACKAGED_VALUES = new Set(STOCK_UNITS.filter((u) => u.value !== 'unit').map((u) => u.value))
 
 /** Fila de la unidad; valores desconocidos/vacíos caen en `unit`. */
 function stockUnitDef(value) {
@@ -35,7 +52,7 @@ export function normalizeStockUnit(value) {
 
 /** true = unidad empaquetada (agrupa piezas); false = unidad independiente (`unit`). */
 export function isPackagedUnit(value) {
-  return normalizeStockUnit(value) !== 'unit'
+  return PACKAGED_VALUES.has(normalizeStockUnit(value))
 }
 
 export function stockUnitShort(value) {
