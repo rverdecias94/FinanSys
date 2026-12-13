@@ -411,31 +411,37 @@ export function RecurringPanel({
                 />
               </span>
             </button>
-            <CardDescription className="mt-2">
-              Alquiler, nómina, internet… Gestia los anota cuando toca, sin que te acuerdes.
-            </CardDescription>
-            {salaryItems.length > 0 && (
-              <p className="mt-2 text-xs text-muted-foreground">
-                Salarios activos ≈ {formatCurrency(salaryMonthlyHint, salaryItems[0]?.currency)} / mes
-                (orientativo; no incluye aportes).
-              </p>
-            )}
-            <PermissionGuard permission="finanzas.create">
-              <div className="mt-3 flex w-full flex-col gap-2 sm:flex-row">
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 w-full shrink-0 sm:w-auto"
-                  onClick={() => openCreate(true)}
-                >
-                  Sueldo de empleado
-                </Button>
-                <Button type="button" className="h-11 w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
-                  <Plus className="mr-2 h-4 w-4" />
-                  Nueva repetición
-                </Button>
+            {/* Texto aclaratorio a la izquierda y botones a la derecha en la misma
+                fila (debajo del control de colapso); en móvil se apilan. */}
+            <div className="mt-2 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <CardDescription>
+                  Alquiler, nómina, internet… Gestia los anota cuando toca, sin que te acuerdes.
+                </CardDescription>
+                {salaryItems.length > 0 && (
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    Salarios activos ≈ {formatCurrency(salaryMonthlyHint, salaryItems[0]?.currency)} / mes
+                    (orientativo; no incluye aportes).
+                  </p>
+                )}
               </div>
-            </PermissionGuard>
+              <PermissionGuard permission="finanzas.create">
+                <div className="flex w-full flex-col gap-2 sm:w-auto sm:shrink-0 sm:flex-row">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-full shrink-0 sm:w-auto"
+                    onClick={() => openCreate(true)}
+                  >
+                    Sueldo de empleado
+                  </Button>
+                  <Button type="button" className="h-11 w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
+                    <Plus className="mr-2 h-4 w-4" />
+                    Nueva repetición
+                  </Button>
+                </div>
+              </PermissionGuard>
+            </div>
           </div>
         </CardHeader>
         {open && (
