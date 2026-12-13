@@ -34,10 +34,12 @@ import {
 } from '@/offline/optimisticWarehouse'
 import {
   STOCK_UNITS,
+  isPackagedUnit,
   normalizeStockUnit,
   perPieceFromBox,
   stockUnitPlural,
   stockUnitShort,
+  unitsPerLabel,
 } from '@/utils/stockUnit'
 
 export function ProductModal({ open, onOpenChange, product, onSuccess, categories, currencies = [] }) {
@@ -76,7 +78,8 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
   const [errors, setErrors] = useState({})
   const countShort = stockUnitShort(formData.stock_unit)
   const countPlural = stockUnitPlural(formData.stock_unit)
-  const pieceHint = formData.stock_unit === 'box'
+  const packaged = isPackagedUnit(formData.stock_unit)
+  const pieceHint = packaged
     ? perPieceFromBox(formData.unit_price, formData.units_per_box)
     : null
 
@@ -377,18 +380,18 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className={packaged ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">Se cuenta por</Label>
+              <Label className="min-h-5" htmlFor="stock-unit">Se cuenta por</Label>
               <Select
                 value={formData.stock_unit}
                 onValueChange={(v) => setFormData({
                   ...formData,
                   stock_unit: v,
-                  units_per_box: v === 'box' ? formData.units_per_box : '',
+                  units_per_box: isPackagedUnit(v) ? formData.units_per_box : '',
                 })}
               >
-                <SelectTrigger className="h-11">
+                <SelectTrigger id="stock-unit" className="h-11">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -398,24 +401,25 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 </SelectContent>
               </Select>
             </div>
-            <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">Unidades por caja</Label>
-              <Input
-                type="number"
-                min="1"
-                step="1"
-                className="h-11"
-                placeholder="Ej. 24"
-                value={formData.units_per_box}
-                disabled={formData.stock_unit !== 'box'}
-                onChange={(e) => setFormData({ ...formData, units_per_box: e.target.value })}
-              />
-              <p className="text-[11px] text-muted-foreground">
-                {formData.stock_unit === 'box'
-                  ? 'Solo para ver equivalencia por pieza.'
-                  : 'Activo si cuentas por caja.'}
-              </p>
-            </div>
+            {packaged && (
+              <div className="grid gap-1.5 min-w-0 content-start">
+                <Label className="min-h-5" htmlFor="units-per-box">{unitsPerLabel(formData.stock_unit)}</Label>
+                <Input
+                  id="units-per-box"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  step="1"
+                  className="h-11"
+                  placeholder="Ej. 24"
+                  value={formData.units_per_box}
+                  onChange={(e) => setFormData({ ...formData, units_per_box: e.target.value })}
+                />
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  Piezas que trae cada {countShort}. Solo para ver la equivalencia por pieza.
+                </p>
+              </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3">

@@ -1,5 +1,7 @@
 // Parches optimistas para productos y movimientos de almacén (ResponsiveListing).
 
+import { normalizeStockUnit, normalizeUnitsPerBox } from '@/utils/stockUnit'
+
 const isProductsQuery = (query) =>
   Array.isArray(query.queryKey)
   && query.queryKey[0] === 'warehouse'
@@ -73,12 +75,8 @@ function findRow(old, productId) {
 }
 
 export function serializeProductPayload(payload = {}) {
-  const stockUnit = payload.stock_unit === 'box' ? 'box' : 'unit'
-  let unitsPerBox = null
-  if (stockUnit === 'box' && payload.units_per_box != null && payload.units_per_box !== '') {
-    const n = Number(payload.units_per_box)
-    unitsPerBox = Number.isFinite(n) && n > 0 ? n : null
-  }
+  const stockUnit = normalizeStockUnit(payload.stock_unit)
+  const unitsPerBox = normalizeUnitsPerBox(stockUnit, payload.units_per_box)
   const out = {
     name: typeof payload.name === 'string' ? payload.name.trim() : payload.name,
     category: payload.category || null,
@@ -110,7 +108,7 @@ export function buildPendingProductRow(payload, { userId, businessId } = {}) {
     unit_price: payload.unit_price,
     currency: payload.currency || 'USD',
     is_for_sale: payload.is_for_sale !== false,
-    stock_unit: payload.stock_unit === 'box' ? 'box' : 'unit',
+    stock_unit: normalizeStockUnit(payload.stock_unit),
     units_per_box: payload.units_per_box ?? null,
     stock: Number(payload.stock) || 0,
     min_stock: payload.min_stock ?? 5,

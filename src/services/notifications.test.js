@@ -10,6 +10,15 @@ describe('getSupabaseErrorMessage', () => {
     expect(getSupabaseErrorMessage({ code: '23514' })).toMatch(/stock no puede quedar en negativo/i)
   })
 
+  it('23514 por el CHECK antiguo de stock_unit explica que la unidad aún no está habilitada', () => {
+    const msg = getSupabaseErrorMessage({
+      code: '23514',
+      message: 'new row for relation "products" violates check constraint "products_stock_unit_check"',
+    })
+    expect(msg).toMatch(/unidad.*no está habilitada/i)
+    expect(msg).not.toMatch(/stock no puede quedar en negativo/i)
+  })
+
   it('para 53400 (límite de plan) usa el mensaje del servidor cuando viene', () => {
     const msg = 'Tu plan permite hasta 1 moneda(s) activa(s).'
     expect(getSupabaseErrorMessage({ code: '53400', message: msg })).toBe(msg)

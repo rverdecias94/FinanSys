@@ -17,7 +17,7 @@ import { listProducts, listProductsForSelection } from '@/services/almacen'
 import { notify } from '@/services/notifications'
 import { countQueuedMutations } from '@/offline/syncEngine'
 import { PRODUCT_CREATE_KEY } from '@/offline/mutationDefaults'
-import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import { isPackagedUnit, stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 
 export function ProductList({
   userId,
@@ -112,8 +112,8 @@ export function ProductList({
                 Stock: {p.stock}{' '}
                 {Number(p.stock) === 1 ? stockUnitShort(p.stock_unit) : stockUnitPlural(p.stock_unit)}
               </Badge>
-              {p.stock_unit === 'box' && (
-                <Badge variant="outline">Por caja</Badge>
+              {isPackagedUnit(p.stock_unit) && (
+                <Badge variant="outline">Por {stockUnitShort(p.stock_unit)}</Badge>
               )}
               {p.is_for_sale === false && (
                 <Badge variant="secondary">Uso interno</Badge>
