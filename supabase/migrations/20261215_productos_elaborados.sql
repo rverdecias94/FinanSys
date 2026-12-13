@@ -23,6 +23,7 @@
 --   4. submit_public_catalog_order   +2 condiciones (canal tienda: validación e inserción)
 --   5. pos_get_context               +1 condición  (canal Mostrador)
 --   6. private.trg_notify_stock_level: el aviso de un elaborado enlaza a Mi Tienda.
+--   7. get_warehouse_kpis / list_reorder_alerts (panel Insights de Almacén): sin elaborados.
 -- Los cuerpos de 3, 4 y 5 son IDÉNTICOS a producción (verificado por hash de
 -- líneas contra pg_proc el 2026-12-13; solo difieren en comentarios) salvo la
 -- línea `AND ...sale_channel IN (...)` marcada abajo.
@@ -517,5 +518,115 @@ EXCEPTION WHEN OTHERS THEN
 END;
 $$;
 REVOKE ALL ON FUNCTION private.trg_notify_stock_level() FROM PUBLIC, anon, authenticated;
+
+-- ── 6. Panel «Insights» de Almacén: KPIs y alertas sin elaborados ─────────
+-- Cuerpos idénticos a producción (20261102_warehouse_a5_wms_lite.sql, verificado
+-- por hash contra pg_proc el 2026-12-13); solo se añade `not is_prepared` en las
+-- líneas marcadas. Son funciones de lectura (no mueven stock ni dinero).
+create or replace function public.get_warehouse_kpis()
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_business uuid := public.get_current_business_id();
+  v_total int;
+  v_low int;
+  v_out int;
+  v_over_max int;
+  v_expiring int;
+  v_dead int;
+  v_open_tasks int;
+begin
+  if not public.has_permission_secure(v_business, 'warehouse.view') then
+    raise exception 'No autorizado' using errcode = '42501';
+  end if;
+
+  select count(*) into v_total from public.products where user_id = v_business and not is_prepared;   -- FASE H
+  select count(*) into v_low from public.products
+    where user_id = v_business and stock <= coalesce(min_stock, 5) and stock > 0 and not is_prepared;   -- FASE H
+  select count(*) into v_out from public.products where user_id = v_business and stock = 0 and not is_prepared;   -- FASE H
+  select count(*) into v_over_max from public.products
+    where user_id = v_business and max_stock is not null and stock > max_stock and not is_prepared;   -- FASE H
+
+  select count(distinct product_id) into v_expiring
+  from public.stock_balances
+  where user_id = v_business
+    and expires_on is not null
+    and expires_on <= (current_date + 30)
+    and qty > 0;
+
+  select count(*) into v_dead
+  from public.products p
+  where p.user_id = v_business
+    and not p.is_prepared   -- FASE H
+    and p.stock > 0
+    and not exists (
+      select 1 from public.movements m
+      where m.product_id = p.id and m.user_id = v_business
+        and m.created_at >= now() - interval '90 days'
+    );
+
+  select count(*) into v_open_tasks
+  from public.warehouse_tasks
+  where user_id = v_business and status in ('open','in_progress');
+
+  return jsonb_build_object(
+    'total_products', v_total,
+    'low_stock', v_low,
+    'out_of_stock', v_out,
+    'over_max', v_over_max,
+    'expiring_30d', v_expiring,
+    'dead_stock_90d', v_dead,
+    'open_tasks', v_open_tasks
+  );
+end;
+$$;
+
+revoke all on function public.get_warehouse_kpis() from public;
+grant execute on function public.get_warehouse_kpis() to authenticated;
+
+create or replace function public.list_reorder_alerts()
+returns jsonb
+language plpgsql
+security definer
+set search_path to 'public', 'pg_temp'
+as $$
+declare
+  v_business uuid := public.get_current_business_id();
+begin
+  if not public.has_permission_secure(v_business, 'warehouse.view') then
+    raise exception 'No autorizado' using errcode = '42501';
+  end if;
+
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'product_id', p.id,
+      'name', p.name,
+      'sku', p.sku,
+      'stock', p.stock,
+      'min_stock', coalesce(p.min_stock, 5),
+      'max_stock', p.max_stock,
+      'alert', case
+        when p.stock <= 0 then 'out'
+        when p.stock <= coalesce(p.min_stock, 5) then 'below_min'
+        when p.max_stock is not null and p.stock > p.max_stock then 'above_max'
+        else 'ok'
+      end
+    ) order by p.name)
+    from public.products p
+    where p.user_id = v_business
+      and not p.is_prepared   -- FASE H
+      and (
+        p.stock <= coalesce(p.min_stock, 5)
+        or (p.max_stock is not null and p.stock > p.max_stock)
+      )
+  ), '[]'::jsonb);
+end;
+$$;
+
+revoke all on function public.list_reorder_alerts() from public;
+grant execute on function public.list_reorder_alerts() to authenticated;
 
 COMMIT;

@@ -3,6 +3,7 @@ import { getExchangeRates } from '@/services/exchangeRates'
 import { listRecurringTransactions } from '@/services/recurringTransactions'
 import { supabase } from '@/config/supabase'
 import { getEffectiveUserId } from '@/services/team'
+import { excludePrepared, supportsPreparedProducts } from '@/services/preparedProducts'
 import { buildCashRadar } from '@/utils/cashRadar'
 
 async function listAllOpenAccounts(direction, userId, businessId) {
@@ -27,11 +28,15 @@ async function listAllOpenAccounts(direction, userId, businessId) {
 
 async function listLowStockProducts(userId, businessId) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
-  const { data, error } = await supabase
-    .from('products')
-    .select('id, name, stock, min_stock, category')
-    .eq('user_id', effectiveUserId)
-    .limit(300)
+  const hidePrepared = await supportsPreparedProducts()
+  const { data, error } = await excludePrepared(
+    supabase
+      .from('products')
+      .select('id, name, stock, min_stock, category')
+      .eq('user_id', effectiveUserId)
+      .limit(300),
+    hidePrepared,
+  )
   if (error) throw error
   return (data || [])
     .filter((p) => Number(p.stock) <= Number(p.min_stock ?? 5))

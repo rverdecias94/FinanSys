@@ -3,6 +3,7 @@ import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId, validateResourceAccess } from '@/services/team'
 import { INTERNAL_PREFIX, buildInternalEan13, internalSeq } from '@/utils/barcode'
+import { excludePrepared, supportsPreparedProducts } from '@/services/preparedProducts'
 
 /**
  * Función auxiliar para obtener el userUuid efectivo
@@ -18,6 +19,7 @@ export async function listProducts({ page = 1, pageSize = 10, search = '', categ
 
   // Obtener el ID efectivo para filtrar (owner_id si es miembro, su propio ID si es owner)
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
+  const hidePrepared = await supportsPreparedProducts()
 
   let q = supabase
     .from('products')
@@ -26,6 +28,8 @@ export async function listProducts({ page = 1, pageSize = 10, search = '', categ
     // Lo recién creado primero (created_at); name como desempate estable.
     .order('created_at', { ascending: false })
     .order('name', { ascending: true })
+  // Los elaborados (café, comida) no son mercancía de Almacén.
+  q = excludePrepared(q, hidePrepared)
 
   // Filters (nombre, SKU o código de barras)
   if (search) {
@@ -64,12 +68,14 @@ export async function listProductsForSelection({ userId, businessId, limit = 500
   if (!userId) throw new Error('User ID is required for security isolation')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
+  const hidePrepared = await supportsPreparedProducts()
 
   let q = supabase
     .from('products')
     .select('id, name, stock, category, currency, unit_price, sku, barcode, avg_cost, min_stock, max_stock, track_lot, track_serial, track_expiry, issue_strategy, target_margin_pct, is_for_sale, sale_quota, stock_unit, units_per_box')
     .eq('user_id', effectiveUserId)
     .order('name', { ascending: true })
+  q = excludePrepared(q, hidePrepared)
 
   if (limit) q = q.limit(limit)
 
@@ -747,15 +753,19 @@ export async function listMovements({
   if (!userId) throw new Error('User ID is required')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
+  const hidePrepared = await supportsPreparedProducts()
 
+  // Con la migración de elaborados el join es «inner» para poder ocultar sus
+  // movimientos (las ventas de café no son kardex de Almacén).
   let q = supabase
     .from('movements')
     .select(`
       *,
-      products (name, category, stock, sku, currency)
+      products${hidePrepared ? '!inner' : ''} (name, category, stock, sku, currency)
     `, { count: 'exact' })
     .eq('user_id', effectiveUserId) // Filtrar por owner_id efectivo
     .order('created_at', { ascending: !!ascending })
+  q = excludePrepared(q, hidePrepared, 'products.is_prepared')
 
   // Filters
   if (type && type !== 'all') {
@@ -900,17 +910,26 @@ export async function getAlmacenStats(userId, businessId) {
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
 
-  // Fetch products and movements in parallel
+  const hidePrepared = await supportsPreparedProducts()
+
+  // Fetch products and movements in parallel (sin elaborados: no son mercancía)
   const [productsResponse, movementsResponse] = await Promise.all([
-    supabase
-      .from('products')
-      .select('name, stock, min_stock, category')
-      .eq('user_id', effectiveUserId), // Filtrar por owner_id efectivo
-    supabase
-      .from('movements')
-      .select('qty, type, created_at')
-      .eq('user_id', effectiveUserId) // Filtrar por owner_id efectivo
-      .gte('created_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString())
+    excludePrepared(
+      supabase
+        .from('products')
+        .select('name, stock, min_stock, category')
+        .eq('user_id', effectiveUserId), // Filtrar por owner_id efectivo
+      hidePrepared,
+    ),
+    excludePrepared(
+      supabase
+        .from('movements')
+        .select(`qty, type, created_at${hidePrepared ? ', products!inner(is_prepared)' : ''}`)
+        .eq('user_id', effectiveUserId) // Filtrar por owner_id efectivo
+        .gte('created_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()),
+      hidePrepared,
+      'products.is_prepared',
+    ),
   ])
 
   if (productsResponse.error) throw productsResponse.error

@@ -4,6 +4,7 @@ import { getAlmacenStats } from '@/services/almacen'
 import { listAuditLogs } from '@/services/auditLogs'
 import { listAreas } from '@/services/dynamicInventory'
 import { getEffectiveUserId } from '@/services/team'
+import { excludePrepared, supportsPreparedProducts } from '@/services/preparedProducts'
 import { agingOverdue } from '@/utils/aging'
 import { formatYearHistory } from '@/services/businessSnapshotHistory'
 
@@ -84,13 +85,17 @@ export async function buildClientBusinessSnapshot({ userId, businessId }) {
 
   // Almacén (mismas columnas que usa la UI: sin avg_cost)
   try {
+    const hidePrepared = await supportsPreparedProducts()
     const [wh, productsRes] = await Promise.all([
       getAlmacenStats(userId, businessId),
-      supabase
-        .from('products')
-        .select('name, stock, min_stock, category')
-        .eq('user_id', ownerId)
-        .limit(500),
+      excludePrepared(
+        supabase
+          .from('products')
+          .select('name, stock, min_stock, category')
+          .eq('user_id', ownerId)
+          .limit(500),
+        hidePrepared,
+      ),
     ])
     const list = productsRes.error ? [] : (productsRes.data || [])
     const lowStock = list
