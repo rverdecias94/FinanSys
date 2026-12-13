@@ -84,9 +84,18 @@ export const CategoryCombobox = React.forwardRef(function CategoryCombobox(
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" aria-hidden="true" />
         </button>
       </PopoverTrigger>
+      {/*
+        Dentro de un Dialog (Recibir, Finanzas…) el Popover vive en otro portal y, por
+        haber dos versiones de @radix-ui/react-dismissable-layer (dialog 1.1.10 / popover
+        1.1.11), no hereda `pointer-events: auto`: sin esto las opciones no responden al
+        toque. Frenar wheel/touchmove evita que el bloqueo de scroll del Dialog congele
+        la lista cuando es larga.
+      */}
       <PopoverContent
         align="start"
-        className="w-[--radix-popover-trigger-width] min-w-[10rem] p-0"
+        className="pointer-events-auto w-[--radix-popover-trigger-width] min-w-[10rem] p-0"
+        onWheel={(e) => e.stopPropagation()}
+        onTouchMove={(e) => e.stopPropagation()}
       >
         <Command filter={(itemValue, search) => (matchesSearch(itemValue, search) ? 1 : 0)}>
           <CommandInput placeholder={searchPlaceholder} />

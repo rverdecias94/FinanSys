@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { FileText, RotateCcw, CheckCircle2, Eye } from 'lucide-react'
+import { FileText, FileDown, RotateCcw, CheckCircle2, Eye } from 'lucide-react'
 import {
   listWarehouseDocuments,
   getWarehouseDocument,
@@ -15,18 +15,15 @@ import {
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { usePermissions } from '@/context/PermissionContext'
+import {
+  DOC_TYPE_LABELS as DOC_LABELS,
+  docStatusLabel,
+  docTypeLabel,
+  canDownloadReceptionReport,
+  buildReceptionReport,
+} from '@/utils/warehouseDocs'
+import { downloadReceptionReportById } from '@/services/receptionReport'
 import { ResponsiveListing } from '@/components/common/ResponsiveListing'
-
-const DOC_LABELS = {
-  receipt: 'Recepción',
-  issue: 'Salida',
-  adjustment: 'Ajuste',
-  transfer: 'Transferencia',
-  count: 'Conteo',
-  return: 'Devolución',
-  quick_in: 'Entrada rápida',
-  quick_out: 'Salida rápida'
-}
 
 const STATUS_VARIANT = {
   draft: 'secondary',
@@ -79,6 +76,17 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
     }
   }
 
+  const downloadIr = async (id) => {
+    setBusyId(`ir-${id}`)
+    try {
+      await downloadReceptionReportById(id, { userId, businessId })
+    } catch (err) {
+      notify.error(getSupabaseErrorMessage(err))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   const renderDoc = (d) => (
     <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
@@ -88,7 +96,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
         <div className="min-w-0">
           <div className="font-medium break-words">{d.doc_number}</div>
           <div className="text-sm text-muted-foreground">
-            {DOC_LABELS[d.doc_type] || d.doc_type}
+            {docTypeLabel(d.doc_type)}
             {d.reason_code ? ` · ${d.reason_code}` : ''}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
@@ -97,10 +105,22 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-end gap-2 border-t pt-3 sm:border-0 sm:pt-0">
-        <Badge variant={STATUS_VARIANT[d.status] || 'secondary'}>{d.status}</Badge>
+        <Badge variant={STATUS_VARIANT[d.status] || 'secondary'}>{docStatusLabel(d.status)}</Badge>
         <Button variant="ghost" size="sm" onClick={() => openDetail(d.id)} aria-label="Ver detalle">
           <Eye className="h-4 w-4" />
         </Button>
+        {canDownloadReceptionReport(d) && (
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={busyId === `ir-${d.id}`}
+            onClick={() => downloadIr(d.id)}
+            className="gap-1"
+          >
+            <FileDown className="h-3.5 w-3.5" />
+            Informe
+          </Button>
+        )}
         {hasPermission('warehouse.move') && d.status === 'posted' && (
           <Button
             variant="outline"
@@ -174,7 +194,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
         enabled={enabled && !!userId}
         getItemKey={(d) => d.id}
         renderItem={renderDoc}
-        emptyMessage="Sin comprobantes todavía. Los movimientos rápidos aparecen aquí."
+        emptyMessage="Sin comprobantes todavía. Cada recepción, salida, ajuste o movimiento rápido deja uno aquí."
         loadingMessage="Cargando comprobantes..."
       />
 
@@ -183,9 +203,19 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
           <DialogHeader>
             <DialogTitle>{detail?.doc_number}</DialogTitle>
             <DialogDescription>
-              {DOC_LABELS[detail?.doc_type] || detail?.doc_type} · {detail?.status}
+              {docTypeLabel(detail?.doc_type)} · {docStatusLabel(detail?.status)}
             </DialogDescription>
           </DialogHeader>
+          {detail?.doc_type === 'receipt' && (detail?.partner_name || detail?.source_ref) && (
+            <div className="rounded-md bg-muted/40 p-3 text-sm">
+              {detail.partner_name && <div><span className="text-muted-foreground">Proveedor:</span> {detail.partner_name}</div>}
+              {detail.source_ref && (
+                <div>
+                  <span className="text-muted-foreground">{buildReceptionReport(detail).supplierDoc.label}:</span> {detail.source_ref}
+                </div>
+              )}
+            </div>
+          )}
           {detail?.notes && (
             <p className="text-sm text-muted-foreground">{detail.notes}</p>
           )}
@@ -198,10 +228,21 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
                   {line.unit_cost != null ? ` · Costo: ${line.unit_cost}` : ''}
                   {line.lot_text ? ` · Lote: ${line.lot_text}` : ''}
                   {line.location_text ? ` · Ubic.: ${line.location_text}` : ''}
+                  {line.qty_documented != null ? ` · Según documento: ${line.qty_documented}` : ''}
                 </div>
               </div>
             ))}
           </div>
+          {canDownloadReceptionReport(detail) && (
+            <Button
+              className="h-11 w-full gap-2"
+              disabled={busyId === `ir-${detail.id}`}
+              onClick={() => downloadIr(detail.id)}
+            >
+              <FileDown className="h-4 w-4" />
+              Descargar Informe de Recepción
+            </Button>
+          )}
         </DialogContent>
       </Dialog>
     </div>

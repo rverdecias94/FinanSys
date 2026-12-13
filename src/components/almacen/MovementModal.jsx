@@ -161,7 +161,8 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
         <DialogHeader>
           <DialogTitle>Movimiento rápido</DialogTitle>
           <DialogDescription>
-            Entrada o salida en segundos. Se guarda un comprobante automático para auditoría.
+            Suma o resta stock en segundos, sin papeleo (merma, uso interno, corrección). Deja un comprobante
+            automático, pero <strong>sin Informe de Recepción</strong>: si llegó mercancía de un proveedor, usa «Recibir».
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">

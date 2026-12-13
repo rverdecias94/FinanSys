@@ -382,7 +382,7 @@ export async function getWarehouseDocument(id, userId, businessId) {
 
   const { data: lines, error: lerr } = await supabase
     .from('warehouse_document_lines')
-    .select('*, products(name, sku)')
+    .select('*, products(name, sku, stock_unit, currency)')
     .eq('document_id', id)
     .order('id')
   if (lerr) throw lerr
@@ -398,9 +398,15 @@ export async function createWarehouseDocument({
   notes,
   sourceRef,
   requireApproval = false,
-  autoPost = false
+  autoPost = false,
+  // Informe de Recepción (migración 20261214): solo se envían si traen valor,
+  // así la RPC antigua sigue funcionando mientras la migración no esté aplicada.
+  supplierDocType,
+  carrierName,
+  deliveredByName,
+  receivedByName
 }) {
-  const { data, error } = await supabase.rpc('create_warehouse_document', {
+  const params = {
     p_doc_type: docType,
     p_lines: lines,
     p_partner_name: partnerName || null,
@@ -408,7 +414,12 @@ export async function createWarehouseDocument({
     p_notes: notes || null,
     p_source_ref: sourceRef || null,
     p_require_approval: requireApproval
-  })
+  }
+  if (supplierDocType) params.p_supplier_doc_type = supplierDocType
+  if (carrierName) params.p_carrier_name = carrierName
+  if (deliveredByName) params.p_delivered_by_name = deliveredByName
+  if (receivedByName) params.p_received_by_name = receivedByName
+  const { data, error } = await supabase.rpc('create_warehouse_document', params)
   if (error) throw error
 
   if (autoPost && data?.status === 'draft' && data?.document_id) {
@@ -416,6 +427,28 @@ export async function createWarehouseDocument({
     return { ...data, posted }
   }
   return data
+}
+
+let receiptReportFieldsSupported = null
+
+/**
+ * ¿La BD ya tiene los campos del Informe de Recepción (migración 20261214)?
+ * Solo se cachea una respuesta firme; un fallo de red se reintenta después.
+ */
+export async function supportsReceiptReportFields() {
+  if (receiptReportFieldsSupported !== null) return receiptReportFieldsSupported
+  const { error } = await supabase
+    .from('warehouse_documents')
+    .select('carrier_name')
+    .limit(1)
+  if (!error) {
+    receiptReportFieldsSupported = true
+    return true
+  }
+  if (error.code === '42703' || /carrier_name/i.test(error.message || '')) {
+    receiptReportFieldsSupported = false
+  }
+  return false
 }
 
 export async function postWarehouseDocument(documentId) {
