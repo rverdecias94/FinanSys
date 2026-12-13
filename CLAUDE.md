@@ -129,6 +129,11 @@
 - Los defaults reintentan SOLO errores de red (la venta no se pierde si la red cae al sincronizar); un rechazo del servidor (stock) no se reintenta y avisa con un toast largo que dice QUÉ venta falló (`meta.silentError` evita el toast genérico de `main.jsx`).
 - Cobro en otra moneda offline solo con la tasa de HOY ya guardada en `pos-context` (`fxForCheckout`). La ruta `/mostrador` ya está en el precache de la PWA (todos los chunks JS + `navigateFallback`). Hay que abrir el Mostrador una vez con conexión para tener el catálogo en caché.
 
+## 5.9 Cupo de venta al cliente (Fase E, 2026-12-12; migración PENDIENTE de aplicar)
+- `products.sale_quota` (NULL = sin cupo → se ofrece todo el stock). **Mostrador y tienda web comparten el cupo**; el resto del stock es uso interno / venta posterior. Ofrecido = `LEAST(stock, cupo)` (`private.product_sellable_qty`, espejo en `src/utils/saleQuota.js`).
+- `get_store`/`submit_public_catalog_order` usan ofrecido − pendientes; `accept_store_order` y `register_counter_sale` validan y descuentan cupo + stock; `pos_get_context` devuelve `stock` = ofrecido. `register_sale` (Finanzas) y `reverse_sale` NO tocan el cupo. Reponer stock no sube el cupo.
+- Migración `supabase/migrations/20261213_sale_quota.sql` (aplicar ANTES del frontend; probada en Postgres local PGlite, no en prod). Diseño: `docs/superpowers/specs/2026-12-12-cupo-venta-cliente-design.md`.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

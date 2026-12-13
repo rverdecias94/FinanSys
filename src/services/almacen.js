@@ -67,7 +67,7 @@ export async function listProductsForSelection({ userId, businessId, limit = 500
 
   let q = supabase
     .from('products')
-    .select('id, name, stock, category, currency, unit_price, sku, barcode, avg_cost, min_stock, max_stock, track_lot, track_serial, track_expiry, issue_strategy, target_margin_pct, is_for_sale, stock_unit, units_per_box')
+    .select('id, name, stock, category, currency, unit_price, sku, barcode, avg_cost, min_stock, max_stock, track_lot, track_serial, track_expiry, issue_strategy, target_margin_pct, is_for_sale, sale_quota, stock_unit, units_per_box')
     .eq('user_id', effectiveUserId)
     .order('name', { ascending: true })
 

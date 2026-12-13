@@ -26,7 +26,9 @@ export const queryPersister = createAsyncStoragePersister({
 //     («Cambio de moneda», «Diferencia de cambio»); invalida la caché que aún las incluía.
 // v6: purga listados de ['contacts'] cacheados que podían traer empleados mezclados
 //     (los empleados solo viven en Personal) y sin website/address.
-export const CACHE_BUSTER = 'gestia-rq-v6'
+// v7: el listado de productos y el contexto del Mostrador cambian de forma
+//     (cupo de venta al cliente `sale_quota`; `stock` del Mostrador = stock ofrecido).
+export const CACHE_BUSTER = 'gestia-rq-v7'
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,
