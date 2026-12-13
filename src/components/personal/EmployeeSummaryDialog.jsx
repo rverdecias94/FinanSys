@@ -37,7 +37,7 @@ export function EmployeeSummaryDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] w-full max-w-[520px] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Briefcase className="h-4 w-4 text-primary" aria-hidden />

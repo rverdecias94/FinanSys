@@ -152,7 +152,7 @@ export function OnboardingWizard() {
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-background/90 p-4 backdrop-blur-sm">
-      <div className="flex max-h-[92vh] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-card shadow-lg">
+      <div className="flex max-h-[92dvh] min-h-0 w-full max-w-lg flex-col overflow-hidden rounded-lg border bg-card shadow-lg">
         {/* Cabecera */}
         <div className="border-b p-5 sm:p-6">
           <h2 className="text-lg font-semibold text-foreground">Configura tu negocio</h2>

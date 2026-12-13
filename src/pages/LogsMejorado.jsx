@@ -137,7 +137,7 @@ function LogDetailsDialog({ log, onClose, canViewFinance }) {
 
   return (
     <Dialog open={!!log} onOpenChange={(o) => { if (!o) onClose() }}>
-      <DialogContent className="max-w-[560px] max-h-[85vh] overflow-y-auto">
+      <DialogContent className="max-w-[560px] max-h-[85dvh] overflow-y-auto">
         {log && (
           <>
             <DialogHeader>

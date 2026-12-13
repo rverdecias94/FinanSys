@@ -171,7 +171,7 @@ export function AssetEventsPanel({ itemId, userId, itemStatus, readOnly = false 
       </CardContent>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
+        <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-md">
           <DialogHeader>
             <DialogTitle>{action?.label || 'Evento'}</DialogTitle>
           </DialogHeader>

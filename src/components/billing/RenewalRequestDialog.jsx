@@ -84,7 +84,7 @@ export function RenewalRequestDialog({
 
   return (
     <Dialog open={open} onOpenChange={(v) => !submitting && onOpenChange?.(v)}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[480px]">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-[480px]">
         <form onSubmit={handleSubmit} noValidate>
           <DialogHeader>
             <DialogTitle>Solicitar renovación</DialogTitle>

@@ -211,7 +211,7 @@ export function AreaModal({ open, onOpenChange, onSuccess, areaToEdit, businessI
         setStep(1)
       }
     }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>
             {areaToEdit ? 'Editar área' : (step === 1 ? '¿Qué quieres controlar?' : 'Nueva área')}

@@ -1137,7 +1137,7 @@ const Reportes = () => {
       )}
 
       <Dialog open={previewOpen} onOpenChange={setPreviewOpen}>
-        <DialogContent className="max-h-[85vh] max-w-[800px] overflow-y-auto p-4 sm:p-6">
+        <DialogContent className="max-h-[85dvh] max-w-[800px] overflow-y-auto p-4 sm:p-6">
           {previewReport && (
             <>
               <DialogHeader className="pr-8 text-left">

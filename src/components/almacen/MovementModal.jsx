@@ -157,7 +157,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
         setErrors({})
       }
     }}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Movimiento rápido</DialogTitle>
           <DialogDescription>

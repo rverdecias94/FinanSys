@@ -458,7 +458,7 @@ export function TransactionModal({
         clientUuidRef.current = null
       }
     }}>
-      <DialogContent className="sm:max-w-[900px] max-h-[90vh] overflow-y-auto">
+      <DialogContent className="sm:max-w-[900px] max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-xl flex items-center gap-2">
             {isPreview ? (

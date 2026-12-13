@@ -46,7 +46,7 @@ export function BusinessDetailDialog({ open, onOpenChange, businessId, onSetStat
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[640px]">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-[640px]">
         <DialogHeader>
           <DialogTitle>Detalle del negocio</DialogTitle>
           <DialogDescription className="break-words">{data?.email || businessId}</DialogDescription>

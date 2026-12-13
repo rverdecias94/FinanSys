@@ -55,7 +55,7 @@ export function ConfirmDeleteUserDialog({ open, onOpenChange, target, preview, l
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-[520px]">
+      <DialogContent className="max-h-[85dvh] overflow-y-auto sm:max-w-[520px]">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-destructive">
             <AlertTriangle className="h-5 w-5 shrink-0" />
