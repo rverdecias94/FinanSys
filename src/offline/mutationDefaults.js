@@ -73,6 +73,8 @@ export function serializeContactPayload(payload = {}) {
     kind: payload.kind || 'cliente',
     phone: payload.phone || null,
     email: payload.email || null,
+    website: payload.website || null,
+    address: payload.address || null,
     notes: payload.notes || null,
     profile: payload.profile && typeof payload.profile === 'object' ? payload.profile : {},
     client_uuid: payload.client_uuid || null,

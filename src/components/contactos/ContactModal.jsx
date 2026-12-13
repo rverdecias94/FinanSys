@@ -4,11 +4,13 @@ import {
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { contactSchema, validateForm } from '@/utils/formSchemas'
+import { normalizeWebsite, safeWebsiteHref } from '@/utils/contactFields'
 
-const EMPTY = { name: '', kind: 'cliente', phone: '', email: '', notes: '' }
+const EMPTY = { name: '', kind: 'cliente', phone: '', email: '', website: '', address: '', notes: '' }
 
 export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting = false, readOnly = false }) {
   const [form, setForm] = useState(EMPTY)
@@ -23,6 +25,8 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
         kind: contact.kind || 'cliente',
         phone: contact.phone || '',
         email: contact.email || '',
+        website: contact.website || '',
+        address: contact.address || '',
         notes: contact.notes || ''
       }
       : EMPTY)
@@ -39,6 +43,8 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
       kind: form.kind,
       phone: form.phone || '',
       email: form.email || '',
+      website: form.website || '',
+      address: form.address || '',
       notes: form.notes || ''
     })
     if (!validation.success) {
@@ -46,22 +52,23 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
       return
     }
     setErrors({})
-    onSubmit({ ...form, name: form.name.trim() })
+    onSubmit({ ...form, name: form.name.trim(), website: normalizeWebsite(form.website) || '' })
   }
 
+  const websiteHref = safeWebsiteHref(form.website)
   const title = readOnly ? 'Contacto' : contact ? 'Editar contacto' : 'Nuevo contacto'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[480px]">
-        <DialogHeader>
+      <DialogContent className="max-w-[480px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:p-0">
+        <DialogHeader className="px-5 pb-3 pt-5 pr-12 sm:px-6 sm:pt-6">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
             Clientes y proveedores. Para sueldos usa la sección Personal en tu cuenta.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-3">
+        <div className="min-h-0 space-y-3 overflow-y-auto px-5 py-1 sm:px-6">
           <div className="grid gap-1.5">
             <Label htmlFor="contact-name">Nombre</Label>
             <Input
@@ -103,12 +110,71 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
           </div>
 
           <div className="grid gap-1.5">
+            <Label htmlFor="contact-website">Sitio web</Label>
+            {readOnly ? (
+              websiteHref ? (
+                <a
+                  id="contact-website"
+                  href={websiteHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex h-11 items-center truncate rounded-lg border border-input bg-muted/40 px-3 text-sm text-primary underline-offset-2 hover:underline"
+                >
+                  <span className="truncate">{form.website}</span>
+                </a>
+              ) : (
+                <Input id="contact-website" value="" disabled placeholder="Sin sitio web" />
+              )
+            ) : (
+              <Input
+                id="contact-website"
+                type="text"
+                inputMode="url"
+                autoCapitalize="none"
+                autoCorrect="off"
+                value={form.website}
+                onChange={setField('website')}
+                placeholder="ejemplo.com (opcional)"
+                aria-invalid={!!errors.website}
+              />
+            )}
+            {errors.website && <p className="text-xs text-destructive">{errors.website}</p>}
+          </div>
+
+          <div className="grid gap-1.5">
+            <Label htmlFor="contact-address">Dirección</Label>
+            <Textarea
+              id="contact-address"
+              rows={2}
+              maxLength={300}
+              value={form.address}
+              onChange={setField('address')}
+              disabled={readOnly}
+              placeholder={readOnly ? 'Sin dirección' : 'Calle, número, ciudad (opcional)'}
+              className="min-h-[64px] resize-y rounded-lg bg-muted/40 focus-visible:bg-background"
+              aria-invalid={!!errors.address}
+            />
+            {errors.address && <p className="text-xs text-destructive">{errors.address}</p>}
+          </div>
+
+          <div className="grid gap-1.5">
             <Label htmlFor="contact-notes">Notas</Label>
-            <Input id="contact-notes" value={form.notes} onChange={setField('notes')} disabled={readOnly} placeholder="Opcional" />
+            <Textarea
+              id="contact-notes"
+              rows={5}
+              maxLength={500}
+              value={form.notes}
+              onChange={setField('notes')}
+              disabled={readOnly}
+              placeholder={readOnly ? 'Sin notas' : 'Opcional'}
+              className="min-h-[120px] resize-y rounded-lg bg-muted/40 focus-visible:bg-background"
+              aria-invalid={!!errors.notes}
+            />
+            {errors.notes && <p className="text-xs text-destructive">{errors.notes}</p>}
           </div>
         </div>
 
-        <DialogFooter>
+        <DialogFooter className="gap-2 border-t bg-background px-5 py-3 sm:gap-0 sm:px-6 sm:py-4">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cerrar</Button>
           {!readOnly && (
             <Button onClick={handleSubmit} loading={submitting}>

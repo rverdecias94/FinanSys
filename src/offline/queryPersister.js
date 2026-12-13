@@ -24,7 +24,9 @@ export const queryPersister = createAsyncStoragePersister({
 //     sembrado por error) que hacían caer Finanzas con «Algo salió mal».
 // v5: el panel/Finanzas/Reportes ya no cuentan las categorías mecánicas de divisa
 //     («Cambio de moneda», «Diferencia de cambio»); invalida la caché que aún las incluía.
-export const CACHE_BUSTER = 'gestia-rq-v5'
+// v6: purga listados de ['contacts'] cacheados que podían traer empleados mezclados
+//     (los empleados solo viven en Personal) y sin website/address.
+export const CACHE_BUSTER = 'gestia-rq-v6'
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,
