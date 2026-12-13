@@ -28,7 +28,7 @@ export const queryPersister = createAsyncStoragePersister({
 //     (los empleados solo viven en Personal) y sin website/address.
 // v7: el listado de productos y el contexto del Mostrador cambian de forma
 //     (cupo de venta al cliente `sale_quota`; `stock` del Mostrador = stock ofrecido).
-export const CACHE_BUSTER = 'gestia-rq-v7'
+export const CACHE_BUSTER = 'gestia-rq-v8'
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,

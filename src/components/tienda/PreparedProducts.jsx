@@ -419,7 +419,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                       className={cn(
                         'flex h-11 items-center justify-center rounded-md border px-2 text-center text-sm font-medium transition-colors',
                         active
-                          ? 'border-primary bg-primary/10 text-primary'
+                          ? 'border-primary bg-primary/15 font-semibold text-foreground'
                           : 'border-input bg-background text-muted-foreground hover:bg-muted',
                       )}
                     >

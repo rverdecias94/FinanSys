@@ -139,6 +139,14 @@
 - Migración `20261214_warehouse_receipt_report.sql`: `qty_documented` por línea, transportista, quien entrega/recibe, `supplier_doc_type` y `create_warehouse_document` con 4 params opcionales. Sin ella la UI oculta esos campos (`supportsReceiptReportFields`).
 - Pendiente: Recibir no sella `fx_units_per_base` (solo lo hace el movimiento rápido). Análisis y fuentes: `docs/ANALISIS_ALMACEN_ODOO.md`.
 
+## 5.11 Productos elaborados (café, comida) — Fase H (2026-12-13; migración PENDIENTE de aplicar)
+- **Decisión de diseño (Roberto):** un elaborado es una fila de `products` con `is_prepared = true` (opción A, NO tabla propia). Su `stock` es un **contador** que el titular ajusta a mano («Actualizar hoy», «Agotado»); sin recetas, sin consumo de insumos, sin Almacén. Se vende por la tubería de siempre (`get_store`/`submit_public_catalog_order`/`accept_store_order`/`register_counter_sale`) y crea el ingreso «Ventas» como cualquier venta: **esas RPC de venta NO cambian**. Spec: `docs/superpowers/specs/2026-12-13-productos-elaborados-design.md`.
+- **Dónde se vende:** `products.sale_channel` ('all' | 'store' | 'counter'; default 'all'). Solo se filtra en `get_store`, `submit_public_catalog_order` (2 sitios) y `pos_get_context` (1 condición cada uno; cuerpos idénticos a producción).
+- **Almacén los ignora:** filtro `is_prepared = false` en `listProducts`, `listProductsForSelection`, `listMovements` (join `products!inner`), `getAlmacenStats`, `businessSnapshot`, `cashRadar`; en SQL `get_warehouse_kpis`/`list_reorder_alerts`. Si añades una consulta nueva de productos de inventario, aplica `excludePrepared` (`services/preparedProducts.js`).
+- **Migración** `20261215_productos_elaborados.sql` (columnas, canal, KPIs de Almacén y aviso de stock hacia `/mi-tienda?tab=products`). Hasta aplicarla la UI se degrada: `supportsPreparedProducts()` oculta «+ Producto elaborado» y los filtros, y Almacén no filtra.
+- **UI:** Mi Tienda → Catálogo (`components/tienda/PreparedProducts.jsx`; lógica pura en `utils/preparedProducts.js`; unidades porción/taza/plato/vaso en `PREPARED_STOCK_UNITS`, fuera del selector de Almacén). Un elaborado en `products.is_for_sale=false` es «pausado».
+- Fuera de alcance: reinicio automático diario, mostrar siempre el número al cliente (la tienda muestra «Quedan N» solo cuando queda poco, como siempre), venta de elaborados desde el modal manual de Finanzas.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
