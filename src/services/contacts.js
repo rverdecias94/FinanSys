@@ -6,12 +6,30 @@ import { getEffectiveUserId } from '@/services/team'
 // Mismas convenciones que almacen.js: filtra por el owner efectivo, paginado
 // {data,count}, withCrud para toasts y logAction para auditoría.
 
+// website/address llegan con la migración 20261212_contacts_website_address.sql.
+// Si la BD aún no tiene las columnas, se guarda el resto del contacto sin ellas
+// (los contactos actuales nunca dejan de poder guardarse).
+const OPTIONAL_COLUMNS = ['website', 'address']
+
+function isMissingOptionalColumn(error) {
+  if (!error) return false
+  const msg = String(error.message || '')
+  const mentions = OPTIONAL_COLUMNS.some((c) => msg.includes(c))
+  return (error.code === 'PGRST204' || error.code === '42703') && mentions
+}
+
+function withoutOptionalColumns(row) {
+  const copy = { ...row }
+  for (const c of OPTIONAL_COLUMNS) delete copy[c]
+  return copy
+}
+
 export async function listContacts({
   page = 1,
   pageSize = 5,
   search = '',
   kind = 'all',
-  excludeEmpleados = false,
+  includeEmpleados = false,
   userId,
   businessId,
 } = {}) {
@@ -28,11 +46,12 @@ export async function listContacts({
 
   if (search) q = q.ilike('name', `%${search}%`)
   // 'cliente'/'proveedor' incluyen también a los marcados como 'ambos'.
-  // 'empleado' es exacto (no mezcla con ambos).
+  // 'empleado' es exacto (no mezcla con ambos). Los empleados viven en Personal:
+  // por defecto NUNCA se listan salvo kind='empleado' (o includeEmpleados explícito).
   if (kind && kind !== 'all') {
     if (kind === 'empleado') q = q.eq('kind', 'empleado')
     else q = q.or(`kind.eq.${kind},kind.eq.ambos`)
-  } else if (excludeEmpleados) {
+  } else if (!includeEmpleados) {
     q = q.neq('kind', 'empleado')
   }
 
@@ -56,11 +75,15 @@ export async function createContact(payload, userId, businessId) {
       user_id: effectiveUserId,
       client_uuid: client_uuid || null,
     }
-    const { data, error } = await supabase
-      .from('contacts')
-      .insert(row)
-      .select()
-      .single()
+    // En altas, sin dato no hace falta enviar la columna (evita tocar BD sin migrar).
+    for (const c of OPTIONAL_COLUMNS) if (row[c] == null || row[c] === '') delete row[c]
+    const insertRow = (r) => supabase.from('contacts').insert(r).select().single()
+    let { data, error } = await insertRow(row)
+    if (isMissingOptionalColumn(error)) {
+      const retry = await insertRow(withoutOptionalColumns(row))
+      data = retry.data
+      error = retry.error
+    }
     // Idempotencia outbox: mismo client_uuid → devolver existente.
     if (error) {
       if (error.code === '23505' && client_uuid) {
@@ -85,13 +108,19 @@ export async function updateContact(id, payload, userId, businessId) {
 
   return withCrud({ action: 'update', table: 'contacts' }, async () => {
     const effectiveUserId = getEffectiveUserId(userId, businessId)
-    const { data, error } = await supabase
+    const run = (fields) => supabase
       .from('contacts')
-      .update({ ...payload, updated_at: new Date().toISOString() })
+      .update({ ...fields, updated_at: new Date().toISOString() })
       .eq('id', id)
       .eq('user_id', effectiveUserId)
       .select()
       .single()
+    let { data, error } = await run(payload || {})
+    if (isMissingOptionalColumn(error)) {
+      const retry = await run(withoutOptionalColumns(payload || {}))
+      data = retry.data
+      error = retry.error
+    }
     if (error) throw error
     // S4: auditoría (incl. antes/después) vía trigger de BD audit_row_change.
     return data

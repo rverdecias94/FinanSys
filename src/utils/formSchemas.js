@@ -1,4 +1,5 @@
 import * as z from 'zod'
+import { isValidWebsite } from '@/utils/contactFields'
 
 /**
  * Valida `data` contra un esquema zod y devuelve los errores mapeados por campo
@@ -67,6 +68,10 @@ export const contactSchema = z.object({
   email: z.string().trim()
     .refine((v) => v === '' || emailRegex.test(v), 'Correo electrónico inválido')
     .optional(),
+  website: z.string().trim()
+    .refine((v) => isValidWebsite(v), 'Sitio web inválido (ej: ejemplo.com)')
+    .optional(),
+  address: z.string().trim().max(300, 'Máximo 300 caracteres').optional(),
   notes: z.string().trim().max(500, 'Máximo 500 caracteres').optional(),
 })
 

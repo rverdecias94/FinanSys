@@ -3,6 +3,19 @@
 const isContactsQuery = (query) =>
   Array.isArray(query.queryKey) && query.queryKey[0] === 'contacts'
 
+const isEmployeeKey = (queryKey) =>
+  typeof queryKey[1] === 'string' && queryKey[1].startsWith('empleados')
+
+/**
+ * ¿Debe esta fila entrar en esa lista de contactos? Los empleados solo van a las
+ * listas de Personal (['contacts','empleados*']); el resto nunca entra ahí. Así un
+ * empleado pendiente no aparece en Contactos (ni al revés).
+ */
+export function rowBelongsToContactsQuery(row, queryKey) {
+  if (!Array.isArray(queryKey)) return false
+  return (row?.kind === 'empleado') === isEmployeeKey(queryKey)
+}
+
 function prepend(old, row) {
   if (!old) return old
   if (Array.isArray(old.data)) {
@@ -78,6 +91,8 @@ export function buildPendingContactRow(payload, { userId, businessId }) {
     kind: payload.kind || 'cliente',
     phone: payload.phone || null,
     email: payload.email || null,
+    website: payload.website || null,
+    address: payload.address || null,
     notes: payload.notes || null,
     profile: payload.profile && typeof payload.profile === 'object' ? payload.profile : {},
     is_active: true,
@@ -104,7 +119,10 @@ export function findContactInCache(queryClient, id) {
 }
 
 export function applyOptimisticContactCreate(queryClient, row) {
-  queryClient.setQueriesData({ predicate: isContactsQuery }, (old) => prepend(old, row))
+  queryClient.setQueriesData(
+    { predicate: (query) => isContactsQuery(query) && rowBelongsToContactsQuery(row, query.queryKey) },
+    (old) => prepend(old, row),
+  )
 }
 
 function mergeContactPatch(c, patchFields) {

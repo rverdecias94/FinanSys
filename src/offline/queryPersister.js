@@ -22,7 +22,9 @@ export const queryPersister = createAsyncStoragePersister({
 // v3: dateKey estable en Finanzas (sin label) + defaults de lectura offline.
 // v4: purga cachés con consultas infinitas ('rl-infinite') sin `pages` ({data,count}
 //     sembrado por error) que hacían caer Finanzas con «Algo salió mal».
-export const CACHE_BUSTER = 'gestia-rq-v4'
+// v5: purga listados de ['contacts'] cacheados que podían traer empleados mezclados
+//     (los empleados solo viven en Personal) y sin website/address.
+export const CACHE_BUSTER = 'gestia-rq-v5'
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,

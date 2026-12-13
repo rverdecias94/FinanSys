@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { useMutation, useQueryClient, onlineManager } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
-import { Users, Plus, Pencil, Trash2, Phone, Mail, Search, Briefcase } from 'lucide-react'
+import { Users, Plus, Pencil, Trash2, Phone, Mail, Search, Briefcase, Globe, MapPin } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,7 @@ import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { usePermissionCheck, PermissionGuard, ActionButtons } from '@/components/common/PermissionGuard'
 import { listContacts } from '@/services/contacts'
+import { safeWebsiteHref } from '@/utils/contactFields'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
 import { genClientUuid } from '@/offline/clientUuid'
@@ -270,7 +271,7 @@ export default function Contactos() {
           <ResponsiveListing
             queryKey={['contacts', { businessId: businessId || userId, search, kind }]}
             queryFn={({ page, pageSize }) => listContacts({
-              page, pageSize, search, kind, userId, businessId, excludeEmpleados: kind === 'all',
+              page, pageSize, search, kind, userId, businessId,
             })}
             enabled={enabled}
             onMeta={({ count }) => setTotalCount(count)}
@@ -292,7 +293,23 @@ export default function Contactos() {
                       {c.email && (
                         <span className="flex min-w-0 items-center gap-1"><Mail className="h-3 w-3 shrink-0" /><span className="truncate">{c.email}</span></span>
                       )}
+                      {safeWebsiteHref(c.website) && (
+                        <a
+                          href={safeWebsiteHref(c.website)}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="flex min-w-0 items-center gap-1 text-primary underline-offset-2 hover:underline"
+                        >
+                          <Globe className="h-3 w-3 shrink-0" /><span className="truncate">{c.website.replace(/^https?:\/\//i, '')}</span>
+                        </a>
+                      )}
                     </div>
+                    {c.address && (
+                      <div className="mt-0.5 flex min-w-0 items-start gap-1 text-sm text-muted-foreground">
+                        <MapPin className="mt-1 h-3 w-3 shrink-0" />
+                        <span className="line-clamp-2 whitespace-pre-line break-words">{c.address}</span>
+                      </div>
+                    )}
                   </div>
                 </div>
 
