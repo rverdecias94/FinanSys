@@ -26,6 +26,11 @@ import {
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { saleQuotaStatus } from '@/utils/saleQuota'
+import { isPrepared, saleChannelLabel } from '@/utils/preparedProducts'
+import { supportsPreparedProducts } from '@/services/preparedProducts'
+import {
+  PreparedCounterEditor, PreparedEditButton, PreparedProductDialog,
+} from '@/components/tienda/PreparedProducts'
 import { resolveStoreTab } from '@/utils/storeTabs'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
@@ -1346,26 +1351,45 @@ function StoreOrders({ businessId }) {
   )
 }
 
+const CATALOG_FILTERS = [
+  { value: 'all', label: 'Todos' },
+  { value: 'warehouse', label: 'De Almacén' },
+  { value: 'prepared', label: 'Elaborados' },
+]
+
 function StoreProducts({ businessId }) {
-  const productsKey = ['store-products', businessId]
+  const { businessCurrencies } = useCurrency()
   const [uploadingId, setUploadingId] = useState(null)
   const [search, setSearch] = useState('')
+  const [kind, setKind] = useState('all')
+  const [dialog, setDialog] = useState({ open: false, product: null })
   const fileRefs = useRef({})
+
+  // ¿Ya está aplicada la migración de elaborados? Si no, la pantalla se ve como siempre.
+  const supportQuery = useQuery({
+    queryKey: ['prepared-support'],
+    queryFn: supportsPreparedProducts,
+    staleTime: Infinity,
+  })
+  const preparedSupported = supportQuery.data === true
+  const productsKey = ['store-products', businessId, preparedSupported]
 
   const productsQuery = useQuery({
     queryKey: productsKey,
     queryFn: async () => {
-      const { data, error } = await supabase
+      let q = supabase
         .from('products')
-        .select('id, name, category, unit_price, currency, stock, stock_unit, is_for_sale, sale_quota, image_url, description')
+        .select(preparedSupported
+          ? 'id, name, category, unit_price, currency, stock, min_stock, avg_cost, stock_unit, is_for_sale, is_prepared, sale_channel, sale_quota, image_url, description'
+          : 'id, name, category, unit_price, currency, stock, stock_unit, is_for_sale, sale_quota, image_url, description')
         .eq('user_id', businessId)
-        .eq('is_for_sale', true)
-        .order('name')
-        .limit(100)
+      // Los elaborados pausados siguen visibles aquí para poder reactivarlos.
+      q = preparedSupported ? q.or('is_for_sale.eq.true,is_prepared.eq.true') : q.eq('is_for_sale', true)
+      const { data, error } = await q.order('name').limit(200)
       if (error) throw error
       return data || []
     },
-    enabled: Boolean(businessId),
+    enabled: Boolean(businessId) && !supportQuery.isLoading,
   })
 
   const descMutation = useMutation({
@@ -1394,58 +1418,112 @@ function StoreProducts({ businessId }) {
   }, [businessId, productsQuery])
 
   const products = useMemo(() => productsQuery.data || [], [productsQuery.data])
+  const preparedCount = useMemo(() => products.filter(isPrepared).length, [products])
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase()
-    if (!term) return products
-    return products.filter((p) =>
-      (p.name || '').toLowerCase().includes(term)
-      || (p.category || '').toLowerCase().includes(term))
-  }, [products, search])
+    return products.filter((p) => {
+      if (kind === 'prepared' && !isPrepared(p)) return false
+      if (kind === 'warehouse' && isPrepared(p)) return false
+      if (!term) return true
+      return (p.name || '').toLowerCase().includes(term) || (p.category || '').toLowerCase().includes(term)
+    })
+  }, [products, search, kind])
 
-  if (productsQuery.isLoading) return <p className="text-sm text-muted-foreground">Cargando productos…</p>
+  const openCreate = () => setDialog({ open: true, product: null })
+  const openEdit = (product) => setDialog({ open: true, product })
+
+  if (productsQuery.isLoading || supportQuery.isLoading) return <p className="text-sm text-muted-foreground">Cargando productos…</p>
   if (productsQuery.isError) return <p className="text-sm text-destructive">Error al cargar productos.</p>
+
+  const addButton = preparedSupported ? (
+    <Button type="button" className="h-11 w-full sm:w-auto" onClick={openCreate}>
+      <Plus className="h-4 w-4" aria-hidden="true" />
+      Producto elaborado
+    </Button>
+  ) : null
+
+  const dialogNode = preparedSupported ? (
+    <PreparedProductDialog
+      open={dialog.open}
+      onOpenChange={(open) => setDialog((d) => ({ ...d, open }))}
+      product={dialog.product}
+      businessId={businessId}
+      currencies={businessCurrencies || []}
+      productsKey={productsKey}
+    />
+  ) : null
 
   if (!productsQuery.data?.length) {
     return (
-      <div className="rounded-xl border border-dashed py-12 text-center">
-        <Package className="mx-auto mb-3 h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
-        <p className="font-medium text-muted-foreground">Sin productos para venta</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Activa <strong>para venta</strong> en Almacén para que aparezcan aquí.
-        </p>
+      <div className="space-y-4">
+        {addButton && <div className="flex justify-end">{addButton}</div>}
+        <div className="rounded-xl border border-dashed py-12 text-center">
+          <Package className="mx-auto mb-3 h-8 w-8 text-muted-foreground/40" aria-hidden="true" />
+          <p className="font-medium text-muted-foreground">Sin productos para venta</p>
+          <p className="mx-auto mt-1 max-w-sm px-4 text-sm text-muted-foreground">
+            {preparedSupported
+              ? <>Agrega un <strong>producto elaborado</strong> (café, comida) o activa <strong>para venta</strong> en Almacén.</>
+              : <>Activa <strong>para venta</strong> en Almacén para que aparezcan aquí.</>}
+          </p>
+        </div>
+        {dialogNode}
       </div>
     )
   }
 
   return (
     <div className="space-y-4">
-      {/* Buscador */}
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar producto o categoría…"
-          className="pl-9 pr-9"
-          inputMode="search"
-          aria-label="Buscar productos"
-        />
-        {search && (
-          <button
-            type="button"
-            onClick={() => setSearch('')}
-            aria-label="Limpiar búsqueda"
-            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-          >
-            <X className="h-4 w-4" aria-hidden="true" />
-          </button>
-        )}
+      {/* Buscador + alta */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="relative min-w-0 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Buscar producto o categoría…"
+            className="h-11 pl-9 pr-9"
+            inputMode="search"
+            aria-label="Buscar productos"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Limpiar búsqueda"
+              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+        {addButton}
       </div>
 
+      {preparedSupported && (preparedCount > 0 || kind !== 'all') && (
+        <div className="flex gap-2 overflow-x-auto pb-1" role="tablist" aria-label="Tipo de producto">
+          {CATALOG_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              type="button"
+              role="tab"
+              aria-selected={kind === f.value}
+              onClick={() => setKind(f.value)}
+              className={`h-9 shrink-0 rounded-full border px-3.5 text-sm font-medium transition-colors ${
+                kind === f.value
+                  ? 'border-primary bg-primary/10 text-primary'
+                  : 'border-input text-muted-foreground hover:bg-muted'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       <p className="text-sm text-muted-foreground">
-        {search
+        {search || kind !== 'all'
           ? `${filtered.length} de ${products.length} producto${products.length !== 1 ? 's' : ''}`
-          : `${products.length} producto${products.length !== 1 ? 's' : ''} habilitado${products.length !== 1 ? 's' : ''} para venta`}
+          : `${products.length} producto${products.length !== 1 ? 's' : ''} en el catálogo`}
       </p>
 
       {filtered.length === 0 ? (
@@ -1455,12 +1533,14 @@ function StoreProducts({ businessId }) {
       ) : (
         <div className="divide-y rounded-xl border">
           {filtered.map((product) => {
+            const prepared = isPrepared(product)
+            const paused = prepared && product.is_for_sale === false
             const stock = Number(product.stock) || 0
             const unit = stock === 1 ? stockUnitShort(product.stock_unit) : stockUnitPlural(product.stock_unit)
             const quota = saleQuotaStatus(product)
             const hasQuota = quota.kind !== 'unset' && quota.kind !== 'none'
             return (
-              <div key={product.id} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
+              <div key={product.id} className={`flex gap-3 p-3 sm:gap-4 sm:p-4 ${paused ? 'opacity-70' : ''}`}>
                 {/* Foto */}
                 <div
                   className="relative shrink-0 cursor-pointer overflow-hidden rounded-lg border bg-muted"
@@ -1500,29 +1580,47 @@ function StoreProducts({ businessId }) {
                 {/* Info + descripción */}
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-                    <p className="break-words font-medium">{product.name}</p>
-                    <p className="shrink-0 text-sm font-semibold tabular-nums">
-                      {formatCatalogPrice(product.unit_price, product.currency)}
-                    </p>
+                    <p className="min-w-0 break-words font-medium">{product.name}</p>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <p className="text-sm font-semibold tabular-nums">
+                        {formatCatalogPrice(product.unit_price, product.currency)}
+                      </p>
+                      {prepared && <PreparedEditButton product={product} onEdit={openEdit} />}
+                    </div>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    {prepared && (
+                      <span className="inline-flex items-center rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">
+                        Elaborado
+                      </span>
+                    )}
                     {product.category && (
                       <span className="text-xs text-muted-foreground">{product.category}</span>
                     )}
-                    <span
-                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        quota.offered > 0 ? 'bg-muted text-muted-foreground' : 'bg-destructive/10 text-destructive'
-                      }`}
-                    >
-                      {stock <= 0
-                        ? 'Sin stock'
-                        : !hasQuota
-                          ? `Stock: ${stock} ${unit}`
-                          : quota.offered > 0
-                            ? `En la tienda: ${quota.offered} de ${stock} ${unit}`
-                            : 'Cupo de venta agotado'}
-                    </span>
+                    {prepared && (
+                      <span className="text-xs text-muted-foreground">
+                        · {paused ? 'Pausado' : saleChannelLabel(product.sale_channel)}
+                      </span>
+                    )}
+                    {!prepared && (
+                      <span
+                        className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                          quota.offered > 0 ? 'bg-muted text-muted-foreground' : 'bg-destructive/10 text-destructive'
+                        }`}
+                      >
+                        {stock <= 0
+                          ? 'Sin stock'
+                          : !hasQuota
+                            ? `Stock: ${stock} ${unit}`
+                            : quota.offered > 0
+                              ? `En la tienda: ${quota.offered} de ${stock} ${unit}`
+                              : 'Cupo de venta agotado'}
+                      </span>
+                    )}
                   </div>
+                  {prepared && (
+                    <PreparedCounterEditor product={product} businessId={businessId} productsKey={productsKey} />
+                  )}
                   <DescriptionInline
                     productId={product.id}
                     initial={product.description || ''}
@@ -1535,6 +1633,7 @@ function StoreProducts({ businessId }) {
           })}
         </div>
       )}
+      {dialogNode}
     </div>
   )
 }
