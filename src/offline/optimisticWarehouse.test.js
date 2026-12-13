@@ -21,6 +21,16 @@ describe('optimisticWarehouse', () => {
     qc = new QueryClient()
   })
 
+  it('serializeProductPayload conserva unidades empaquetadas nuevas y sus unidades por empaque', () => {
+    const sack = serializeProductPayload({ name: 'Arroz', stock_unit: 'sack', units_per_box: '50' })
+    expect(sack).toMatchObject({ stock_unit: 'sack', units_per_box: 50 })
+    const unit = serializeProductPayload({ name: 'Clavo', stock_unit: 'unit', units_per_box: '50' })
+    expect(unit).toMatchObject({ stock_unit: 'unit' })
+    expect(unit.units_per_box).toBeNull()
+    expect(serializeProductPayload({ name: 'X', stock_unit: 'raro' }).stock_unit).toBe('unit')
+    expect(buildPendingProductRow({ client_uuid: 'u', stock_unit: 'parle' }).stock_unit).toBe('parle')
+  })
+
   it('serializeProductPayload limpia y serializa', () => {
     const out = serializeProductPayload({
       name: '  Tornillo ',

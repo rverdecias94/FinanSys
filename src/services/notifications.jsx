@@ -1,5 +1,6 @@
 import { toast } from "sonner"
 import { CheckCircle, AlertTriangle, XCircle, Info } from "lucide-react"
+import { isStockUnitCheckError } from "@/utils/stockUnit"
 
 /**
  * Servicio centralizado de notificaciones
@@ -145,6 +146,10 @@ export const getSupabaseErrorMessage = (error) => {
       case '42501': // insufficient_privilege
         return "No tienes permisos para realizar esta acción."
       case '23514': // check_violation — CHECK stock>=0 (mensaje crudo de PG) o RAISE de sobrepago de abonos (S2, mensaje propio)
+        // CHECK antiguo de stock_unit (solo unit/box) mientras la migración 20261212 no está aplicada.
+        if (isStockUnitCheckError(error)) {
+          return "Esta unidad de conteo aún no está habilitada en tu cuenta. Elige «Unidad / pieza» o «Caja» por ahora."
+        }
         return (error.message && !/check constraint|violates/i.test(error.message))
           ? error.message
           : "El stock no puede quedar en negativo. Revisa la cantidad disponible."

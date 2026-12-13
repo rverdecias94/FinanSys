@@ -49,6 +49,17 @@ vi.mock('@/services/almacen', () => ({
       avg_cost: 800,
       is_for_sale: false,
     },
+    {
+      id: 3,
+      name: 'Arroz saco',
+      currency: 'USD',
+      unit_price: 50,
+      avg_cost: 50,
+      target_margin_pct: null,
+      is_for_sale: true,
+      stock_unit: 'sack',
+      units_per_box: 25,
+    },
   ]),
   getLatestInboundFxByProduct: vi.fn().mockResolvedValue({ 1: 800 }),
   applySuggestedPrices: vi.fn().mockResolvedValue([]),
@@ -76,5 +87,13 @@ describe('ReplacementMarginPanel', () => {
     expect(screen.getByText(/Refresco lata/)).toBeInTheDocument()
     expect(screen.queryByText(/Pomo de ajo/)).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Aplicar 1250 CUP/i })).toBeInTheDocument()
+  })
+
+  it('etiqueta la reposición con la unidad real (saco) y la equivalencia por pieza', async () => {
+    renderPanel()
+    expect(await screen.findByText('Por saco')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Aplicar 62\.5 USD\/saco/i })).toBeInTheDocument()
+    expect(screen.getByText(/≈ 2\.5 USD\/pieza/)).toBeInTheDocument()
+    expect(screen.queryByText(/\/caja/i)).not.toBeInTheDocument()
   })
 })

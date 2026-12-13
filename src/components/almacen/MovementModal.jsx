@@ -236,7 +236,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
                 ? <p className="text-xs text-destructive">{errors.unit_cost}</p>
                 : (
                   <p className="text-xs text-muted-foreground">
-                    Debe ser el costo de <strong>una {countShort}</strong> (la misma unidad del producto).
+                    Debe ser el costo de <strong>1 {countShort}</strong> (la misma unidad del producto).
                     Si lo indicas, se recalcula el costo promedio.
                   </p>
                 )}

@@ -21,7 +21,7 @@ import {
 } from '@/services/almacen'
 import { normalizeFxSettings } from '@/utils/dailyFxReminder'
 import { computeReplacementPricing } from '@/utils/replacementPricing'
-import { perPieceFromBox, stockUnitShort } from '@/utils/stockUnit'
+import { isPackagedUnit, perPieceFromBox, stockUnitShort } from '@/utils/stockUnit'
 import { useFxGate } from '@/context/FxGateContext'
 import { toast } from 'sonner'
 
@@ -179,7 +179,7 @@ export function ReplacementMarginPanel({ onApplied }) {
           {rows.length} producto{rows.length === 1 ? '' : 's'} para venta bajo reposición
         </CardTitle>
         <CardDescription>
-          Solo «Se vende». Sugerido en la misma moneda y unidad del producto (unidad o caja). No
+          Solo «Se vende». Sugerido en la misma moneda y unidad del producto (unidad, caja, saco…). No
           mezcla USD/CUP ni aplica a uso interno.
         </CardDescription>
       </CardHeader>
@@ -231,7 +231,7 @@ export function ReplacementMarginPanel({ onApplied }) {
             const id = String(p.id)
             const cur = pricing.currency || p.currency
             const per = stockUnitShort(p.stock_unit)
-            const pieceOfSuggested = p.stock_unit === 'box'
+            const pieceOfSuggested = isPackagedUnit(p.stock_unit)
               ? perPieceFromBox(pricing.suggested, p.units_per_box)
               : null
             return (
