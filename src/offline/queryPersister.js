@@ -28,7 +28,12 @@ export const queryPersister = createAsyncStoragePersister({
 //     (los empleados solo viven en Personal) y sin website/address.
 // v7: el listado de productos y el contexto del Mostrador cambian de forma
 //     (cupo de venta al cliente `sale_quota`; `stock` del Mostrador = stock ofrecido).
-export const CACHE_BUSTER = 'gestia-rq-v8'
+// v9: se purga un `['prepared-support']` = false que quedó guardado antes de aplicar la
+//     migración de elaborados (ese «no» se rehidrataba y ocultaba la función para siempre).
+export const CACHE_BUSTER = 'gestia-rq-v9'
+
+// Queries que se vuelven a consultar siempre al abrir la app (nunca rehidratar su valor).
+const NEVER_PERSIST = new Set(['prepared-support'])
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,
@@ -37,6 +42,7 @@ export const CACHE_BUSTER = 'gestia-rq-v8'
 export function shouldPersistQuery(query) {
   if (query.state.status !== 'success') return false
   const key = query.queryKey
+  if (Array.isArray(key) && NEVER_PERSIST.has(key[0])) return false
   if (Array.isArray(key) && key.includes('rl-infinite')) {
     return Array.isArray(query.state.data?.pages)
   }

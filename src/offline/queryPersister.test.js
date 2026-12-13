@@ -55,5 +55,7 @@ describe('queryPersister (ciclo real en IndexedDB)', () => {
     expect(shouldPersistQuery(mk(['transactions', 'rl-infinite', 15], 'success', { pages: [], pageParams: [] }))).toBe(true)
     expect(shouldPersistQuery(mk(['transactions', 'rl-page', 1, 5], 'success', { data: [], count: 0 }))).toBe(true)
     expect(shouldPersistQuery(mk(['transactions', 'rl-page', 1, 5], 'error', undefined))).toBe(false)
+    // La comprobación de la migración de elaborados nunca se rehidrata (un «no» viejo ocultaba la función).
+    expect(shouldPersistQuery(mk(['prepared-support'], 'success', false))).toBe(false)
   })
 })
