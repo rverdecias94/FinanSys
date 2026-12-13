@@ -25,6 +25,7 @@ import {
 } from '@/services/store'
 import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import { saleQuotaStatus } from '@/utils/saleQuota'
 import { resolveStoreTab } from '@/utils/storeTabs'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
@@ -1356,7 +1357,7 @@ function StoreProducts({ businessId }) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('products')
-        .select('id, name, category, unit_price, currency, stock, stock_unit, is_for_sale, image_url, description')
+        .select('id, name, category, unit_price, currency, stock, stock_unit, is_for_sale, sale_quota, image_url, description')
         .eq('user_id', businessId)
         .eq('is_for_sale', true)
         .order('name')
@@ -1456,6 +1457,8 @@ function StoreProducts({ businessId }) {
           {filtered.map((product) => {
             const stock = Number(product.stock) || 0
             const unit = stock === 1 ? stockUnitShort(product.stock_unit) : stockUnitPlural(product.stock_unit)
+            const quota = saleQuotaStatus(product)
+            const hasQuota = quota.kind !== 'unset' && quota.kind !== 'none'
             return (
               <div key={product.id} className="flex gap-3 p-3 sm:gap-4 sm:p-4">
                 {/* Foto */}
@@ -1508,10 +1511,16 @@ function StoreProducts({ businessId }) {
                     )}
                     <span
                       className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        stock > 0 ? 'bg-muted text-muted-foreground' : 'bg-destructive/10 text-destructive'
+                        quota.offered > 0 ? 'bg-muted text-muted-foreground' : 'bg-destructive/10 text-destructive'
                       }`}
                     >
-                      {stock > 0 ? `Stock: ${stock} ${unit}` : 'Sin stock'}
+                      {stock <= 0
+                        ? 'Sin stock'
+                        : !hasQuota
+                          ? `Stock: ${stock} ${unit}`
+                          : quota.offered > 0
+                            ? `En la tienda: ${quota.offered} de ${stock} ${unit}`
+                            : 'Cupo de venta agotado'}
                     </span>
                   </div>
                   <DescriptionInline

@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { deleteProduct, generateProductSku, nextInternalBarcode } from '@/services/almacen'
 import { barcodeWarning } from '@/utils/barcode'
+import { parseSaleQuota } from '@/utils/saleQuota'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { Camera } from 'lucide-react'
 import { useSession } from '@/hooks/useSession'
@@ -60,6 +61,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     unit_price: '',
     currency: defaultCurrency,
     is_for_sale: true,
+    sale_quota: '',
     stock_unit: 'unit',
     units_per_box: '',
     stock: 0,
@@ -83,6 +85,15 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     ? perPieceFromBox(formData.unit_price, formData.units_per_box)
     : null
 
+  const quotaPreview = parseSaleQuota(formData.sale_quota, formData.stock)
+  const stockNum = Number(formData.stock)
+  const stockKnown = Number.isFinite(stockNum) && stockNum > 0
+  const quotaHint = quotaPreview.value == null
+    ? 'Mostrador y tienda web ofrecen todo tu stock. Escribe una cantidad para apartar solo una parte; el resto queda para uso interno.'
+    : stockKnown
+      ? `De ${stockNum} ${countPlural} en almacén, ${Math.min(quotaPreview.value, stockNum)} se ofrecen a clientes (Mostrador y tienda web); el resto queda para uso interno.`
+      : `Se ofrecerán hasta ${quotaPreview.value} ${countPlural} a clientes (Mostrador y tienda web) cuando haya stock.`
+
   useEffect(() => {
     setErrors({})
     if (product) {
@@ -92,6 +103,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
         unit_price: product.unit_price,
         currency: product.currency || defaultCurrency,
         is_for_sale: product.is_for_sale !== false,
+        sale_quota: product.sale_quota ?? '',
         stock_unit: normalizeStockUnit(product.stock_unit),
         units_per_box: product.units_per_box ?? '',
         stock: product.stock,
@@ -210,8 +222,14 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
       stock: String(formData.stock ?? ''),
       min_stock: String(formData.min_stock ?? '')
     })
-    if (!validation.success) {
-      setErrors(validation.errors)
+    const quota = formData.is_for_sale
+      ? parseSaleQuota(formData.sale_quota, formData.stock)
+      : { value: null, error: null, warning: null }
+    if (!validation.success || quota.error) {
+      setErrors({
+        ...(validation.success ? {} : validation.errors),
+        ...(quota.error ? { sale_quota: quota.error } : {}),
+      })
       return
     }
     setErrors({})
@@ -219,6 +237,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     const payload = serializeProductPayload({
       ...formData,
       is_for_sale: !!formData.is_for_sale,
+      sale_quota: quota.value,
       unit_price: formData.is_for_sale ? Number(formData.unit_price) : Number(priceForValidation),
       stock: Number(formData.stock),
       min_stock: Number(formData.min_stock),
@@ -496,6 +515,33 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               {errors.min_stock && <p className="text-xs text-destructive">{errors.min_stock}</p>}
             </div>
           </div>
+
+          {formData.is_for_sale && (
+            <div className="grid gap-1.5 min-w-0 content-start rounded-lg border border-border/80 px-3 py-3">
+              <Label className="min-h-5" htmlFor="sale-quota">
+                Cantidad para clientes ({countPlural})
+              </Label>
+              <Input
+                id="sale-quota"
+                type="number"
+                inputMode="decimal"
+                min="0"
+                step="any"
+                className="h-11"
+                placeholder="Todo el stock"
+                value={formData.sale_quota}
+                onChange={(e) => setFormData({ ...formData, sale_quota: e.target.value })}
+                aria-invalid={!!errors.sale_quota}
+              />
+              {errors.sale_quota && <p className="text-xs text-destructive">{errors.sale_quota}</p>}
+              {!errors.sale_quota && quotaPreview.warning && (
+                <p className="text-[11px] leading-snug text-warning">{quotaPreview.warning}</p>
+              )}
+              <p className="text-[11px] leading-snug text-muted-foreground">
+                {quotaHint}
+              </p>
+            </div>
+          )}
 
           <details className="group rounded-lg border border-border/80 open:bg-muted/20">
             <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-medium marker:content-none [&::-webkit-details-marker]:hidden flex items-center justify-between">

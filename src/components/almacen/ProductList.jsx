@@ -18,6 +18,7 @@ import { notify } from '@/services/notifications'
 import { countQueuedMutations } from '@/offline/syncEngine'
 import { PRODUCT_CREATE_KEY } from '@/offline/mutationDefaults'
 import { isPackagedUnit, stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import { saleQuotaStatus } from '@/utils/saleQuota'
 
 export function ProductList({
   userId,
@@ -86,6 +87,7 @@ export function ProductList({
   const renderProduct = (p) => {
     const isLowStock = p.stock <= (p.min_stock || 5)
     const pending = Boolean(p._pending) || String(p.id).startsWith('pending-')
+    const quota = saleQuotaStatus(p)
     return (
       <PendingSyncRow pending={pending}>
         <div className="flex min-w-0 items-start gap-3 sm:items-center">
@@ -117,6 +119,16 @@ export function ProductList({
               )}
               {p.is_for_sale === false && (
                 <Badge variant="secondary">Uso interno</Badge>
+              )}
+              {(quota.kind === 'ok' || quota.kind === 'limited_by_stock') && (
+                <Badge variant="outline" className="border-primary/40 text-primary" title="Unidades que ven Mostrador y tienda web">
+                  Para clientes: {quota.offered}
+                </Badge>
+              )}
+              {quota.kind === 'exhausted' && (
+                <Badge variant="outline" className="gap-1 border-destructive/40 text-destructive" title="Mostrador y tienda web no pueden vender este producto hasta que subas el cupo">
+                  <AlertTriangle className="h-3 w-3" aria-hidden="true" /> Sin cupo para clientes
+                </Badge>
               )}
               {isLowStock ? (
                 <Badge variant="destructive" className="gap-1">

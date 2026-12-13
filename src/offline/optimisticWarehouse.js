@@ -1,6 +1,7 @@
 // Parches optimistas para productos y movimientos de almacén (ResponsiveListing).
 
 import { normalizeStockUnit, normalizeUnitsPerBox } from '@/utils/stockUnit'
+import { normalizeSaleQuota } from '@/utils/saleQuota'
 
 const isProductsQuery = (query) =>
   Array.isArray(query.queryKey)
@@ -83,6 +84,7 @@ export function serializeProductPayload(payload = {}) {
     unit_price: payload.unit_price != null ? Number(payload.unit_price) : payload.unit_price,
     currency: payload.currency || 'USD',
     is_for_sale: payload.is_for_sale !== false,
+    sale_quota: normalizeSaleQuota(payload.is_for_sale !== false, payload.sale_quota),
     stock_unit: stockUnit,
     units_per_box: unitsPerBox,
     stock: payload.stock != null && payload.stock !== '' ? Number(payload.stock) : 0,
@@ -108,6 +110,7 @@ export function buildPendingProductRow(payload, { userId, businessId } = {}) {
     unit_price: payload.unit_price,
     currency: payload.currency || 'USD',
     is_for_sale: payload.is_for_sale !== false,
+    sale_quota: normalizeSaleQuota(payload.is_for_sale !== false, payload.sale_quota),
     stock_unit: normalizeStockUnit(payload.stock_unit),
     units_per_box: payload.units_per_box ?? null,
     stock: Number(payload.stock) || 0,

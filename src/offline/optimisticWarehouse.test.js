@@ -31,6 +31,14 @@ describe('optimisticWarehouse', () => {
     expect(buildPendingProductRow({ client_uuid: 'u', stock_unit: 'parle' }).stock_unit).toBe('parle')
   })
 
+  it('serializeProductPayload guarda el cupo de venta solo si el producto se vende', () => {
+    expect(serializeProductPayload({ name: 'Aceite', is_for_sale: true, sale_quota: '8' }).sale_quota).toBe(8)
+    expect(serializeProductPayload({ name: 'Aceite', is_for_sale: true, sale_quota: 0 }).sale_quota).toBe(0)
+    expect(serializeProductPayload({ name: 'Aceite', is_for_sale: true, sale_quota: '' }).sale_quota).toBeNull()
+    expect(serializeProductPayload({ name: 'Aceite', is_for_sale: true }).sale_quota).toBeNull()
+    expect(serializeProductPayload({ name: 'Cocina', is_for_sale: false, sale_quota: 8 }).sale_quota).toBeNull()
+  })
+
   it('serializeProductPayload limpia y serializa', () => {
     const out = serializeProductPayload({
       name: '  Tornillo ',
