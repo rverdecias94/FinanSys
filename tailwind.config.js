@@ -1,5 +1,7 @@
 
 
+const plugin = require("tailwindcss/plugin");
+
 module.exports = {
 	darkMode: ["class"],
 	content: [
@@ -102,5 +104,10 @@ module.exports = {
 			}
 		}
 	},
-	plugins: [require("tailwindcss-animate")],
+	plugins: [
+		require("tailwindcss-animate"),
+		// Variante `coarse:` → solo pantallas táctiles (dedo). Sirve para agrandar objetivos
+		// táctiles (≥44px) en tablet sin tocar el escritorio con ratón.
+		plugin(({ addVariant }) => addVariant('coarse', '@media (pointer: coarse)')),
+	],
 };

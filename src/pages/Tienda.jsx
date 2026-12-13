@@ -928,7 +928,7 @@ export default function Tienda() {
             </div>
           )}
         </div>
-        <div className="border-t py-4 text-center" style={{ borderColor: 'var(--store-border)' }}>
+        <div className="border-t pb-24 pt-4 text-center sm:pb-28" style={{ borderColor: 'var(--store-border)' }}>
           <p className="tienda-muted text-xs">Hecho con GESTIA</p>
         </div>
       </footer>

@@ -104,13 +104,13 @@ function NavIconLink({ to, label, icon: Icon, end, title }) {
   const tip = title || label
   return (
     <SidebarTooltip label={tip}>
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center coarse:h-11 coarse:w-11">
         <NavLink
           to={to}
           end={end}
           aria-label={tip}
           className={({ isActive }) =>
-            `flex h-9 w-9 items-center justify-center rounded-lg transition-colors ${isActive
+            `flex h-9 w-9 items-center justify-center rounded-lg transition-colors coarse:h-11 coarse:w-11 ${isActive
               ? 'bg-primary text-primary-foreground'
               : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground'
             }`
@@ -310,7 +310,7 @@ function SidebarLayoutContent() {
 
   const categoryButtonClass = () =>
     cn(
-      'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors',
+      'flex w-full items-center justify-between gap-2 rounded-md px-2.5 py-1.5 text-left transition-colors coarse:min-h-11',
       'bg-transparent text-muted-foreground hover:text-foreground'
     )
 
@@ -440,7 +440,7 @@ function SidebarLayoutContent() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-10 w-10 text-muted-foreground"
+                  className="h-10 w-10 text-muted-foreground coarse:h-11 coarse:w-11"
                   onClick={() => setCollapsed(false)}
                   aria-label="Abrir menú lateral"
                 >
@@ -454,12 +454,12 @@ function SidebarLayoutContent() {
             </nav>
 
             <div className="mt-auto flex w-full flex-col items-center gap-1 border-t border-border pt-2">
-              <ThemeToggle size="h-10 w-10" />
+              <ThemeToggle size="h-10 w-10 coarse:h-11 coarse:w-11" />
               <SidebarTooltip label="Cerrar sesión">
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-10 w-10 text-muted-foreground"
+                  className="h-10 w-10 text-muted-foreground coarse:h-11 coarse:w-11"
                   onClick={handleLogout}
                   aria-label="Cerrar sesión"
                 >
@@ -479,7 +479,7 @@ function SidebarLayoutContent() {
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="hidden lg:inline-flex h-8 w-8 text-muted-foreground"
+                  className="hidden lg:inline-flex h-8 w-8 text-muted-foreground coarse:h-11 coarse:w-11"
                   onClick={() => setCollapsed(true)}
                   aria-label="Cerrar menú lateral"
                   title="Cerrar menú"
@@ -499,8 +499,8 @@ function SidebarLayoutContent() {
                   {email}
                 </div>
                 <div className="flex shrink-0 items-center gap-0.5">
-                  <ThemeToggle size="h-8 w-8" />
-                  <Button variant="ghost" size="icon" onClick={handleLogout} className="h-8 w-8 shrink-0" aria-label="Cerrar sesión">
+                  <ThemeToggle size="h-8 w-8 coarse:h-11 coarse:w-11" />
+                  <Button variant="ghost" size="icon" onClick={handleLogout} className="h-8 w-8 shrink-0 coarse:h-11 coarse:w-11" aria-label="Cerrar sesión">
                     <LogOut className="w-4 h-4" />
                   </Button>
                 </div>
@@ -555,14 +555,14 @@ function SidebarLayoutContent() {
             <BrandLogo className="h-8 w-auto object-contain" />
             {isCompact && (
               <div className="-mr-1 flex items-center gap-0.5">
-                <NotificationBell side="bottom" align="end" size="h-9 w-9" />
-                <ThemeToggle />
+                <NotificationBell side="bottom" align="end" size="h-9 w-9 md:coarse:h-11 md:coarse:w-11" />
+                <ThemeToggle size="h-9 w-9 md:coarse:h-11 md:coarse:w-11" />
                 <button
                   type="button"
                   onClick={handleLogout}
                   aria-label="Cerrar sesión"
                   title="Cerrar sesión"
-                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring md:coarse:h-11 md:coarse:w-11"
                 >
                   <LogOut className="h-[18px] w-[18px]" aria-hidden="true" />
                 </button>
@@ -573,10 +573,13 @@ function SidebarLayoutContent() {
           <main
             ref={mainRef}
             className={cn(
-              'flex-1 overflow-y-auto overflow-x-hidden p-4 sm:p-6 lg:p-8',
+              // OJO: nada de `p-*` aquí. Un `sm:p-6` pisaba el padding inferior (23px en tablet
+              // vertical) y la barra flotante tapaba el final de la pantalla. px/pt van aparte
+              // y el colchón inferior (variable en index.css) solo existe donde hay barra (< lg).
+              'flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8',
               hasOwnBottomBar
-                ? 'pb-[max(1rem,calc(5.5rem+env(safe-area-inset-bottom,0px)))] lg:pb-8'
-                : 'pb-[max(1rem,calc(6.25rem+env(safe-area-inset-bottom,0px)))]',
+                ? 'pb-[max(1rem,var(--bottom-own-bar-clearance))] lg:pb-8'
+                : 'pb-[max(1rem,var(--bottom-nav-clearance))] lg:pb-8',
             )}
           >
             <Suspense fallback={<RouteOutletSkeleton />}>

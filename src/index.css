@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Colchón inferior del contenido bajo la barra flotante de navegación (< lg):
+   píldora (~64px) + margen/área segura (~12px) + aire. Lo usa <main> en SidebarLayout. */
+:root {
+  --bottom-nav-clearance: calc(6.25rem + env(safe-area-inset-bottom, 0px));
+  --bottom-own-bar-clearance: calc(5.5rem + env(safe-area-inset-bottom, 0px));
+}
+
 @layer base {
   :root {
     --background: 0 0% 99%;

@@ -61,7 +61,7 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground coarse:h-11 coarse:w-11"
                 aria-label="Cerrar"
               >
                 <X className="h-4 w-4" />

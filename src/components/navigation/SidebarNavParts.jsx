@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils'
 
 export function navLinkClass({ isActive }) {
   return cn(
-    'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-normal transition-colors',
+    'flex items-center gap-2 rounded-md px-2.5 py-1.5 text-sm font-normal transition-colors coarse:min-h-11',
     isActive
       ? 'bg-primary text-primary-foreground'
       : 'text-muted-foreground hover:bg-accent/80 hover:text-foreground',
@@ -51,7 +51,7 @@ export function NotificationsNavItem({ item, mode }) {
       aria-haspopup="dialog"
       aria-expanded={panelOpen}
       className={cn(
-        'relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors',
+        'relative flex h-9 w-9 items-center justify-center rounded-lg transition-colors coarse:h-11 coarse:w-11',
         active
           ? 'bg-primary text-primary-foreground'
           : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
@@ -84,7 +84,7 @@ export function NotificationsNavItem({ item, mode }) {
       {mode === 'icon' ? (
         <Tooltip delayDuration={200}>
           <TooltipTrigger asChild>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center coarse:h-11 coarse:w-11">
               <PopoverTrigger asChild>{trigger}</PopoverTrigger>
             </div>
           </TooltipTrigger>
