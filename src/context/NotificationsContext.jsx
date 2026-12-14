@@ -15,7 +15,9 @@ import {
   deleteReadNotifications,
   isMissingNotificationsSchema,
 } from '@/services/notificationsCenter'
-import { isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound } from '@/utils/notificationSound'
+import {
+  installAudioUnlock, isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound,
+} from '@/utils/notificationSound'
 import { pickArrivals } from '@/utils/notificationArrivals'
 import { canReceiveAnyNotification, resolveNotificationUrl } from '@/utils/notificationTypes'
 import { REMINDERS_REOPEN_EVENT } from '@/utils/reminderSchedule'
@@ -103,6 +105,9 @@ export function NotificationsProvider({ children }) {
       supabase.removeChannel(channel)
     }
   }, [enabled, available, businessId, queryClient])
+
+  // El navegador bloquea el audio hasta el primer gesto: lo desbloqueamos con el primer clic/toque en la app.
+  useEffect(() => installAudioUnlock(), [])
 
   // Llegadas nuevas (por Realtime o por sondeo): toast + sonido opcional. La primera carga no avisa.
   useEffect(() => {

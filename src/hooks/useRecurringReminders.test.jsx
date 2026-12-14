@@ -16,6 +16,8 @@ const svc = vi.hoisted(() => ({
 }))
 
 const center = vi.hoisted(() => ({ createBusinessNotification: vi.fn(async () => 'id') }))
+const sound = vi.hoisted(() => ({ playNotificationSoundIfEnabled: vi.fn(async () => true) }))
+vi.mock('@/utils/notificationSound', () => sound)
 vi.mock('@/services/notificationsCenter', () => center)
 vi.mock('@/services/recurringTransactions', () => svc)
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
@@ -50,6 +52,7 @@ describe('useRecurringReminders (tiempo real)', () => {
     vi.setSystemTime(new Date(2026, 11, 7, 14, 0, 0))
     svc.rows = []
     Object.values(svc).forEach((f) => typeof f?.mockClear === 'function' && f.mockClear())
+    sound.playNotificationSoundIfEnabled.mockClear()
   })
   afterEach(() => {
     vi.useRealTimers()
@@ -78,6 +81,36 @@ describe('useRecurringReminders (tiempo real)', () => {
     // Llega la hora exacta → reaparece solo
     await flush(60 * 1000 + 500)
     expect(result.current.currentReminder?.id).toBe('r1')
+  })
+
+  it('suena al aparecer la tarjeta, no se repite en cada evaluación y vuelve a sonar al reaparecer', async () => {
+    const snoozeAt = new Date(2026, 11, 7, 14, 15, 0).toISOString()
+    svc.rows = [{ id: 'r1', recurring_id: 't1', state: 'pending', due_date: '2026-12-07' }]
+    const { result } = renderHook(() => useRecurringReminders(), { wrapper })
+    await flush()
+    expect(result.current.currentReminder?.id).toBe('r1')
+    expect(sound.playNotificationSoundIfEnabled).toHaveBeenCalledTimes(1)
+
+    // Evaluaciones siguientes con el mismo recordatorio a la vista: sin sonido repetido
+    await flush(46_000)
+    await flush(46_000)
+    expect(sound.playNotificationSoundIfEnabled).toHaveBeenCalledTimes(1)
+
+    // Aplaza: sale de la vista; al vencer el aplazamiento reaparece y suena otra vez
+    svc.rows = [{ id: 'r1', recurring_id: 't1', state: 'snoozed', snooze_until: snoozeAt }]
+    await act(async () => { await result.current.handleSnooze('r1', snoozeAt) })
+    await flush()
+    expect(sound.playNotificationSoundIfEnabled).toHaveBeenCalledTimes(1)
+    await flush(15 * 60 * 1000 + 500)
+    expect(result.current.currentReminder?.id).toBe('r1')
+    expect(sound.playNotificationSoundIfEnabled).toHaveBeenCalledTimes(2)
+  })
+
+  it('no suena si no hay recordatorios a la vista', async () => {
+    renderHook(() => useRecurringReminders(), { wrapper })
+    await flush()
+    await flush(46_000)
+    expect(sound.playNotificationSoundIfEnabled).not.toHaveBeenCalled()
   })
 
   it('el intervalo de seguridad detecta recordatorios nuevos', async () => {

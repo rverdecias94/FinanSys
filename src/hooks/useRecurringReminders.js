@@ -19,6 +19,7 @@ import {
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import { createBusinessNotification } from '@/services/notificationsCenter'
 import { buildRecurringDueNotification } from '@/utils/clientNotifications'
+import { playNotificationSoundIfEnabled } from '@/utils/notificationSound'
 import {
   selectActionableReminders,
   nextSnoozeDelayMs,
@@ -52,6 +53,7 @@ export function useRecurringReminders({ notificationsReady = false, notification
   const templatesDayRef = useRef(null)
   const notifiedRef = useRef(new Set())
   const centerRef = useRef(false)
+  const shownIdsRef = useRef(new Set()) // recordatorios que ya estaban a la vista en la evaluación anterior
 
   const [queue, setQueue] = useState([])
   // Recordatorios ya atendidos en esta tanda (para el contador "2 de 3").
@@ -91,6 +93,12 @@ export function useRecurringReminders({ notificationsReady = false, notification
         const now = new Date()
         const actionable = selectActionableReminders(rows, now)
         setQueue((prev) => mergeReminderQueue(prev, actionable))
+
+        // Suena (si el usuario activó el sonido) cuando aparece una tarjeta que no estaba a la vista:
+        // al entrar, o cuando vence un «Aplazar». Las evaluaciones siguientes no repiten el aviso.
+        const previouslyShown = shownIdsRef.current
+        shownIdsRef.current = new Set(actionable.map((r) => r.id))
+        if (actionable.some((r) => !previouslyShown.has(r.id))) playNotificationSoundIfEnabled()
 
         // Deja el aviso en la campana (historial). Una vez por recordatorio; el servidor
         // además lo deduplica y respeta el switch "Pago recurrente que vence hoy".
