@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import {
-  BarChart3, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
+  Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
   Package, Plus, Search, Settings, ShoppingBag, Store, Trash2, Truck, Upload, Wallet, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,6 @@ import {
   PreparedCounterEditor, PreparedEditButton, PreparedProductDialog,
 } from '@/components/tienda/PreparedProducts'
 import { resolveStoreTab } from '@/utils/storeTabs'
-import StoreStatsPanel from '@/components/tienda/StoreStatsPanel'
 import {
   ARCHIVE_AFTER_DAYS, ORDERS_PAGE_SIZE, countOrdersByFilter, matchesOrderFilter, paginate,
 } from '@/utils/orderArchive'
@@ -1863,10 +1862,6 @@ export default function MiTiendaPage() {
               <Package className="h-3.5 w-3.5" aria-hidden="true" />
               Catálogo
             </TabsTrigger>
-            <TabsTrigger value="stats" className="flex-1 gap-1.5 sm:flex-none">
-              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
-              Estadísticas
-            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="config">
@@ -1888,9 +1883,6 @@ export default function MiTiendaPage() {
             <StoreProducts businessId={businessId} />
           </TabsContent>
 
-          <TabsContent value="stats">
-            <StoreStatsPanel businessId={businessId} />
-          </TabsContent>
         </Tabs>
       )}
     </div>

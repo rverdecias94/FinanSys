@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Banknote, BarChart3, Camera, CheckCircle2, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  Banknote, Camera, CheckCircle2, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
   Search, ShoppingCart, Trash2, UserRound, WifiOff, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -26,7 +26,6 @@ import { useSubscription } from '@/context/SubscriptionContext'
 import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import PosFailedSales from '@/components/mostrador/PosFailedSales'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
-import PosStatsPanel from '@/components/mostrador/PosStatsPanel'
 import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
@@ -783,7 +782,6 @@ export default function MostradorPage() {
   const [paying, setPaying] = useState(false)
   const [receipt, setReceipt] = useState(null)
   const [shiftOpen, setShiftOpen] = useState(false)
-  const [statsOpen, setStatsOpen] = useState(false)
   const scanRef = useRef(null)
   const [cameraOpen, setCameraOpen] = useState(false)
 
@@ -1036,19 +1034,6 @@ export default function MostradorPage() {
             <span className="hidden sm:inline">Cierre de turno</span>
             <span className="sm:hidden">Turno</span>
           </Button>
-          {(isOwner || hasPermission('finanzas.view')) && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="h-9 gap-1.5"
-              onClick={() => setStatsOpen(true)}
-              aria-label="Estadísticas del Mostrador"
-            >
-              <BarChart3 className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Estadísticas</span>
-            </Button>
-          )}
         {lines.length > 0 && (
           <Button
             type="button"
@@ -1194,7 +1179,6 @@ export default function MostradorPage() {
       />
       <ReceiptDialog receipt={receipt} onClose={() => { setReceipt(null); scanRef.current?.focus() }} />
       <ShiftPanel open={shiftOpen} onOpenChange={setShiftOpen} businessId={businessId} />
-      <PosStatsPanel open={statsOpen} onOpenChange={setStatsOpen} businessId={businessId} />
     </div>
   )
 }

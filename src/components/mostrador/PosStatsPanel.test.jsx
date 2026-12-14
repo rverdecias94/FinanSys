@@ -8,11 +8,11 @@ vi.mock('@/services/salesStats', () => ({ listPosSalesForStats: vi.fn() }))
 import PosStatsPanel from './PosStatsPanel'
 import { listPosSalesForStats } from '@/services/salesStats'
 
-function renderPanel(open = true) {
+function renderPanel() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <PosStatsPanel open={open} onOpenChange={() => {}} businessId="biz-1" />
+      <PosStatsPanel businessId="biz-1" />
     </QueryClientProvider>,
   )
 }
@@ -21,9 +21,10 @@ describe('PosStatsPanel', () => {
   beforeEach(() => vi.clearAllMocks())
   afterEach(() => cleanup())
 
-  it('no consulta nada mientras está cerrado', () => {
-    renderPanel(false)
-    expect(listPosSalesForStats).not.toHaveBeenCalled()
+  it('consulta las ventas del negocio indicado', () => {
+    listPosSalesForStats.mockResolvedValue({ rows: [], truncated: false })
+    renderPanel()
+    expect(listPosSalesForStats).toHaveBeenCalledWith({ businessId: 'biz-1', days: 30 })
   })
 
   it('muestra tickets, anuladas y lo más vendido', async () => {

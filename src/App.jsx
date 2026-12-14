@@ -20,6 +20,7 @@ import { FullPageSkeleton } from '@/components/common/pageSkeletons'
 // descarga al visitarla → el bundle inicial (login/dashboard) es mucho menor
 // y las libs pesadas (recharts, jspdf/xlsx/docx) se difieren hasta usarse.
 const Dashboard = lazyRetry(() => import('@/pages/Dashboard'))
+const EstadisticasPage = lazyRetry(() => import('@/pages/EstadisticasPage'))
 const Login = lazyRetry(() => import('@/pages/Login'))
 const Signup = lazyRetry(() => import('@/pages/Signup'))
 const ForgotPassword = lazyRetry(() => import('@/pages/ForgotPassword'))
@@ -109,6 +110,9 @@ export default function App() {
                     </Route>
                     <Route path="/reportes" element={<ProtectedRoute requiredPermission="reports.view" />}>
                       <Route index element={<Reportes />} />
+                    </Route>
+                    <Route path="/estadisticas" element={<ProtectedRoute requiredPermission="team.manage" />}>
+                      <Route index element={<EstadisticasPage />} />
                     </Route>
                     <Route path="/herramientas" element={<ProtectedRoute requiredPermission="finanzas.view" />}>
                       <Route index element={<Herramientas />} />

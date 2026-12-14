@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/config/supabase', () => ({ supabase: {} }))
-vi.mock('@/services/salesStats', () => ({ listStoreOrdersForStats: vi.fn() }))
+vi.mock('@/services/salesStats', () => ({ listStoreOrdersForStats: vi.fn(), isMissingStatsRpc: () => false }))
 
 import StoreStatsPanel from './StoreStatsPanel'
 import { listStoreOrdersForStats } from '@/services/salesStats'
@@ -50,7 +50,7 @@ describe('StoreStatsPanel', () => {
     expect(screen.getByText('20 min')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('radio', { name: '90 días' }))
-    expect(listStoreOrdersForStats).toHaveBeenLastCalledWith({ businessId: 'biz-1', days: 90 })
+    expect(listStoreOrdersForStats).toHaveBeenLastCalledWith({ businessId: 'biz-1', days: 90, isOwner: true })
   })
 
   it('si falla la carga ofrece reintentar', async () => {

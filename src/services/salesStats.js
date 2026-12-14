@@ -4,15 +4,32 @@ import { periodStart } from '@/utils/statsCommon'
 // Tope de filas por consulta: suficiente para una PYME en 90 días; si se alcanza se avisa.
 export const STATS_ROW_LIMIT = 1000
 
-/** Pedidos del Sitio Web del periodo (con sus líneas). */
-export async function listStoreOrdersForStats({ businessId, days }) {
+/** La función de servidor aún no existe en esta base (migración sin aplicar). */
+export function isMissingStatsRpc(error) {
+  const code = String(error?.code || '')
+  return code === 'PGRST202' || code === '42883' || /get_store_orders_for_stats/.test(String(error?.message || ''))
+}
+
+/**
+ * Pedidos del Sitio Web del periodo (con sus líneas).
+ * El titular lee las tablas; quien administra sin ser titular pasa por `get_store_orders_for_stats`
+ * (las tablas de pedidos son solo del titular y traen datos del cliente; la función no los devuelve).
+ */
+export async function listStoreOrdersForStats({ businessId, days, isOwner = true }) {
   if (!businessId) return { orders: [], truncated: false }
+  const from = periodStart(days).toISOString()
+  if (!isOwner) {
+    const { data, error } = await supabase.rpc('get_store_orders_for_stats', { p_from: from })
+    if (error) throw error
+    const orders = Array.isArray(data) ? data : []
+    return { orders, truncated: orders.length >= STATS_ROW_LIMIT }
+  }
   const { data, error } = await supabase
     .from('catalog_orders')
     .select('id, status, created_at, updated_at, delivery_method, delivery_zone_label, catalog_order_items(product_name, quantity, unit_price, currency)')
     .eq('business_id', businessId)
     .eq('source', 'tienda')
-    .gte('created_at', periodStart(days).toISOString())
+    .gte('created_at', from)
     .order('created_at', { ascending: false })
     .limit(STATS_ROW_LIMIT)
   if (error) throw error

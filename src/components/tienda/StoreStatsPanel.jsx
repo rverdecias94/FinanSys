@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { CheckCheck, Clock, Receipt, ShoppingBag, TrendingUp, Hourglass, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { listStoreOrdersForStats } from '@/services/salesStats'
+import { isMissingStatsRpc, listStoreOrdersForStats } from '@/services/salesStats'
 import { buildStoreStats } from '@/utils/storeStats'
 import { formatDuration } from '@/utils/statsCommon'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
@@ -15,11 +15,12 @@ import {
 } from '@/components/stats/StatsParts'
 
 /** Estadísticas del Sitio Web: qué se pide, cuándo y cómo se entrega, para decidir qué reponer y cuándo atender. */
-export default function StoreStatsPanel({ businessId }) {
+export default function StoreStatsPanel({ businessId, isOwner = true }) {
   const [days, setDays] = useState(30)
   const query = useQuery({
-    queryKey: ['store-stats', businessId, days],
-    queryFn: () => listStoreOrdersForStats({ businessId, days }),
+    queryKey: ['store-stats', businessId, days, isOwner],
+    queryFn: () => listStoreOrdersForStats({ businessId, days, isOwner }),
+    retry: false,
     enabled: Boolean(businessId),
     staleTime: 60_000,
     refetchOnMount: 'always',
@@ -40,7 +41,11 @@ export default function StoreStatsPanel({ businessId }) {
   if (query.isError) {
     return (
       <div className="space-y-2">
-        <p className="text-sm text-destructive">No se pudieron cargar las estadísticas.</p>
+        <p className="text-sm text-destructive">
+          {isMissingStatsRpc(query.error)
+            ? 'Las estadísticas del Sitio Web para administradores aún no están activas. Pídele al titular que las vea o que active la actualización.'
+            : 'No se pudieron cargar las estadísticas.'}
+        </p>
         <Button variant="outline" size="sm" onClick={() => query.refetch()}>Reintentar</Button>
       </div>
     )

@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart,
+  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3,
 } from 'lucide-react'
 import { NOTIFICATION_PERMISSIONS } from '@/utils/notificationTypes'
 
@@ -49,6 +49,7 @@ export const NAV_GROUPS = [
     mobileDescription: 'Reportes y copiloto',
     items: [
       { to: '/reportes', label: 'Reportes', icon: FileText, permission: 'reports.view', hint: 'Resúmenes del negocio' },
+      { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Sitio Web y Mostrador' },
       { to: '/herramientas', label: 'Copiloto', icon: Sparkles, permission: 'finanzas.view', hint: 'Ayuda inteligente' },
     ],
   },
