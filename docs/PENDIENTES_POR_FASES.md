@@ -5,6 +5,8 @@
 > tener un único sitio donde mirar "¿qué sigue?" sin perderse entre planes que se solapan.
 > **Fecha de consolidación:** 2026-11-10 (actualizado oleada P0). **Revalidado selectivamente
 > 2026-12-02** (confirmaciones de Roberto, código y migraciones prod): ver `docs/PLAN_SIGUIENTE_VALOR.md`.
+> **Actualizado 2026-12-13** contra el código y la BD de producción (secciones «Entregado dic-2026» y
+> «Abiertos hoy»).
 > Prioridad: 🔴 alta · 🟠 media · ⚪ baja/opcional. Esfuerzo: S (pequeño) · M (medio) · L (grande).
 
 ## Lo que YA está cerrado (para que no lo busques)
@@ -25,6 +27,26 @@ en Almacén; `exchange_rates` + consolidación + FX diario CUP; transacciones re
 (`RecurringPanel`); offline de escritura C1–C3/C5 y subfases; transferencias internas entre cuentas;
 FX realizada; `reverse_sale`. C4 (adjuntos offline) está excluido intencionalmente.
 
+## Entregado dic-2026 (2026-12-03 → 2026-12-13, en producción y probado por Roberto)
+- ✅ **Tienda Élite completa:** venta real al aceptar un pedido (`accept_store_order`), caja por moneda,
+  entrega/envío, zonas, pedidos paginados (10) con archivo automático a 30 días, sitio en `/sitio-web`.
+- ✅ **Centro de notificaciones** (campana, preferencias, permisos por rol, borrar leídas) y aviso de pago
+  recurrente no bloqueante.
+- ✅ **Mostrador (POS)** con turnos/cajero, cobro multimoneda y **modo offline**.
+- ✅ **Cupo de venta al cliente** (`sale_quota`) compartido entre Mostrador y tienda web.
+- ✅ **Productos elaborados** (café, comida): contador propio, sin recetas, fuera de Almacén.
+- ✅ **Almacén:** Recibir mercancía + Informe de Recepción PDF; una sola puerta de entrada de stock
+  (Nuevo producto sin stock inicial, aviso «Recibir ahora»); unidad Guacal; Ajuste sin «Donación»;
+  **Recibir sella la tasa del día** (pide la tasa solo si falta hoy).
+- ✅ **Estadísticas** (`/estadisticas`, Sitio Web y Mostrador): periodos 7/30/90 días y **Mes actual**,
+  tendencia vs periodo anterior, Excel; acceso titular o `team.manage`.
+- ✅ **Super admin:** `set_super_admin(correo)` por SQL, sin pagos ni vencimientos (se corrigió que la
+  exención se había perdido en migraciones posteriores); pestaña **Métricas** en `/admin/planes`
+  (salud, conversión, activación, ofertas/bonos, módulos, tienda + recomendaciones); «Negocios y pagos»
+  en el menú móvil; estado de pago correcto para planes Élite.
+- ✅ **Legal:** Privacidad §7 y Términos §9.6–9.10 (acceso de Gestia a los datos, sin modificar salvo
+  solicitud del negocio, métricas de uso). Versión `2026-12-13`.
+
 ---
 
 ## 🧭 Siguiente rumbo recomendado (2026-12-02)
@@ -37,11 +59,34 @@ FX realizada; `reverse_sale`. C4 (adjuntos offline) está excluido intencionalme
 4. ✅ **Fase E1 — WMS** (2026-11-16) — stock oficial = `products.stock`; no cablear.
 5. ✅ **Fase D — Impuesto + PDF/folio** (2026-11-16).
 6. **✅ Fases F–G** — drill-down financiero integrado en esta rama; escáner sigue opcional.
-7. 🟡 **Fase I — Catálogo público con solicitudes manuales** — código local; falta aplicar migración y hacer smoke en preview. Sin pago, venta ni reserva de stock.
+7. ✅ **Fase I — Catálogo público con solicitudes manuales** — superada por la Tienda Élite (el catálogo viejo se retiró; ver «Entregado dic-2026»).
 8. **⚪ Fase H** — nómina/RRHH completa: solo bajo demanda.
 
 Smoke opcional post-deploy: adjuntos, abono → caja, período cerrado → movimiento bloqueado, conteo
 con stock cambiado en pantalla (`stale_snapshot`).
+
+---
+
+## 🔔 Abiertos hoy (2026-12-13)
+Lo único realmente pendiente, ordenado por prioridad.
+- 🔴 **Revisión legal por un abogado** de Privacidad y Términos (los redactó Claude, no es asesoría legal);
+  idealmente con conocimiento de la Ley 149/2022 de protección de datos personales de Cuba. Mientras
+  tanto el texto está publicado y la aceptación (versión `2026-12-13`) queda registrada por cuenta.
+- 🟠 **Recepciones anteriores al 2026-12-13 sin tasa del día** (p. ej. el documento 2 del titular): no se
+  sellaron retroactivamente porque se desconoce la tasa de entonces. Solo si Roberto quiere asignarla a mano.
+- 🟠 **Cupo al anular ventas:** `reverse_sale` repone stock y caja pero **no el cupo**. Hoy sin impacto
+  (0 de 15 productos con cupo en prod). Hacerlo cuando el primer negocio use cupos. Reponer stock tampoco
+  sube el cupo (decisión de diseño).
+- 🟠 **Unidades a granel (kg, litros, porción):** sin diseño escrito; hay que decidirlo con Roberto antes de construir.
+- ⚪ **Pedidos de tienda >200:** `listStoreOrders` tiene tope de 200 recientes (hoy hay 8 en total).
+  Paginar en servidor solo si algún negocio se acerca.
+- ⚪ **Tablet:** por debajo de 1024 px barra inferior; desde 1024 px menú lateral. Se decidió dejarlo.
+  `orientation: 'portrait'` de la PWA (`vite.config.js`): se decidió dejarla; quitarla solo si un cliente usa tablet horizontal.
+- ⚪ **Cron de vencimientos y planes Élite:** `advance_billing_lifecycle` (diario) solo marca `past_due`/`suspended`
+  y deja registro de auditoría para `plan_id = 'premium'` (verificado 2026-12-13). Un Élite vencido **sí queda
+  bloqueado** por fecha (`get_effective_plan_state`/`get_effective_plan_id`), pero su `status` guardado sigue
+  `active` y no hay aviso en auditoría. Extender el cron a `ultra` con `is_paid_plan_id` (migración, pedir OK)
+  antes de que venza el primer Élite de pago (hoy hay uno hasta 2027-01-13).
 
 ---
 
@@ -112,8 +157,9 @@ F1–F8 están implementadas; QA manual F8 y verificación visual F5 confirmados
   `20261128_reverse_sale_rpc` aplicadas en producción.
 
 ## FASE 5 — Deuda técnica y limpieza (baja, condicional) · ⚪
-- ⚪ **Higiene de migraciones (P4.1):** ~63 archivos locales en `supabase/migrations/` vs 34 aplicadas
-  en remoto. No es riesgo activo (los despliegues van por MCP, no por CLI). Hacer **solo si** entra otro
+- ⚪ **Higiene de migraciones (P4.1):** 181 archivos locales en `supabase/migrations/`; las aplicadas por
+  MCP quedan registradas con la fecha de aplicación, así que los nombres no coinciden 1:1 con el remoto.
+  No es riesgo activo (los despliegues van por MCP, no por CLI). Hacer **solo si** entra otro
   dev o se quiere reconstruir la BD desde cero. (PLAN_DE_TRABAJO P4.1)
 - ⚪ **Códigos de permiso con idiomas mezclados** (`finanzas.view` vs `warehouse.view`). Deuda
   consciente: **no renombrar a la ligera** (rompe RBAC y rutas). (CLAUDE.md §4)
@@ -122,13 +168,12 @@ F1–F8 están implementadas; QA manual F8 y verificación visual F5 confirmados
 ## Dudas aplazadas (decisión de Roberto: omitir por ahora)
 1. **¿El `PLAN_CONTABLE_ROADMAP.md` sigue vigente** o lo damos por superado en lo que ya hizo el
    cashbook? (Define el alcance real de la Fase 2 de arriba.)
-2. **Mojibake de textos** (`ConfiguraciÃ³n`, `Ãrea`, `lÃ­mite`…) que `PLAN_DOWNGRADE_PREMIUM_A_FREE.md`
-   listaba en `PlansPanel/CurrenciesPanel/InventarioMejorado/SubscriptionContext/notifications`: ¿se
-   barrió ya? No hay confirmación en los registros.
-3. **Tabla `profiles` heredada / `role_legacy` / `useUserRole`:** ¿quedó como backup o es código/tabla
-   muerta a limpiar? (RBAC)
-4. **Permiso `inventory.move` huérfano:** P1.4 lo dejó sin uso y derivó su borrado a "limpieza P4", que
-   no consta hecha. ¿Lo quitamos del catálogo?
+2. ✅ **Mojibake de textos:** verificado 2026-12-13, no queda ninguna secuencia rota en `src/`.
+3. ✅ **`profiles` / `role_legacy` / `useUserRole`:** verificado 2026-12-13, la tabla `profiles` ya no existe en
+   producción y no hay referencias en `src/`.
+4. **Permiso `inventory.move` huérfano:** verificado 2026-12-13: sigue en el catálogo de permisos y asignado
+   a 2 roles, pero **sin uso** en el frontend ni en ninguna función SQL. Se puede quitar del catálogo y de
+   `role_permissions` sin efecto (hacerlo con OK de Roberto, es un cambio en BD).
 
 ## WMS — Pendiente Fase WMS (E1-PENDING)
 - `get_warehouse_kpis()`: función SQL aplicada en prod, sin llamadas desde el frontend. Activar en fase WMS.
