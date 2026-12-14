@@ -209,6 +209,20 @@ export async function deleteProduct(id, userId, businessId) {
   })
 }
 
+/**
+ * Tasa del día para sellar en una entrada (precio de reposición; no altera WAC).
+ * Prefiere la tasa de CUP guardada hoy; null si no hay.
+ */
+export async function getTodayFxSeal(userId, businessId = null) {
+  try {
+    const { getRateForDate } = await import('@/services/exchangeRates')
+    const cupRate = await getRateForDate('CUP', new Date(), userId, businessId)
+    return Number.isFinite(cupRate) && cupRate > 0 ? cupRate : null
+  } catch {
+    return null
+  }
+}
+
 export async function registerMovement({
   product_id,
   qty,
@@ -234,14 +248,8 @@ export async function registerMovement({
     if (Number.isFinite(explicit) && explicit > 0) {
       fxSeal = explicit
     } else {
-      try {
-        const { getRateForDate } = await import('@/services/exchangeRates')
-        // Preferimos sellar la tasa de la moneda de cotización más común (CUP) si existe.
-        const cupRate = await getRateForDate('CUP', new Date(), userId, businessId)
-        fxSeal = Number.isFinite(cupRate) && cupRate > 0 ? cupRate : null
-      } catch {
-        fxSeal = null
-      }
+      // Preferimos sellar la tasa de la moneda de cotización más común (CUP) si existe.
+      fxSeal = await getTodayFxSeal(userId, businessId)
     }
   }
 
@@ -410,7 +418,9 @@ export async function createWarehouseDocument({
   supplierDocType,
   carrierName,
   deliveredByName,
-  receivedByName
+  receivedByName,
+  // Tasa del día a sellar en las entradas del documento (precio de reposición). Opcional.
+  fxUnitsPerBase = null
 }) {
   const params = {
     p_doc_type: docType,
@@ -430,9 +440,29 @@ export async function createWarehouseDocument({
 
   if (autoPost && data?.status === 'draft' && data?.document_id) {
     const posted = await postWarehouseDocument(data.document_id)
+    await stampDocumentFx(data.document_id, fxUnitsPerBase)
     return { ...data, posted }
   }
   return data
+}
+
+/**
+ * Sella la tasa en las entradas de un documento ya posteado. Nunca rompe la operación:
+ * si la RPC aún no existe (migración sin aplicar) o falla, la entrada queda sin tasa.
+ */
+export async function stampDocumentFx(documentId, fx) {
+  const rate = Number(fx)
+  if (!documentId || !Number.isFinite(rate) || rate <= 0) return 0
+  try {
+    const { data, error } = await supabase.rpc('stamp_document_fx', {
+      p_doc_id: Number(documentId),
+      p_fx: rate
+    })
+    if (error) return 0
+    return Number(data) || 0
+  } catch {
+    return 0
+  }
 }
 
 let receiptReportFieldsSupported = null

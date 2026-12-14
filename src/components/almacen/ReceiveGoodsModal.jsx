@@ -7,11 +7,12 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
-import { createWarehouseDocument, supportsReceiptReportFields } from '@/services/almacen'
+import { createWarehouseDocument, getTodayFxSeal, supportsReceiptReportFields } from '@/services/almacen'
 import { downloadReceptionReportById } from '@/services/receptionReport'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
+import { useFxGate } from '@/context/FxGateContext'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { stockUnitPlural } from '@/utils/stockUnit'
 import { RECEIVE_HELP, SUPPLIER_DOC_TYPES, classifyDifference } from '@/utils/warehouseDocs'
@@ -55,6 +56,7 @@ function DifferenceHint({ documented, received }) {
 export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess, initialProductId = null }) {
   const { session } = useSession()
   const { businessId } = useBusiness()
+  const { ensureTodayFx } = useFxGate()
   const online = useOnlineStatus()
   const userId = session?.user?.id
   const [loading, setLoading] = useState(false)
@@ -114,8 +116,16 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
         return
       }
     }
+    // Tasa del día: si ya está guardada se usa; si falta, se pide aquí (igual que el Movimiento rápido).
+    try {
+      const ok = await ensureTodayFx({ reasonKey: 'warehouse_in' })
+      if (!ok) return
+    } catch {
+      return
+    }
     setLoading(true)
     try {
+      const fxUnitsPerBase = await getTodayFxSeal(userId, businessId)
       const docLines = filled.map((l) => ({
         product_id: Number(l.product_id),
         qty: Number(l.qty),
@@ -130,6 +140,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
         sourceRef: header.source_ref.trim() || null,
         notes: header.notes.trim() || null,
         autoPost: true,
+        fxUnitsPerBase,
         ...(extras
           ? {
               supplierDocType: header.source_ref.trim() ? header.supplier_doc_type : null,
