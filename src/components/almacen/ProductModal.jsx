@@ -79,6 +79,10 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
   const [formData, setFormData] = useState(emptyForm)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [errors, setErrors] = useState({})
+  const [advancedOpen, setAdvancedOpen] = useState(false)
+  // Con stock o costo registrado la unidad no se puede cambiar: «3 sacos» pasaría a «3 lb»
+  // con el costo y el precio en la unidad equivocada.
+  const unitLocked = !!product && (Number(product.stock) !== 0 || Number(product.avg_cost) > 0)
   const countShort = stockUnitShort(formData.stock_unit)
   const countPlural = stockUnitPlural(formData.stock_unit)
   const packaged = isPackagedUnit(formData.stock_unit)
@@ -91,7 +95,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
   const stockNum = Number(formData.stock)
   const stockKnown = Number.isFinite(stockNum) && stockNum > 0
   const quotaHint = quotaPreview.value == null
-    ? 'Mostrador y tienda web ofrecen todo tu stock. Escribe una cantidad para apartar solo una parte; el resto queda para uso interno.'
+    ? 'Hoy se ofrece todo tu stock a los clientes. Escribe una cantidad si solo quieres vender una parte; el resto queda para uso interno.'
     : stockKnown
       ? `De ${stockNum} ${countPlural} en almacén, ${Math.min(quotaPreview.value, stockNum)} se ofrecen a clientes (Mostrador y tienda web); el resto queda para uso interno.`
       : `Se ofrecerán hasta ${quotaPreview.value} ${countPlural} a clientes (Mostrador y tienda web) cuando haya stock.`
@@ -228,10 +232,13 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
       ? parseSaleQuota(formData.sale_quota, formData.stock)
       : { value: null, error: null, warning: null }
     if (!validation.success || quota.error) {
-      setErrors({
+      const found = {
         ...(validation.success ? {} : validation.errors),
         ...(quota.error ? { sale_quota: quota.error } : {}),
-      })
+      }
+      setErrors(found)
+      // Mínimo y cupo viven en «Más opciones»: ábrela para que el error se vea.
+      if (found.min_stock || found.sale_quota) setAdvancedOpen(true)
       return
     }
     setErrors({})
@@ -391,7 +398,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 Se vende al cliente
               </Label>
               <p className="text-xs text-muted-foreground leading-snug">
-                Off = uso interno (cocina, buffet, insumos). Sin precio sugerido FX.
+                Apágalo si es solo para uso interno (cocina, buffet, insumos).
               </p>
             </div>
             <Switch
@@ -404,8 +411,9 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
 
           <div className={packaged ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5" htmlFor="stock-unit">Se cuenta por</Label>
+              <Label className="min-h-5" htmlFor="stock-unit">Se cuenta y se vende por</Label>
               <Select
+                disabled={unitLocked}
                 value={formData.stock_unit}
                 onValueChange={(v) => setFormData({
                   ...formData,
@@ -422,6 +430,11 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                   ))}
                 </SelectContent>
               </Select>
+              {unitLocked && (
+                <p className="text-[11px] leading-snug text-muted-foreground">
+                  No se puede cambiar: ya tiene existencias o costo registrados. Para vender en otra unidad, crea un producto nuevo y recíbelo ahí.
+                </p>
+              )}
             </div>
             {packaged && (
               <div className="grid gap-1.5 min-w-0 content-start">
@@ -438,7 +451,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                   onChange={(e) => setFormData({ ...formData, units_per_box: e.target.value })}
                 />
                 <p className="text-[11px] leading-snug text-muted-foreground">
-                  Piezas que trae cada {countShort}. Solo para ver la equivalencia por pieza.
+                  Cuántas piezas trae cada {countShort}. Solo informativo: aquí se vende por {countShort}.
                 </p>
               </div>
             )}
@@ -484,75 +497,77 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             </div>
           </div>
 
-          <div className={product ? 'grid grid-cols-2 gap-3' : 'grid gap-3'}>
-            {product && (
-              <div className="grid gap-1.5 min-w-0 content-start">
-                <Label className="min-h-5">{`Stock (${countPlural})`}</Label>
-                <Input
-                  type="number"
-                  className="h-11"
-                  value={formData.stock}
-                  disabled
-                  readOnly
-                />
-                <p className="text-[11px] text-muted-foreground">
-                  Entrada/salida en {countPlural}. Costo de entrada = por {countShort}.
-                </p>
-              </div>
-            )}
+          {product && (
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">Stock mínimo</Label>
+              <Label className="min-h-5">{`Stock (${countPlural})`}</Label>
               <Input
                 type="number"
                 className="h-11"
-                step={measure ? 'any' : undefined}
-                inputMode={measure ? 'decimal' : undefined}
-                value={formData.min_stock}
-                onChange={e => setFormData({ ...formData, min_stock: e.target.value })}
-                aria-invalid={!!errors.min_stock}
+                value={formData.stock}
+                disabled
+                readOnly
               />
-              {errors.min_stock && <p className="text-xs text-destructive">{errors.min_stock}</p>}
+              <p className="text-[11px] text-muted-foreground">
+                El stock cambia con Recibir y los movimientos. Costo de entrada = por {countShort}.
+              </p>
             </div>
-          </div>
+          )}
           {!product && (
             <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-snug text-muted-foreground">
               El producto empieza con stock 0. Al guardarlo podrás cargar el stock con <strong className="font-medium text-foreground">Recibir</strong>, que deja comprobante y costo.
             </p>
           )}
 
-          {formData.is_for_sale && (
-            <div className="grid gap-1.5 min-w-0 content-start rounded-lg border border-border/80 px-3 py-3">
-              <Label className="min-h-5" htmlFor="sale-quota">
-                Cantidad para clientes ({countPlural})
-              </Label>
-              <Input
-                id="sale-quota"
-                type="number"
-                inputMode="decimal"
-                min="0"
-                step="any"
-                className="h-11"
-                placeholder="Todo el stock"
-                value={formData.sale_quota}
-                onChange={(e) => setFormData({ ...formData, sale_quota: e.target.value })}
-                aria-invalid={!!errors.sale_quota}
-              />
-              {errors.sale_quota && <p className="text-xs text-destructive">{errors.sale_quota}</p>}
-              {!errors.sale_quota && quotaPreview.warning && (
-                <p className="text-[11px] leading-snug text-warning">{quotaPreview.warning}</p>
-              )}
-              <p className="text-[11px] leading-snug text-muted-foreground">
-                {quotaHint}
-              </p>
-            </div>
-          )}
-
-          <details className="group rounded-lg border border-border/80 open:bg-muted/20">
+          <details
+            className="group rounded-lg border border-border/80 open:bg-muted/20"
+            open={advancedOpen}
+            onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+          >
             <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-medium marker:content-none [&::-webkit-details-marker]:hidden flex items-center justify-between">
               <span>Opciones avanzadas</span>
-              <span className="text-xs text-muted-foreground group-open:hidden">Máx., lotes, serie…</span>
+              <span className="text-xs text-muted-foreground group-open:hidden">Aviso de mínimo, cupo, lotes…</span>
             </summary>
             <div className="space-y-3 border-t border-border/60 px-3 pb-3 pt-3">
+              <div className="grid gap-1.5 min-w-0 content-start">
+                <Label className="min-h-5" htmlFor="min-stock">
+                  {`Avisarme cuando queden menos de (${countPlural})`}
+                </Label>
+                <Input
+                  id="min-stock"
+                  type="number"
+                  className="h-11"
+                  step={measure ? 'any' : undefined}
+                  inputMode={measure ? 'decimal' : undefined}
+                  value={formData.min_stock}
+                  onChange={e => setFormData({ ...formData, min_stock: e.target.value })}
+                  aria-invalid={!!errors.min_stock}
+                />
+                {errors.min_stock && <p className="text-xs text-destructive">{errors.min_stock}</p>}
+              </div>
+              {formData.is_for_sale && (
+                <div className="grid gap-1.5 min-w-0 content-start">
+                  <Label className="min-h-5" htmlFor="sale-quota">
+                    {`Limitar lo que ven los clientes (${countPlural})`}
+                  </Label>
+                  <Input
+                    id="sale-quota"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    className="h-11"
+                    placeholder="Todo el stock"
+                    value={formData.sale_quota}
+                    onChange={(e) => setFormData({ ...formData, sale_quota: e.target.value })}
+                    aria-invalid={!!errors.sale_quota}
+                  />
+                  {errors.sale_quota && <p className="text-xs text-destructive">{errors.sale_quota}</p>}
+                  {!errors.sale_quota && quotaPreview.warning && (
+                    <p className="text-[11px] leading-snug text-warning">{quotaPreview.warning}</p>
+                  )}
+                  <p className="text-[11px] leading-snug text-muted-foreground">{quotaHint}</p>
+                </div>
+              )}
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1.5 min-w-0">
                   <Label className="min-h-5">Stock máximo</Label>

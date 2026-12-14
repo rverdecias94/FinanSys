@@ -7,14 +7,18 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
-import { createWarehouseDocument, getTodayFxSeal, supportsReceiptReportFields } from '@/services/almacen'
+import { createProduct, createWarehouseDocument, getTodayFxSeal, supportsReceiptReportFields } from '@/services/almacen'
+import { serializeProductPayload } from '@/offline/optimisticWarehouse'
+import { genClientUuid } from '@/offline/clientUuid'
+import { useCurrency } from '@/context/CurrencyContext'
+import { convertReceiptLine, describeConversion, parseFactor } from '@/utils/receiveConversion'
 import { downloadReceptionReportById } from '@/services/receptionReport'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { useFxGate } from '@/context/FxGateContext'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
-import { stockUnitPlural } from '@/utils/stockUnit'
+import { STOCK_UNITS, isPackagedUnit, stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { RECEIVE_HELP, SUPPLIER_DOC_TYPES, classifyDifference } from '@/utils/warehouseDocs'
 
 let lineSeq = 0
@@ -25,6 +29,15 @@ const newLine = () => ({
   qty_documented: '',
   unit_cost: '',
   lot_text: '',
+  // Producto nuevo creado desde aquí (alta mínima: nombre + unidad de venta + precio opcional).
+  mode: 'existing',
+  new_name: '',
+  new_unit: 'unit',
+  new_price: '',
+  // «Llegó en otra presentación»: se convierte a la unidad base antes de guardar.
+  pack_on: false,
+  pack_unit: 'sack',
+  factor: '',
 })
 
 const emptyHeader = {
@@ -65,6 +78,9 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const [header, setHeader] = useState(emptyHeader)
   const [lines, setLines] = useState(() => [newLine()])
   const [result, setResult] = useState(null)
+  const [created, setCreated] = useState([])
+  const { businessCurrencies } = useCurrency() || {}
+  const defaultCurrency = (businessCurrencies || []).find((c) => c.is_default)?.code || (businessCurrencies || [])[0]?.code || 'USD'
   const lastLineRef = useRef(null)
 
   useEffect(() => {
@@ -72,6 +88,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
     setHeader(emptyHeader)
     setLines([initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()])
     setResult(null)
+    setCreated([])
     let alive = true
     supportsReceiptReportFields().then((ok) => { if (alive) setExtras(ok) })
     return () => { alive = false }
@@ -79,10 +96,11 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
-  const sellable = useMemo(
-    () => (products || []).filter((p) => !String(p.id).startsWith('pending-') && !p._pending),
-    [products],
-  )
+  const sellable = useMemo(() => {
+    const known = (products || []).filter((p) => !String(p.id).startsWith('pending-') && !p._pending)
+    const ids = new Set(known.map((p) => String(p.id)))
+    return [...known, ...created.filter((p) => !ids.has(String(p.id)))]
+  }, [products, created])
   const byId = useMemo(() => new Map(sellable.map((p) => [String(p.id), p])), [sellable])
 
   const optionsFor = (lineKey) => {
@@ -102,15 +120,22 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const filled = lines.filter((l) => l.product_id || l.qty !== '')
+    const filled = lines.filter((l) => l.product_id || l.qty !== '' || l.new_name.trim())
     if (!filled.length) {
       notify.warning('Añade al menos un producto')
       return
     }
     for (const l of filled) {
-      if (!l.product_id) { notify.warning('Hay una línea sin producto'); return }
+      if (l.mode === 'new') {
+        if (!l.new_name.trim()) { notify.warning('Escribe el nombre del producto nuevo'); return }
+        if (l.new_price !== '' && !(Number(l.new_price) >= 0)) { notify.warning('El precio de venta no es válido'); return }
+      } else if (!l.product_id) { notify.warning('Hay una línea sin producto'); return }
       const q = Number(l.qty)
       if (!Number.isFinite(q) || q <= 0) { notify.warning('La cantidad recibida debe ser mayor que cero'); return }
+      if (l.pack_on && parseFactor(l.factor) == null) {
+        notify.warning('Indica cuántas unidades trae cada presentación (mayor que cero)')
+        return
+      }
       if (l.qty_documented !== '' && !(Number(l.qty_documented) >= 0)) {
         notify.warning('La cantidad del documento no puede ser negativa')
         return
@@ -126,13 +151,47 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
     setLoading(true)
     try {
       const fxUnitsPerBase = await getTodayFxSeal(userId, businessId)
-      const docLines = filled.map((l) => ({
-        product_id: Number(l.product_id),
-        qty: Number(l.qty),
-        unit_cost: l.unit_cost !== '' ? Number(l.unit_cost) : null,
-        lot_text: l.lot_text || null,
-        ...(extras && l.qty_documented !== '' ? { qty_documented: Number(l.qty_documented) } : {}),
-      }))
+      // 1) Productos nuevos: se crean primero (con stock 0) y la línea pasa a apuntar a su id.
+      //    Si algo falla después, la línea ya quedó ligada al producto: no se duplica al reintentar.
+      const resolved = []
+      const unpriced = []
+      for (const l of filled) {
+        if (l.mode !== 'new') { resolved.push(l); continue }
+        const priced = l.new_price !== ''
+        const payload = serializeProductPayload({
+          name: l.new_name,
+          stock_unit: l.new_unit,
+          unit_price: priced ? Number(l.new_price) : 0,
+          currency: defaultCurrency,
+          // Sin precio no se ofrece al cliente (evita vender a 0 en Mostrador o tienda).
+          is_for_sale: priced,
+          stock: 0,
+          min_stock: 0,
+          client_uuid: genClientUuid(),
+        })
+        const row = await createProduct(payload, userId, businessId)
+        if (!row?.id) throw new Error('No se pudo crear el producto')
+        setCreated((c) => [...c, row])
+        setLines((ls) => ls.map((x) => (x.key === l.key ? { ...x, mode: 'existing', product_id: String(row.id), new_name: '' } : x)))
+        if (!priced) unpriced.push(row.name || l.new_name)
+        resolved.push({ ...l, mode: 'existing', product_id: String(row.id) })
+      }
+      // 2) Conversión presentación → unidad base (saco → lb). Stock y costo siempre en base.
+      const docLines = resolved.map((l) => {
+        const conv = convertReceiptLine({
+          qty: l.qty,
+          unitCost: l.unit_cost,
+          qtyDocumented: l.qty_documented,
+          factor: l.pack_on ? l.factor : null,
+        })
+        return {
+          product_id: Number(l.product_id),
+          qty: conv.qty,
+          unit_cost: conv.unitCost,
+          lot_text: l.lot_text || null,
+          ...(extras && conv.qtyDocumented != null ? { qty_documented: conv.qtyDocumented } : {}),
+        }
+      })
       const res = await createWarehouseDocument({
         docType: 'receipt',
         lines: docLines,
@@ -151,7 +210,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
           : {}),
       })
       onSuccess?.()
-      setResult({ id: res?.document_id, number: res?.doc_number })
+      setResult({ id: res?.document_id, number: res?.doc_number, unpriced })
     } catch (err) {
       notify.error(getSupabaseErrorMessage(err))
     } finally {
@@ -190,6 +249,11 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                 </p>
               </div>
             </div>
+            {result.unpriced?.length > 0 && (
+              <p className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm">
+                {`Sin precio de venta: ${result.unpriced.join(', ')}. No se ofrece(n) a los clientes hasta que se lo pongas en su ficha de Productos.`}
+              </p>
+            )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline" className="h-11" onClick={() => onOpenChange(false)}>
                 Cerrar
@@ -251,7 +315,13 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
               <h3 className="text-sm font-semibold">Productos recibidos</h3>
               {lines.map((l, i) => {
                 const p = byId.get(String(l.product_id))
-                const unit = p ? stockUnitPlural(p.stock_unit) : ''
+                const isNew = l.mode === 'new'
+                const baseUnit = isNew ? l.new_unit : p?.stock_unit
+                const baseKnown = isNew || !!p
+                const basePlural = baseKnown ? stockUnitPlural(baseUnit) : ''
+                const packOn = l.pack_on && baseKnown
+                const unit = packOn ? stockUnitPlural(l.pack_unit) : basePlural
+                const costUnit = packOn ? stockUnitShort(l.pack_unit) : (baseKnown ? stockUnitShort(baseUnit) : 'unidad')
                 const isLast = i === lines.length - 1
                 return (
                   <div
@@ -262,15 +332,27 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                   >
                     <div className="flex items-end gap-2">
                       <div className="grid min-w-0 flex-1 gap-2">
-                        <Label>Producto {lines.length > 1 ? `#${i + 1}` : ''}</Label>
-                        <CategoryCombobox
-                          value={l.product_id}
-                          onChange={(v) => setLine(l.key, { product_id: v })}
-                          options={optionsFor(l.key)}
-                          placeholder="Busca un producto…"
-                          searchPlaceholder="Buscar producto…"
-                          emptyText="Sin productos"
-                        />
+                        <Label htmlFor={`${l.key}-name`}>
+                          {isNew ? 'Producto nuevo' : 'Producto'} {lines.length > 1 ? `#${i + 1}` : ''}
+                        </Label>
+                        {isNew ? (
+                          <Input
+                            id={`${l.key}-name`}
+                            className="h-11"
+                            placeholder="Nombre, ej. Azúcar blanca"
+                            value={l.new_name}
+                            onChange={(e) => setLine(l.key, { new_name: e.target.value })}
+                          />
+                        ) : (
+                          <CategoryCombobox
+                            value={l.product_id}
+                            onChange={(v) => setLine(l.key, { product_id: v })}
+                            options={optionsFor(l.key)}
+                            placeholder="Busca un producto…"
+                            searchPlaceholder="Buscar producto…"
+                            emptyText="Sin productos"
+                          />
+                        )}
                       </div>
                       {lines.length > 1 && (
                         <Button
@@ -285,6 +367,92 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         </Button>
                       )}
                     </div>
+                    <button
+                      type="button"
+                      className="text-left text-xs font-medium text-primary underline-offset-2 hover:underline"
+                      onClick={() => setLine(l.key, isNew
+                        ? { mode: 'existing', new_name: '' }
+                        : { mode: 'new', product_id: '' })}
+                    >
+                      {isNew ? 'Elegir uno que ya existe' : '¿No está en la lista? Crear producto nuevo'}
+                    </button>
+
+                    {isNew && (
+                      <div className="grid grid-cols-1 gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
+                        <div className="grid gap-2">
+                          <Label htmlFor={`${l.key}-unit`}>¿Cómo lo vendes?</Label>
+                          <Select value={l.new_unit} onValueChange={(v) => setLine(l.key, { new_unit: v })}>
+                            <SelectTrigger id={`${l.key}-unit`} className="h-11"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {STOCK_UNITS.map((u) => (
+                                <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                        <div className="grid gap-2">
+                          <Label htmlFor={`${l.key}-price`}>{`Precio de venta por ${stockUnitShort(l.new_unit)} (${defaultCurrency})`}</Label>
+                          <Input
+                            id={`${l.key}-price`}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            inputMode="decimal"
+                            className="h-11"
+                            placeholder="Opcional"
+                            value={l.new_price}
+                            onChange={(e) => setLine(l.key, { new_price: e.target.value })}
+                          />
+                        </div>
+                        <p className="text-[11px] leading-snug text-muted-foreground sm:col-span-2">
+                          Sin precio, el producto no se ofrece a los clientes hasta que se lo pongas en su ficha.
+                        </p>
+                      </div>
+                    )}
+
+                    {baseKnown && (
+                      <div className="space-y-2">
+                        <label className="flex min-h-11 items-center gap-2 text-sm">
+                          <input
+                            type="checkbox"
+                            className="h-4 w-4 accent-primary"
+                            checked={l.pack_on}
+                            onChange={(e) => setLine(l.key, { pack_on: e.target.checked })}
+                          />
+                          {`Llegó en sacos, cajas u otra presentación (se vende por ${stockUnitShort(baseUnit)})`}
+                        </label>
+                        {packOn && (
+                          <div className="grid grid-cols-1 gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
+                            <div className="grid gap-2">
+                              <Label htmlFor={`${l.key}-pack`}>¿En qué llegó?</Label>
+                              <Select value={l.pack_unit} onValueChange={(v) => setLine(l.key, { pack_unit: v })}>
+                                <SelectTrigger id={`${l.key}-pack`} className="h-11"><SelectValue /></SelectTrigger>
+                                <SelectContent>
+                                  {STOCK_UNITS.filter((u) => isPackagedUnit(u.value)).map((u) => (
+                                    <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
+                                  ))}
+                                </SelectContent>
+                              </Select>
+                            </div>
+                            <div className="grid gap-2">
+                              <Label htmlFor={`${l.key}-factor`}>{`¿Cuántas ${basePlural} trae cada ${stockUnitShort(l.pack_unit)}?`}</Label>
+                              <Input
+                                id={`${l.key}-factor`}
+                                type="number"
+                                min="0"
+                                step="any"
+                                inputMode="decimal"
+                                className="h-11"
+                                placeholder="Ej. 100"
+                                value={l.factor}
+                                onChange={(e) => setLine(l.key, { factor: e.target.value })}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
+
                     <div className="grid grid-cols-2 gap-3">
                       {extras && (
                         <div className="grid gap-2">
@@ -315,7 +483,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         />
                       </div>
                       <div className="grid gap-2">
-                        <Label htmlFor={`${l.key}-cost`}>Costo unitario</Label>
+                        <Label htmlFor={`${l.key}-cost`}>{`Costo por ${costUnit}`}</Label>
                         <Input
                           id={`${l.key}-cost`}
                           type="number"
@@ -337,6 +505,14 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         />
                       </div>
                     </div>
+                    {packOn && describeConversion({ qty: l.qty, factor: l.factor, packPlural: unit, basePlural }) && (
+                      <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium" data-testid="receive-conversion">
+                        {describeConversion({ qty: l.qty, factor: l.factor, packPlural: unit, basePlural })}
+                        {l.unit_cost !== '' && parseFactor(l.factor)
+                          ? ` · cada ${stockUnitShort(baseUnit)} cuesta ${Math.round((Number(l.unit_cost) / parseFactor(l.factor)) * 10000) / 10000}`
+                          : ''}
+                      </p>
+                    )}
                     {extras && <DifferenceHint documented={l.qty_documented} received={l.qty} />}
                   </div>
                 )

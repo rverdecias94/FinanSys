@@ -3,10 +3,12 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const createWarehouseDocument = vi.fn()
+const createProduct = vi.fn()
 const getTodayFxSeal = vi.fn()
 const ensureTodayFx = vi.fn()
 vi.mock('@/services/almacen', () => ({
   createWarehouseDocument: (...a) => createWarehouseDocument(...a),
+  createProduct: (...a) => createProduct(...a),
   getTodayFxSeal: (...a) => getTodayFxSeal(...a),
   supportsReceiptReportFields: async () => false,
 }))
@@ -49,5 +51,39 @@ describe('ReceiveGoodsModal: tasa del día', () => {
     await submit()
     await waitFor(() => expect(ensureTodayFx).toHaveBeenCalled())
     expect(createWarehouseDocument).not.toHaveBeenCalled()
+  })
+})
+
+describe('ReceiveGoodsModal: presentación y producto nuevo', () => {
+  beforeEach(() => {
+    createWarehouseDocument.mockReset().mockResolvedValue({ document_id: 1, doc_number: 'REC-1' })
+    createProduct.mockReset()
+    getTodayFxSeal.mockReset().mockResolvedValue(400)
+    ensureTodayFx.mockReset().mockResolvedValue(true)
+  })
+
+  it('5 sacos × 100 lb a 62500 por saco se guarda como 500 lb a 625 por lb', async () => {
+    render(<ReceiveGoodsModal open onOpenChange={() => {}} products={[{ id: 9, name: 'Azúcar', stock: 0, stock_unit: 'lb' }]} initialProductId={9} onSuccess={() => {}} />)
+    await userEvent.click(screen.getByLabelText(/Llegó en sacos/))
+    await userEvent.type(screen.getByLabelText(/Cuántas lb trae cada/i), '100')
+    await userEvent.type(screen.getByLabelText(/^Recibido/), '5')
+    await userEvent.type(screen.getByLabelText(/^Costo por/), '62500')
+    expect(screen.getByTestId('receive-conversion')).toHaveTextContent('5 sacos × 100 lb = 500 lb')
+    await userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
+    await waitFor(() => expect(createWarehouseDocument).toHaveBeenCalled())
+    expect(createWarehouseDocument.mock.calls[0][0].lines[0]).toMatchObject({ product_id: 9, qty: 500, unit_cost: 625 })
+  })
+
+  it('crea el producto nuevo (sin precio → no se vende) y lo recibe', async () => {
+    createProduct.mockResolvedValue({ id: 55, name: 'Harina', stock_unit: 'lb' })
+    render(<ReceiveGoodsModal open onOpenChange={() => {}} products={[]} onSuccess={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /Crear producto nuevo/ }))
+    await userEvent.type(screen.getByPlaceholderText(/Nombre, ej/), 'Harina')
+    await userEvent.type(screen.getByLabelText(/^Recibido/), '3')
+    await userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
+    await waitFor(() => expect(createWarehouseDocument).toHaveBeenCalled())
+    expect(createProduct.mock.calls[0][0]).toMatchObject({ name: 'Harina', stock: 0, is_for_sale: false })
+    expect(createWarehouseDocument.mock.calls[0][0].lines[0]).toMatchObject({ product_id: 55, qty: 3 })
+    expect(await screen.findByText(/Sin precio de venta: Harina/)).toBeInTheDocument()
   })
 })
