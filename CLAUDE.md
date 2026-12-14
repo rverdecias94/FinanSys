@@ -152,7 +152,7 @@
 - **Aviso de conexión sin salto:** `OfflineBanner` es una píldora `fixed` encima de la barra inferior en táctil (teléfono/tablet); solo en puntero fino (escritorio) sigue siendo franja en el flujo. No volver a meterlo en el flujo en táctil.
 - **Error «removeChild» (traductor del navegador/extensiones):** `index.html` con `lang="es" translate="no"` + `notranslate`, `lib/domMutationGuard.js` (parche de `removeChild/insertBefore`, instalado en `main.jsx`) y `ErrorBoundary` se recupera solo una vez por ventana de 15 s.
 - **Publicar tienda** se guarda al mover el interruptor (`saveStorePublished`, solo ese dato; exige enlace ya guardado). **Pedidos:** orden Pendientes · Aceptadas · No aceptadas · Todos; abre en «Pendientes».
-- **Borrar notificaciones leídas:** RPC `delete_read_notifications` (solo titular) en `20261216_notifications_delete_read.sql` — **PENDIENTE de aplicar** (sin ella la UI avisa «aún no está activa»).
+- **Borrar notificaciones leídas:** RPC `delete_read_notifications` (solo titular) en `20261216_notifications_delete_read.sql` — **aplicada en prod el 2026-12-13** (`notifications_delete_read`; anon sin acceso, solo authenticated). Si faltara en otro entorno, la UI avisa «aún no está activa».
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
