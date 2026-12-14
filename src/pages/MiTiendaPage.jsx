@@ -2,7 +2,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Bell, Check, ChevronDown, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
+  BarChart3, Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
   Package, Plus, Search, Settings, ShoppingBag, Store, Trash2, Truck, Upload, Wallet, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -32,6 +32,10 @@ import {
   PreparedCounterEditor, PreparedEditButton, PreparedProductDialog,
 } from '@/components/tienda/PreparedProducts'
 import { resolveStoreTab } from '@/utils/storeTabs'
+import StoreStatsPanel from '@/components/tienda/StoreStatsPanel'
+import {
+  ARCHIVE_AFTER_DAYS, ORDERS_PAGE_SIZE, countOrdersByFilter, matchesOrderFilter, paginate,
+} from '@/utils/orderArchive'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
@@ -72,6 +76,7 @@ const ORDER_FILTERS = [
   { value: 'pending', label: 'Pendientes' },
   { value: 'accepted', label: 'Aceptadas' },
   { value: 'rejected', label: 'No aceptadas' },
+  { value: 'archived', label: 'Archivadas' },
   { value: 'all', label: 'Todos' },
 ]
 
@@ -1155,6 +1160,8 @@ function StoreOrders({ businessId }) {
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState('pending')
+  const [page, setPage] = useState(1)
+  const listTopRef = useRef(null)
   const [expanded, setExpanded] = useState(() => new Set())
 
   const toggleExpanded = useCallback((id) => {
@@ -1167,17 +1174,13 @@ function StoreOrders({ businessId }) {
   }, [])
 
   const orders = useMemo(() => ordersQuery.data || [], [ordersQuery.data])
-  const counts = useMemo(() => ({
-    all: orders.length,
-    pending: orders.filter((o) => o.status === 'pending').length,
-    accepted: orders.filter((o) => o.status === 'accepted').length,
-    rejected: orders.filter((o) => o.status === 'rejected').length,
-  }), [orders])
+  const counts = useMemo(() => countOrdersByFilter(orders), [orders])
 
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase().replace(/^#/, '')
+    const now = Date.now()
     return orders.filter((order) => {
-      if (statusFilter !== 'all' && order.status !== statusFilter) return false
+      if (!matchesOrderFilter(order, statusFilter, now)) return false
       if (!term) return true
       return (
         String(order.order_number ?? '').includes(term)
@@ -1186,6 +1189,12 @@ function StoreOrders({ businessId }) {
       )
     })
   }, [orders, search, statusFilter])
+
+  const pageData = useMemo(() => paginate(filtered, page, ORDERS_PAGE_SIZE), [filtered, page])
+  const goToPage = (next) => {
+    setPage(next)
+    listTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' })
+  }
 
   if (ordersQuery.isLoading) {
     return <p className="text-sm text-muted-foreground">Cargando pedidos…</p>
@@ -1226,7 +1235,7 @@ function StoreOrders({ businessId }) {
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
         <Input
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => { setSearch(e.target.value); setPage(1) }}
           placeholder="Buscar por número, cliente o contacto…"
           className="pl-9 pr-9"
           inputMode="search"
@@ -1235,7 +1244,7 @@ function StoreOrders({ businessId }) {
         {search && (
           <button
             type="button"
-            onClick={() => setSearch('')}
+            onClick={() => { setSearch(''); setPage(1) }}
             aria-label="Limpiar búsqueda"
             className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
           >
@@ -1252,7 +1261,7 @@ function StoreOrders({ businessId }) {
             <button
               key={f.value}
               type="button"
-              onClick={() => setStatusFilter(f.value)}
+              onClick={() => { setStatusFilter(f.value); setPage(1) }}
               aria-pressed={active}
               className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
                 active
@@ -1269,18 +1278,26 @@ function StoreOrders({ businessId }) {
         })}
       </div>
 
+      <p className="text-xs text-muted-foreground">
+        Los pedidos aceptados o no aceptados pasan solos a «Archivadas» a los {ARCHIVE_AFTER_DAYS} días.
+        No se borran: siguen en «Archivadas» y en «Todos».
+      </p>
+
       {/* Lista de pedidos */}
+      <div ref={listTopRef} className="scroll-mt-20" />
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
           {search.trim()
             ? 'No hay pedidos que coincidan con la búsqueda.'
             : statusFilter === 'pending'
               ? 'No tienes pedidos pendientes. ¡Todo al día!'
-              : 'No hay pedidos en esta lista.'}
+              : statusFilter === 'archived'
+                ? 'Aún no hay pedidos archivados.'
+                : 'No hay pedidos en esta lista.'}
         </div>
       ) : (
         <div className="divide-y rounded-xl border">
-          {filtered.map((order) => {
+          {pageData.items.map((order) => {
             const statusInfo = ORDER_STATUS[order.status] || ORDER_STATUS.pending
             const isOpen = expanded.has(order.id)
             const totals = orderTotalsLabel(order)
@@ -1383,6 +1400,41 @@ function StoreOrders({ businessId }) {
             )
           })}
         </div>
+      )}
+
+      {pageData.pageCount > 1 && (
+        <nav aria-label="Paginación de pedidos" className="flex items-center justify-between gap-2">
+          <p className="min-w-0 text-xs text-muted-foreground" aria-live="polite">
+            {pageData.from}–{pageData.to} de {pageData.total}
+          </p>
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-10 gap-1 px-3 coarse:h-11"
+              disabled={pageData.page <= 1}
+              onClick={() => goToPage(pageData.page - 1)}
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              Anterior
+            </Button>
+            <span className="min-w-[4.5rem] text-center text-xs tabular-nums text-muted-foreground">
+              Pág. {pageData.page} de {pageData.pageCount}
+            </span>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-10 gap-1 px-3 coarse:h-11"
+              disabled={pageData.page >= pageData.pageCount}
+              onClick={() => goToPage(pageData.page + 1)}
+            >
+              Siguiente
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Button>
+          </div>
+        </nav>
       )}
     </div>
   )
@@ -1811,6 +1863,10 @@ export default function MiTiendaPage() {
               <Package className="h-3.5 w-3.5" aria-hidden="true" />
               Catálogo
             </TabsTrigger>
+            <TabsTrigger value="stats" className="flex-1 gap-1.5 sm:flex-none">
+              <BarChart3 className="h-3.5 w-3.5" aria-hidden="true" />
+              Estadísticas
+            </TabsTrigger>
           </TabsList>
 
           <TabsContent value="config">
@@ -1830,6 +1886,10 @@ export default function MiTiendaPage() {
 
           <TabsContent value="products">
             <StoreProducts businessId={businessId} />
+          </TabsContent>
+
+          <TabsContent value="stats">
+            <StoreStatsPanel businessId={businessId} />
           </TabsContent>
         </Tabs>
       )}

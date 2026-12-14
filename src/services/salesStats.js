@@ -1,0 +1,38 @@
+import { supabase } from '@/config/supabase'
+import { periodStart } from '@/utils/statsCommon'
+
+// Tope de filas por consulta: suficiente para una PYME en 90 días; si se alcanza se avisa.
+export const STATS_ROW_LIMIT = 1000
+
+/** Pedidos del Sitio Web del periodo (con sus líneas). */
+export async function listStoreOrdersForStats({ businessId, days }) {
+  if (!businessId) return { orders: [], truncated: false }
+  const { data, error } = await supabase
+    .from('catalog_orders')
+    .select('id, status, created_at, updated_at, delivery_method, delivery_zone_label, catalog_order_items(product_name, quantity, unit_price, currency)')
+    .eq('business_id', businessId)
+    .eq('source', 'tienda')
+    .gte('created_at', periodStart(days).toISOString())
+    .order('created_at', { ascending: false })
+    .limit(STATS_ROW_LIMIT)
+  if (error) throw error
+  const orders = (data || []).map(({ catalog_order_items: items, ...o }) => ({ ...o, items: items || [] }))
+  return { orders, truncated: orders.length >= STATS_ROW_LIMIT }
+}
+
+/** Ventas del Mostrador del periodo (transactions con source 'mostrador' y sus líneas). */
+export async function listPosSalesForStats({ businessId, days }) {
+  if (!businessId) return { rows: [], truncated: false }
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('id, type, amount, currency, status, date, document_folio, details, sale_items(qty, unit_price, products(name))')
+    .eq('user_id', businessId)
+    .eq('type', 'income')
+    .eq('details->>source', 'mostrador')
+    .gte('date', periodStart(days).toISOString())
+    .order('date', { ascending: false })
+    .limit(STATS_ROW_LIMIT)
+  if (error) throw error
+  const rows = data || []
+  return { rows, truncated: rows.length >= STATS_ROW_LIMIT }
+}

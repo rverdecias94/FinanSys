@@ -154,6 +154,10 @@
 - **Publicar tienda** se guarda al mover el interruptor (`saveStorePublished`, solo ese dato; exige enlace ya guardado). **Pedidos:** orden Pendientes · Aceptadas · No aceptadas · Todos; abre en «Pendientes».
 - **Borrar notificaciones leídas:** RPC `delete_read_notifications` (solo titular) en `20261216_notifications_delete_read.sql` — **aplicada en prod el 2026-12-13** (`notifications_delete_read`; anon sin acceso, solo authenticated). Si faltara en otro entorno, la UI avisa «aún no está activa».
 
+## 5.13 Pedidos paginados + archivo + estadísticas (2026-12-13)
+- **Pedidos (Sitio Web):** 10 por página (`utils/orderArchive.js`). Los pedidos aceptados/no aceptados pasan solos a **«Archivadas»** a los 30 días de resolverse (`updated_at`); es una **vista calculada en cliente, sin migración ni borrado** (los pendientes nunca se archivan). Filtros: Pendientes · Aceptadas · No aceptadas · Archivadas · Todos. `listStoreOrders` sigue con tope de 200 pedidos recientes.
+- **Estadísticas:** pestaña «Estadísticas» en Sitio Web (`StoreStatsPanel`) y botón «Estadísticas» en Mostrador (`PosStatsPanel`, solo titular o `finanzas.view`). Periodo 7/30/90 días. Lógica pura en `utils/storeStats.js` y `utils/posStats.js` (+ `statsCommon.js`); consultas en `services/salesStats.js` (tope 1000 filas, avisa si se alcanza). Importes SIEMPRE por moneda, fechas por día/hora local. Mostrador cuenta tickets por `document_folio`, excluye anuladas y `mostrador_fx`. No hay visitas/carritos, así que no hay conversión.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
