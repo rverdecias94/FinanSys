@@ -1,5 +1,5 @@
 import {
-  addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, median, topN,
+  addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, median, salesTrend, splitByPeriod, topN,
 } from '@/utils/statsCommon'
 
 const itemTotal = (item) => (Number(item.quantity) || 0) * (Number(item.unit_price) || 0)
@@ -7,9 +7,10 @@ const itemTotal = (item) => (Number(item.quantity) || 0) * (Number(item.unit_pri
 /**
  * Estadísticas del Sitio Web a partir de los pedidos del periodo (con sus `items`).
  * Solo cuentan pedidos de tienda. Los importes van SIEMPRE separados por moneda.
+ * `orders` puede traer también los `days` días ANTERIORES: sirven solo para la tendencia.
  */
 export function buildStoreStats(orders, { days = 30, now = new Date() } = {}) {
-  const list = Array.isArray(orders) ? orders : []
+  const { current: list, previous } = splitByPeriod(orders, (o) => o.created_at, days, now)
   const accepted = list.filter((o) => o.status === 'accepted')
   const rejected = list.filter((o) => o.status === 'rejected')
   const pending = list.filter((o) => o.status === 'pending')
@@ -59,8 +60,14 @@ export function buildStoreStats(orders, { days = 30, now = new Date() } = {}) {
     zoneCounts[zone] = (zoneCounts[zone] || 0) + 1
   }
 
+  const previousSales = {}
+  for (const order of previous.filter((o) => o.status === 'accepted')) {
+    for (const item of order.items || []) addToCurrencyMap(previousSales, item.currency, itemTotal(item))
+  }
+
   const created = list.map((o) => o.created_at)
   return {
+    trend: salesTrend(salesByCurrency, previousSales),
     total: list.length,
     pending: pending.length,
     accepted: accepted.length,

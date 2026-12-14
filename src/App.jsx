@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate, useParams } from 'react-router-dom'
+import { Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom'
 import { Suspense, useEffect } from 'react'
 import { lazyRetry } from '@/lib/lazyRetry'
 import { SubscriptionProvider } from '@/context/SubscriptionContext'
@@ -54,6 +54,12 @@ const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
 const MostradorPage = lazyRetry(() => import('@/pages/MostradorPage'))
 
 // El catálogo público se retiró: /catalogo/:slug redirige a la tienda.
+/** Enlaces antiguos (/mi-tienda, avisos ya guardados) → /sitio-web conservando ?tab=… */
+function LegacySitioWebRedirect() {
+  const { search } = useLocation()
+  return <Navigate to={`/sitio-web${search}`} replace />
+}
+
 function CatalogRedirect() {
   const { slug } = useParams()
   return <Navigate to={`/tienda/${slug}`} replace />
@@ -147,7 +153,8 @@ export default function App() {
                     </Route>
                     <Route path="/cuenta" element={<Navigate to="/cuenta/negocio" replace />} />
 
-                    <Route path="/mi-tienda" element={<MiTiendaPage />} />
+                    <Route path="/sitio-web" element={<MiTiendaPage />} />
+                    <Route path="/mi-tienda" element={<LegacySitioWebRedirect />} />
                     <Route path="/mostrador" element={<ProtectedRoute requiredPermission="pos.use" />}>
                       <Route index element={<MostradorPage />} />
                     </Route>

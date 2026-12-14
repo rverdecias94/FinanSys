@@ -79,3 +79,20 @@ describe('buildStoreStats', () => {
     expect(e).toMatchObject({ total: 0, acceptanceRate: null, sales: [], medianResponseMinutes: null, topProducts: [] })
   })
 })
+
+describe('tendencia frente al periodo anterior', () => {
+  const item = (price, qty = 1) => [{ product_name: 'Café', quantity: qty, unit_price: price, currency: 'CUP' }]
+  it('compara las ventas aceptadas con los mismos días anteriores', () => {
+    const orders = [
+      order({ id: 1, created_at: at(12, 9), updated_at: at(12, 9, 5), items: item(150) }), // actual
+      order({ id: 2, created_at: at(2, 9), updated_at: at(2, 9, 5), items: item(100) }), // anterior (7 d: 30 nov–6 dic)
+    ]
+    const s = buildStoreStats(orders, { days: 7, now: NOW })
+    expect(s.total).toBe(1) // el periodo anterior no cuenta en las cifras actuales
+    expect(s.trend).toEqual([{ currency: 'CUP', current: 150, previous: 100, pct: 0.5 }])
+  })
+  it('sin ventas antes no hay porcentaje', () => {
+    const s = buildStoreStats([order({ id: 1, created_at: at(12, 9), updated_at: at(12, 9, 5), items: item(80) })], { days: 7, now: NOW })
+    expect(s.trend[0]).toMatchObject({ currency: 'CUP', current: 80, previous: 0, pct: null })
+  })
+})

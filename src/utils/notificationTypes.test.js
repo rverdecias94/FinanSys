@@ -165,13 +165,14 @@ describe('canReceive*', () => {
 describe('resolveNotificationUrl', () => {
   it('pedidos de tienda con /mi-tienda abren la pestaña Pedidos (incluye avisos ya guardados)', () => {
     for (const type of ['store_order_new', 'store_order_shipping', 'store_order_decision']) {
-      expect(resolveNotificationUrl({ type, action_url: '/mi-tienda' })).toBe('/mi-tienda?tab=orders')
+      expect(resolveNotificationUrl({ type, action_url: '/mi-tienda' })).toBe('/sitio-web?tab=orders')
     }
   })
   it('respeta una URL ya específica y otros tipos', () => {
-    expect(resolveNotificationUrl({ type: 'store_order_new', action_url: '/mi-tienda?tab=orders' })).toBe('/mi-tienda?tab=orders')
+    expect(resolveNotificationUrl({ type: 'store_order_new', action_url: '/mi-tienda?tab=orders' })).toBe('/sitio-web?tab=orders')
+    expect(resolveNotificationUrl({ type: 'stock_low', action_url: '/mi-tienda?tab=products' })).toBe('/sitio-web?tab=products')
     expect(resolveNotificationUrl({ type: 'stock_out', action_url: '/almacen' })).toBe('/almacen')
-    expect(resolveNotificationUrl({ type: 'plan_cycle', action_url: '/mi-tienda' })).toBe('/mi-tienda')
+    expect(resolveNotificationUrl({ type: 'plan_cycle', action_url: '/mi-tienda' })).toBe('/sitio-web')
   })
   it('sin action_url devuelve null', () => {
     expect(resolveNotificationUrl({ type: 'store_order_new', action_url: null })).toBeNull()

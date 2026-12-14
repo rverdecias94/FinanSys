@@ -95,3 +95,36 @@ export function topN(map, n = 5) {
     .sort((a, b) => b.value - a.value || a.label.localeCompare(b.label))
     .slice(0, n)
 }
+
+/**
+ * Separa filas en «periodo actual» (últimos `days` días) y «periodo anterior» (los `days` previos).
+ * `getDate(row)` devuelve la fecha de la fila. Fuera de ambos rangos se descarta.
+ */
+export function splitByPeriod(rows, getDate, days, now = new Date()) {
+  const start = periodStart(days, now).getTime()
+  const prevStart = periodStart(days * 2, now).getTime()
+  const current = []
+  const previous = []
+  for (const row of Array.isArray(rows) ? rows : []) {
+    const t = new Date(getDate(row)).getTime()
+    if (!Number.isFinite(t)) continue
+    if (t >= start) current.push(row)
+    else if (t >= prevStart) previous.push(row)
+  }
+  return { current, previous }
+}
+
+/**
+ * Cambio de ventas frente al periodo anterior, por moneda.
+ * `pct` es null cuando antes no había ventas (no se puede calcular un porcentaje).
+ */
+export function salesTrend(currentMap, previousMap) {
+  const currencies = [...new Set([...Object.keys(currentMap || {}), ...Object.keys(previousMap || {})])]
+  return currencies
+    .map((currency) => {
+      const current = currentMap?.[currency] || 0
+      const previous = previousMap?.[currency] || 0
+      return { currency, current, previous, pct: previous > 0 ? (current - previous) / previous : null }
+    })
+    .sort((a, b) => b.current - a.current || a.currency.localeCompare(b.currency))
+}

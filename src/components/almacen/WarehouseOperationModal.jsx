@@ -281,7 +281,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                   <SelectValue placeholder="Selecciona motivo" />
                 </SelectTrigger>
                 <SelectContent>
-                  {reasons.map((r) => (
+                  {reasons.filter((r) => r.applies_to === 'adjustment' || r.applies_to === 'all').map((r) => (
                     <SelectItem key={r.code} value={r.code}>{r.label}</SelectItem>
                   ))}
                 </SelectContent>

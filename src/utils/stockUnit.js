@@ -19,6 +19,8 @@ export const STOCK_UNITS = [
   { value: 'parle', label: 'Parle', short: 'parle', plural: 'parles' },
   // Jaba: cajón/envase de varias piezas (cerveza, huevos…).
   { value: 'crate', label: 'Jaba', short: 'jaba', plural: 'jabas' },
+  // Guacal: cajón de madera o plástico para fruta, vegetales o botellas (término cubano).
+  { value: 'guacal', label: 'Guacal', short: 'guacal', plural: 'guacales' },
   { value: 'container', label: 'Contenedor', short: 'contenedor', plural: 'contenedores' },
 ]
 

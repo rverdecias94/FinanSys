@@ -5,12 +5,13 @@ import { Ban, Loader2, Receipt, ShoppingCart, TrendingUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { listPosSalesForStats } from '@/services/salesStats'
 import { buildPosStats } from '@/utils/posStats'
+import { exportStatsWorkbook, posStatsSheets, statsFilename } from '@/utils/statsExport'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import {
   HOUR_AXIS, dayAxis, dayLabel, hourLabel, peakHour, plural,
 } from '@/utils/statsLabels'
 import {
-  BarList, Columns, CurrencyLines, KpiCard, PeriodPicker, StatsCard,
+  BarList, Columns, CurrencyLines, KpiCard, StatsCard, StatsToolbar, TrendLines,
 } from '@/components/stats/StatsParts'
 
 /**
@@ -32,10 +33,20 @@ export default function PosStatsPanel({ businessId }) {
   )
   const peak = stats ? peakHour(stats.perHour) : null
 
+  const handleExport = () => {
+    if (!stats) return
+    exportStatsWorkbook(posStatsSheets(stats, { days }), statsFilename('mostrador', days))
+  }
+
   return (
     <div className="space-y-4">
-      <p className="text-sm text-muted-foreground">Ventas cobradas en el mostrador en los últimos {days} días.</p>
-      <PeriodPicker value={days} onChange={setDays} />
+      <StatsToolbar
+        description={`Ventas cobradas en el mostrador en los últimos ${days} días.`}
+        days={days}
+        onDays={setDays}
+        onExport={handleExport}
+        exportDisabled={!stats || stats.tickets === 0}
+      />
 
       {query.isLoading ? (
         <div className="flex h-40 items-center justify-center">
@@ -62,7 +73,12 @@ export default function PosStatsPanel({ businessId }) {
               hint={stats.voidedTickets > 0 ? 'No suman en las cifras' : 'Ninguna'}
             />
             <KpiCard icon={TrendingUp} label="Vendido" value={<CurrencyLines entries={stats.sales} />} />
-            <KpiCard icon={Receipt} label="Ticket promedio" value={<CurrencyLines entries={stats.sales} pick="average" />} />
+            <KpiCard
+              icon={TrendingUp}
+              label="Vs. periodo anterior"
+              value={<TrendLines entries={stats.trend} />}
+              hint={`Ventas vs los ${days} días anteriores. «Nuevo»: antes no había ventas.`}
+            />
           </div>
 
           <StatsCard title="Ventas por día" subtitle="Cuántos tickets se cobran cada día">

@@ -1,14 +1,10 @@
 /* eslint-disable react/prop-types */
 import { useMemo, useState } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
-import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { MovementModal } from './MovementModal'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
-import { usePermissions } from '@/context/PermissionContext'
 import { ResponsiveListing } from '@/components/common/ResponsiveListing'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
 import { listMovements } from '@/services/almacen'
@@ -18,19 +14,10 @@ export function MovementList({
   businessId,
   enabled = true,
   products = [],
-  onRefresh,
   online = true,
 }) {
-  const [modalOpen, setModalOpen] = useState(false)
   const [type, setType] = useState('all')
   const [productId, setProductId] = useState('all')
-  const { hasPermission } = usePermissions()
-  const queryClient = useQueryClient()
-
-  const handleOpenModal = () => {
-    onRefresh && onRefresh()
-    setModalOpen(true)
-  }
 
   const effectiveKey = businessId || userId
   const queryKey = useMemo(
@@ -108,9 +95,6 @@ export function MovementList({
             </SelectContent>
           </Select>
         </div>
-        {hasPermission('warehouse.move') && (
-          <Button onClick={handleOpenModal}>+ Movimiento rápido</Button>
-        )}
       </div>
 
       <ResponsiveListing
@@ -123,17 +107,6 @@ export function MovementList({
           ? 'No hay movimientos registrados'
           : 'Sin copia local de movimientos. Entra con conexión una vez para guardarla aquí.'}
         loadingMessage="Cargando movimientos..."
-      />
-
-      <MovementModal
-        open={modalOpen}
-        onOpenChange={setModalOpen}
-        products={products}
-        onSuccess={() => {
-          setModalOpen(false)
-          queryClient.invalidateQueries({ queryKey: ['warehouse'] })
-          onRefresh && onRefresh()
-        }}
       />
     </div>
   )

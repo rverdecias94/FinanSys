@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { ExportButton } from '@/components/common/ExportButton'
 import { STATS_PERIODS } from '@/utils/statsCommon'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 
@@ -33,6 +34,29 @@ export function PeriodPicker({ value, onChange }) {
   )
 }
 
+/**
+ * Barra superior igual en Sitio Web y Mostrador: descripción a la izquierda y, a la derecha,
+ * periodo (7/30/90 días) + descarga en Excel. En móvil se apila.
+ */
+export function StatsToolbar({ description, days, onDays, onExport, exportDisabled }) {
+  return (
+    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <p className="text-sm text-muted-foreground">{description}</p>
+      <div className="flex flex-wrap items-center gap-2">
+        <PeriodPicker value={days} onChange={onDays} />
+        <ExportButton
+          format="excel"
+          label="Excel"
+          onClick={onExport}
+          disabled={exportDisabled}
+          className="h-10 rounded-full px-3.5 coarse:h-11"
+          aria-label={`Descargar estadísticas de ${days} días en Excel`}
+        />
+      </div>
+    </div>
+  )
+}
+
 /** Tarjeta de cifra clave. `value` puede ser texto o varias líneas (una por moneda). */
 export function KpiCard({ label, value, hint, icon: Icon }) {
   return (
@@ -59,6 +83,34 @@ export function CurrencyLines({ entries, pick = 'value' }) {
           {formatCatalogPrice(e[pick], e.currency)}
         </div>
       ))}
+    </div>
+  )
+}
+
+/**
+ * Cambio de ventas frente al periodo anterior, una línea por moneda.
+ * Subida en verde con «+», bajada en rojo con «−» (el signo acompaña al color).
+ */
+export function TrendLines({ entries }) {
+  if (!entries?.length) return <span className="text-muted-foreground">—</span>
+  return (
+    <div className="space-y-0.5">
+      {entries.map((e) => {
+        let text = 'Nuevo'
+        let tone = 'text-muted-foreground'
+        if (e.pct != null) {
+          const rounded = Math.round(e.pct * 100)
+          if (rounded > 0) { text = `+${rounded} %`; tone = 'text-success' }
+          else if (rounded < 0) { text = `−${Math.abs(rounded)} %`; tone = 'text-destructive' }
+          else { text = '0 %' }
+        }
+        return (
+          <div key={e.currency} className="flex items-baseline gap-2 text-base font-bold sm:text-lg">
+            <span className="text-xs font-medium text-muted-foreground">{e.currency}</span>
+            <span className={cn('truncate', tone)}>{text}</span>
+          </div>
+        )
+      })}
     </div>
   )
 }

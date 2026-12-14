@@ -49,7 +49,6 @@ export const NAV_GROUPS = [
     mobileDescription: 'Reportes y copiloto',
     items: [
       { to: '/reportes', label: 'Reportes', icon: FileText, permission: 'reports.view', hint: 'Resúmenes del negocio' },
-      { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Sitio Web y Mostrador' },
       { to: '/herramientas', label: 'Copiloto', icon: Sparkles, permission: 'finanzas.view', hint: 'Ayuda inteligente' },
     ],
   },
@@ -68,13 +67,15 @@ export const NAV_GROUPS = [
   {
     id: 'tienda',
     label: 'Tienda',
-    mobileTo: '/mi-tienda',
+    mobileTo: '/sitio-web',
     mobileLabel: 'Tienda',
     mobileIcon: Store,
     mobileDescription: 'Sitio web y punto de venta Élite',
     items: [
-      { to: '/mi-tienda', label: 'Sitio Web', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
+      { to: '/sitio-web', label: 'Sitio Web', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
       { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
+      // Titular o quien administra (team.manage); la pestaña del Mostrador exige además finanzas.view.
+      { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Cómo se vende: Sitio Web y Mostrador' },
     ],
   },
   {

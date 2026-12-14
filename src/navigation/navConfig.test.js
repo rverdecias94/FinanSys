@@ -116,10 +116,13 @@ describe('grupo de una sola ruta', () => {
     expect(isSingleRouteGroup(group('notificaciones'), owner)).toBe(true)
   })
 
-  it('Tienda agrupa Sitio Web y Mostrador para el titular; un cajero solo ve el Mostrador', () => {
+  it('Tienda agrupa Sitio Web, Mostrador y Estadísticas; un cajero solo ve el Mostrador', () => {
     const owner = { isOwner: true, hasPermission: () => true }
     expect(group('mostrador')).toBeUndefined()
-    expect(visibleGroupItems(group('tienda'), owner).map((i) => i.label)).toEqual(['Sitio Web', 'Mostrador'])
+    expect(visibleGroupItems(group('tienda'), owner).map((i) => i.label)).toEqual(['Sitio Web', 'Mostrador', 'Estadísticas'])
+    // Un administrador (team.manage) no es titular: ve Mostrador y Estadísticas, no Sitio Web.
+    const admin = { isOwner: false, hasPermission: (c) => ['team.manage', 'pos.use'].includes(c) }
+    expect(visibleGroupItems(group('tienda'), admin).map((i) => i.to)).toEqual(['/mostrador', '/estadisticas'])
     expect(isSingleRouteGroup(group('tienda'), owner)).toBe(false)
     const cajero = { isOwner: false, hasPermission: (c) => c === 'pos.use' }
     expect(visibleGroupItems(group('tienda'), cajero).map((i) => i.to)).toEqual(['/mostrador'])

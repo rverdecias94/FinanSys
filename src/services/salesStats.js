@@ -17,7 +17,8 @@ export function isMissingStatsRpc(error) {
  */
 export async function listStoreOrdersForStats({ businessId, days, isOwner = true }) {
   if (!businessId) return { orders: [], truncated: false }
-  const from = periodStart(days).toISOString()
+  // Se piden 2× días: los días anteriores alimentan «frente al periodo anterior».
+  const from = periodStart(days * 2).toISOString()
   if (!isOwner) {
     const { data, error } = await supabase.rpc('get_store_orders_for_stats', { p_from: from })
     if (error) throw error
@@ -46,7 +47,7 @@ export async function listPosSalesForStats({ businessId, days }) {
     .eq('user_id', businessId)
     .eq('type', 'income')
     .eq('details->>source', 'mostrador')
-    .gte('date', periodStart(days).toISOString())
+    .gte('date', periodStart(days * 2).toISOString())
     .order('date', { ascending: false })
     .limit(STATS_ROW_LIMIT)
   if (error) throw error
