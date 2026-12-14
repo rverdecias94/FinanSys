@@ -31,6 +31,10 @@ import { supabase } from '@/config/supabase';
 import { notify, getSupabaseErrorMessage } from '@/services/notifications';
 import { ErrorBoundary } from '@/components/common/ErrorBoundary';
 import { registerPwaUpdate } from '@/offline/registerPwaUpdate';
+import { installDomMutationGuard } from '@/lib/domMutationGuard';
+
+// Antes de montar React: tolera nodos DOM tocados por el traductor/extensiones del navegador.
+installDomMutationGuard();
 
 // PWA: actualizar y recargar en cuanto haya versión nueva (solo en build/preview).
 registerPwaUpdate();

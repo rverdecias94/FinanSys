@@ -40,7 +40,7 @@ describe('hoja «Más»: flecha solo donde hay sub-menú', () => {
     window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
   })
 
-  it('las filas que navegan directo (Tienda, Notificaciones) no llevan flecha; Acceso y Cuenta sí', async () => {
+  it('las filas que navegan directo (Notificaciones) no llevan flecha; Tienda (Sitio Web + Mostrador), Acceso y Cuenta sí', async () => {
     const user = userEvent.setup()
     render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
     await user.click(screen.getByRole('button', { name: 'Más opciones' }))
@@ -48,8 +48,8 @@ describe('hoja «Más»: flecha solo donde hay sub-menú', () => {
     const rowOf = (label) => within(nav).getByText(label, { selector: 'span' }).closest('a,button')
 
     const hasChevron = (row) => row.querySelector('svg.lucide-chevron-right') !== null
-    expect(rowOf('Tienda').tagName).toBe('A')
-    expect(hasChevron(rowOf('Tienda'))).toBe(false)
+    expect(rowOf('Tienda').tagName).toBe('BUTTON')
+    expect(hasChevron(rowOf('Tienda'))).toBe(true)
     expect(rowOf('Avisos').getAttribute('href')).toBe('/notificaciones')
     expect(hasChevron(rowOf('Avisos'))).toBe(false)
     expect(rowOf('Acceso').tagName).toBe('BUTTON')

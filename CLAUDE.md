@@ -147,6 +147,13 @@
 - **UI:** Mi Tienda → Catálogo (`components/tienda/PreparedProducts.jsx`; lógica pura en `utils/preparedProducts.js`; unidades porción/taza/plato/vaso en `PREPARED_STOCK_UNITS`, fuera del selector de Almacén). Un elaborado en `products.is_for_sale=false` es «pausado».
 - Fuera de alcance: reinicio automático diario, mostrar siempre el número al cliente (la tienda muestra «Quedan N» solo cuando queda poco, como siempre), venta de elaborados desde el modal manual de Finanzas.
 
+## 5.12 Correcciones de uso (2026-12-13)
+- **Menú:** «Tienda» agrupa **Sitio Web** (`/mi-tienda`, antes «Mi Tienda», solo titular) y **Mostrador**; «Negocio» pasó a **Perfil de la Empresa** y «Personal» a **Plantilla y Nómina** (las rutas no cambian). Sidebar expandido = `clamp(240px, 20vw, 400px)`.
+- **Aviso de conexión sin salto:** `OfflineBanner` es una píldora `fixed` encima de la barra inferior en táctil (teléfono/tablet); solo en puntero fino (escritorio) sigue siendo franja en el flujo. No volver a meterlo en el flujo en táctil.
+- **Error «removeChild» (traductor del navegador/extensiones):** `index.html` con `lang="es" translate="no"` + `notranslate`, `lib/domMutationGuard.js` (parche de `removeChild/insertBefore`, instalado en `main.jsx`) y `ErrorBoundary` se recupera solo una vez por ventana de 15 s.
+- **Publicar tienda** se guarda al mover el interruptor (`saveStorePublished`, solo ese dato; exige enlace ya guardado). **Pedidos:** orden Pendientes · Aceptadas · No aceptadas · Todos; abre en «Pendientes».
+- **Borrar notificaciones leídas:** RPC `delete_read_notifications` (solo titular) en `20261216_notifications_delete_read.sql` — **PENDIENTE de aplicar** (sin ella la UI avisa «aún no está activa»).
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

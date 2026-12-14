@@ -252,7 +252,7 @@ export default function Contactos() {
         <CardContent className="flex flex-col gap-2 pt-4 text-sm text-muted-foreground sm:flex-row sm:items-center sm:justify-between">
           <span className="flex items-center gap-2">
             <Briefcase className="h-4 w-4 shrink-0 text-primary" aria-hidden />
-            Quien cobra sueldo va en <strong className="font-medium text-foreground">Personal</strong>, no aquí.
+            Quien cobra sueldo va en <strong className="font-medium text-foreground">Plantilla y Nómina</strong>, no aquí.
           </span>
           <Link to="/cuenta/personal" className="font-medium text-primary underline-offset-2 hover:underline">
             Abrir Personal

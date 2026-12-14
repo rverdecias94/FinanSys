@@ -8,6 +8,7 @@ import { usePermissions } from '@/context/PermissionContext'
 import { groupNotificationsByDay } from '@/utils/notificationTypes'
 import { playNotificationSound, unlockNotificationAudio } from '@/utils/notificationSound'
 import { NotificationItem } from './NotificationItem'
+import { DeleteReadNotifications } from './DeleteReadNotifications'
 
 function EmptyState() {
   return (
@@ -82,6 +83,8 @@ export function NotificationPanel({ onNavigate }) {
           Marcar todo leído
         </button>
       </div>
+
+      <DeleteReadNotifications className="border-b border-border/70 px-4 py-1" />
 
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 py-1.5">
         {loading ? (

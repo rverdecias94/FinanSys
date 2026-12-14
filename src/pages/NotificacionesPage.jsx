@@ -9,6 +9,7 @@ import { SectionSwitcher } from '@/components/navigation/SectionSwitcher'
 import { cn } from '@/lib/utils'
 import { NotificationItem } from '@/components/notifications/NotificationItem'
 import { NotificationPreferencesPanel } from '@/components/config/NotificationPreferencesPanel'
+import { DeleteReadNotifications } from '@/components/notifications/DeleteReadNotifications'
 import { useNotifications } from '@/context/NotificationsContext'
 import { useBusiness } from '@/context/BusinessContext'
 import { groupNotificationsByDay } from '@/utils/notificationTypes'
@@ -115,6 +116,8 @@ function InboxTab() {
           Marcar todo leído
         </Button>
       </div>
+
+      <DeleteReadNotifications />
 
       <div className="overflow-hidden rounded-xl border bg-card">
         {loading ? (

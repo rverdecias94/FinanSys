@@ -189,6 +189,25 @@ export async function saveStoreSettings({
   return data
 }
 
+/**
+ * Publica u oculta la tienda SIN tocar el resto del formulario (guardado automático del
+ * interruptor «Publicar tienda»). Exige un enlace ya guardado: sin él la tienda no tendría URL.
+ */
+export async function saveStorePublished({ businessId, published }) {
+  if (!businessId) throw new Error('No se pudo identificar el negocio')
+  const { data, error } = await supabase
+    .from('business_settings')
+    .upsert({
+      user_id: businessId,
+      catalog_enabled: Boolean(published),
+      store_enabled: Boolean(published),
+    }, { onConflict: 'user_id' })
+    .select(STORE_SETTINGS_COLUMNS)
+    .single()
+  if (error) throw error
+  return data
+}
+
 export async function uploadStoreBanner({ businessId, file }) {
   const ext = file.name.split('.').pop().toLowerCase()
   const path = `${businessId}/banner.${ext}`

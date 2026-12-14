@@ -12,6 +12,8 @@ import {
   countUnreadNotifications,
   markNotificationsRead,
   markAllNotificationsRead,
+  deleteReadNotifications,
+  isMissingNotificationsSchema,
 } from '@/services/notificationsCenter'
 import { isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound } from '@/utils/notificationSound'
 import { pickArrivals } from '@/utils/notificationArrivals'
@@ -167,6 +169,28 @@ export function NotificationsProvider({ children }) {
     onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
   })
 
+  // Borrar leídas: solo el titular (la bandeja es compartida). Quita de la vista al instante.
+  const deleteReadMutation = useMutation({
+    mutationFn: () => deleteReadNotifications(),
+    onMutate: () => {
+      queryClient.setQueryData(listKey, (old) => (old ? { ...old, items: old.items.filter((n) => !n.read) } : old))
+    },
+    onSuccess: (count) => {
+      notify.success(count === 1 ? 'Se borró 1 notificación leída' : `Se borraron ${count} notificaciones leídas`)
+    },
+    onError: (error) => {
+      notify.error(
+        isMissingNotificationsSchema(error)
+          ? 'Esta función aún no está activa en tu cuenta.'
+          : 'No se pudieron borrar las notificaciones. Inténtalo de nuevo.',
+      )
+    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['notifications'] }),
+  })
+  const deleteRead = deleteReadMutation.mutate
+  const canDeleteRead = Boolean(isOwner)
+  const readCount = useMemo(() => items.filter((n) => n.read).length, [items])
+
   const markRead = markReadMutation.mutate
   const markAllRead = markAllMutation.mutate
 
@@ -200,9 +224,13 @@ export function NotificationsProvider({ children }) {
       setPanelOpen,
       markRead,
       markAllRead,
+      deleteRead,
+      deletingRead: deleteReadMutation.isPending,
+      canDeleteRead,
+      readCount,
       openNotification,
     }),
-    [available, canReceive, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, panelOpen, markRead, markAllRead, openNotification],
+    [available, canReceive, listQuery.isLoading, items, unreadCount, realtimeOk, soundEnabled, setSoundEnabled, panelOpen, markRead, markAllRead, deleteRead, deleteReadMutation.isPending, canDeleteRead, readCount, openNotification],
   )
 
   return <NotificationsContext.Provider value={value}>{children}</NotificationsContext.Provider>
@@ -221,6 +249,10 @@ const FALLBACK = {
   setPanelOpen: () => {},
   markRead: () => {},
   markAllRead: () => {},
+  deleteRead: () => {},
+  deletingRead: false,
+  canDeleteRead: false,
+  readCount: 0,
   openNotification: () => {},
 }
 

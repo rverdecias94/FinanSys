@@ -66,23 +66,13 @@ export const NAV_GROUPS = [
   },
   {
     id: 'tienda',
-    label: 'Mi Tienda',
+    label: 'Tienda',
     mobileTo: '/mi-tienda',
     mobileLabel: 'Tienda',
     mobileIcon: Store,
-    mobileDescription: 'Tienda online Élite',
+    mobileDescription: 'Sitio web y punto de venta Élite',
     items: [
-      { to: '/mi-tienda', label: 'Mi Tienda', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
-    ],
-  },
-  {
-    id: 'mostrador',
-    label: 'Mostrador',
-    mobileTo: '/mostrador',
-    mobileLabel: 'Mostrador',
-    mobileIcon: ShoppingCart,
-    mobileDescription: 'Punto de venta Élite',
-    items: [
+      { to: '/mi-tienda', label: 'Sitio Web', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
       { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
     ],
   },
@@ -116,10 +106,10 @@ export const NAV_GROUPS = [
     mobileDescription: 'Plan, negocio y preferencias',
     items: [
       { to: '/cuenta/plan', label: 'Mi plan', icon: Crown, permission: 'config.view', ownerOnly: true, hint: 'Suscripción y límites' },
-      { to: '/cuenta/negocio', label: 'Negocio', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
+      { to: '/cuenta/negocio', label: 'Perfil de la Empresa', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
       { to: '/cuenta/monedas', label: 'Monedas', icon: Coins, permission: 'config.view', hint: 'Tasas y monedas activas' },
       { to: '/cuenta/apariencia', label: 'Apariencia', icon: Palette, permission: 'config.view', hint: 'Tema y formato' },
-      { to: '/cuenta/personal', label: 'Personal', icon: Briefcase, permission: 'config.view', hint: 'Plantilla y nómina (no es acceso al sistema)' },
+      { to: '/cuenta/personal', label: 'Plantilla y Nómina', icon: Briefcase, permission: 'config.view', hint: 'Empleados y sueldos (no es acceso al sistema)' },
     ],
   },
 ]

@@ -17,7 +17,7 @@ import { useBusiness } from '@/context/BusinessContext'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import {
-  getStoreSettings, listStoreOrders, saveStoreSettings,
+  getStoreSettings, listStoreOrders, saveStoreSettings, saveStorePublished,
   uploadStoreBanner, uploadProductImage,
   acceptStoreOrder, rejectStoreOrder, listStoreAccounts,
   listStoreZones, saveStoreZone, deleteStoreZone,
@@ -67,11 +67,12 @@ const ORDER_STATUS = {
   rejected: { label: 'No aceptada',  variant: 'destructive' },
 }
 
+// Pendientes primero (es lo que hay que atender) y «Todos» al final.
 const ORDER_FILTERS = [
-  { value: 'all', label: 'Todos' },
   { value: 'pending', label: 'Pendientes' },
   { value: 'accepted', label: 'Aceptadas' },
   { value: 'rejected', label: 'No aceptadas' },
+  { value: 'all', label: 'Todos' },
 ]
 
 // Total del pedido agrupado por moneda (no mezcla CUP y USD).
@@ -115,7 +116,7 @@ function EliteUpsell() {
       <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10">
         <Crown className="h-10 w-10 text-primary" aria-hidden="true" />
       </div>
-      <h2 className="text-2xl font-bold tracking-tight">Mi Tienda — plan Élite</h2>
+      <h2 className="text-2xl font-bold tracking-tight">Sitio Web — plan Élite</h2>
       <p className="mt-3 max-w-md text-muted-foreground">
         Crea una tienda online con fotos de productos, categorías, carrito y pedidos vía WhatsApp.
         Disponible en el plan <strong>Élite</strong>.
@@ -575,6 +576,32 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
     },
   })
 
+  // «Publicar tienda» se guarda solo al mover el interruptor (sin botón «Guardar cambios»).
+  // Solo toca ese dato: lo demás del formulario sigue pendiente hasta que lo guardes.
+  const publishMutation = useMutation({
+    mutationFn: (next) => saveStorePublished({ businessId, published: next }),
+    onSuccess: (data, next) => {
+      onSaved({ ...settings, ...data })
+      notify.success(next ? 'Tienda publicada' : 'Tienda oculta')
+    },
+    onError: (err, next) => {
+      setPublished(!next)
+      notify.error(getSupabaseErrorMessage(err))
+    },
+  })
+
+  const handlePublishedChange = (next) => {
+    if (publishMutation.isPending) return
+    if (next && !settings.catalog_slug) {
+      notify.error('Primero guarda el enlace de tu tienda', {
+        description: 'Escribe el enlace arriba y pulsa «Guardar cambios»; después podrás publicarla.',
+      })
+      return
+    }
+    setPublished(next)
+    publishMutation.mutate(next)
+  }
+
   const copyStoreUrl = async () => {
     if (!storeUrl) return
     try {
@@ -666,9 +693,15 @@ function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
               <Label htmlFor="store-published">Publicar tienda</Label>
               <p className="text-sm text-muted-foreground">
                 Cuando está activa, cualquiera con el enlace puede ver tu tienda y hacer pedidos.
+              Se guarda al instante.
               </p>
             </div>
-            <Switch id="store-published" checked={published} onCheckedChange={setPublished} />
+            <Switch
+              id="store-published"
+              checked={published}
+              onCheckedChange={handlePublishedChange}
+              disabled={publishMutation.isPending}
+            />
           </div>
 
           {published && !slug && (
@@ -1121,7 +1154,7 @@ function StoreOrders({ businessId }) {
   ) : null
 
   const [search, setSearch] = useState('')
-  const [statusFilter, setStatusFilter] = useState('all')
+  const [statusFilter, setStatusFilter] = useState('pending')
   const [expanded, setExpanded] = useState(() => new Set())
 
   const toggleExpanded = useCallback((id) => {
@@ -1239,7 +1272,11 @@ function StoreOrders({ businessId }) {
       {/* Lista de pedidos */}
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-dashed py-10 text-center text-sm text-muted-foreground">
-          No hay pedidos que coincidan con la búsqueda.
+          {search.trim()
+            ? 'No hay pedidos que coincidan con la búsqueda.'
+            : statusFilter === 'pending'
+              ? 'No tienes pedidos pendientes. ¡Todo al día!'
+              : 'No hay pedidos en esta lista.'}
         </div>
       ) : (
         <div className="divide-y rounded-xl border">
@@ -1743,7 +1780,7 @@ export default function MiTiendaPage() {
           <div className="rounded-lg bg-primary/10 p-2">
             <Store className="h-8 w-8 text-primary" aria-hidden="true" />
           </div>
-          Mi Tienda
+          Sitio Web
         </h1>
         {settings?.store_enabled && storeUrl && (
           <Button variant="outline" asChild>

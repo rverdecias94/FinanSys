@@ -2,8 +2,11 @@ import { Component } from 'react'
 import { AlertTriangle, RefreshCw, Home } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { isChunkLoadError } from '@/lib/lazyRetry'
+import { isDomMutationError } from '@/lib/domMutationGuard'
 
 const CHUNK_RELOAD_KEY = 'gestia.chunk.boundary.reload'
+const DOM_RETRY_KEY = 'gestia.dom.boundary.retry'
+const DOM_RETRY_WINDOW_MS = 15000
 
 /**
  * Límite de error global. Captura errores de render de cualquier parte del árbol
@@ -23,6 +26,21 @@ export class ErrorBoundary extends Component {
   componentDidCatch(error, info) {
     // Registro para depuración (no se expone nada técnico al usuario).
     console.error('ErrorBoundary capturó un error:', error, info)
+
+    // Nodo DOM tocado por el traductor/extensión del navegador: volver a pintar suele bastar,
+    // sin obligar a recargar. Una sola vez por ventana de 15 s para no entrar en bucle.
+    if (isDomMutationError(error)) {
+      try {
+        const last = Number(sessionStorage.getItem(DOM_RETRY_KEY) || 0)
+        if (Date.now() - last > DOM_RETRY_WINDOW_MS) {
+          sessionStorage.setItem(DOM_RETRY_KEY, String(Date.now()))
+          this.setState({ hasError: false, error: null })
+        }
+      } catch {
+        // sessionStorage bloqueado: se queda el fallback con sus botones.
+      }
+      return
+    }
 
     // Tras un deploy, chunks viejos 404: un reload suele bastar (una sola vez).
     if (!isChunkLoadError(error)) return

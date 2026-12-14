@@ -5,8 +5,48 @@ import { usePendingMutationsCount } from '@/hooks/usePendingMutationsCount'
 import { useOfflineCacheMeta } from '@/hooks/useOfflineCacheMeta'
 import { formatCacheAgeLabel } from '@/offline/cacheMeta'
 import { notify } from '@/services/notifications'
+import { cn } from '@/lib/utils'
 
 export const SYNC_TOAST_ID = 'gestia-sync-outbox'
+
+const TONES = {
+  warning: 'border-warning/50 lg:border-warning/30 lg:bg-warning/10 lg:coarse:border-warning/50',
+  success: 'border-success/50 lg:border-success/30 lg:bg-success/10 lg:coarse:border-success/50',
+  primary: 'border-primary/40 lg:border-primary/20 lg:bg-primary/5 lg:coarse:border-primary/40',
+}
+
+/**
+ * Contenedor del aviso de conexión.
+ * - Teléfono y tablet (táctil): píldora FLOTANTE (position: fixed) justo encima de la barra
+ *   inferior. No ocupa espacio en el flujo, así que al perder/recuperar la red NADA se mueve.
+ * - Escritorio (puntero fino): franja de ancho completo arriba, como siempre.
+ */
+function BannerShell({ tone, className, children }) {
+  return (
+    <div
+      className={cn(
+        'pointer-events-none fixed inset-x-0 bottom-[calc(var(--bottom-nav-clearance)-1.25rem)] z-30 flex justify-center px-4',
+        'lg:pointer-events-auto lg:static lg:z-auto lg:block lg:px-0',
+        'lg:coarse:pointer-events-none lg:coarse:fixed lg:coarse:bottom-4 lg:coarse:z-30 lg:coarse:flex lg:coarse:justify-center lg:coarse:px-4',
+      )}
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className={cn(
+          'pointer-events-auto flex max-w-md items-center justify-center gap-2 rounded-2xl border bg-card px-3.5 py-2 text-center text-xs text-foreground shadow-lg',
+          'motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2 motion-safe:duration-200',
+          'lg:w-full lg:max-w-none lg:rounded-none lg:border-x-0 lg:border-t-0 lg:bg-transparent lg:py-1.5 lg:text-sm lg:shadow-none',
+          'lg:coarse:w-auto lg:coarse:max-w-md lg:coarse:rounded-2xl lg:coarse:border lg:coarse:bg-card lg:coarse:py-2 lg:coarse:text-xs lg:coarse:shadow-lg',
+          TONES[tone],
+          className,
+        )}
+      >
+        {children}
+      </div>
+    </div>
+  )
+}
 
 /**
  * Banner global de conexión (Capa B/C):
@@ -85,46 +125,34 @@ export function OfflineBanner() {
       message = 'Sin conexión · aún no hay copia local de tus datos en este dispositivo'
     }
     return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex items-center justify-center gap-2 border-b border-warning/30 bg-warning/10 px-3 py-1.5 text-center text-xs text-foreground sm:text-sm"
-      >
+      <BannerShell tone="warning">
         <WifiOff className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         <span>{message}</span>
-      </div>
+      </BannerShell>
     )
   }
 
   if (reconnectedFlash) {
     return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex items-center justify-center gap-2 border-b border-success/30 bg-success/10 px-3 py-1.5 text-center text-xs text-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:duration-200 sm:text-sm"
-      >
+      <BannerShell tone="success">
         <Wifi className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
         <span>
           {pending > 0
             ? 'Vuelves a tener conexión · sincronizando lo pendiente…'
             : 'Vuelves a tener conexión'}
         </span>
-      </div>
+      </BannerShell>
     )
   }
 
   if (pending > 0) {
     return (
-      <div
-        role="status"
-        aria-live="polite"
-        className="flex items-center justify-center gap-2 border-b border-primary/20 bg-primary/5 px-3 py-1.5 text-center text-xs text-foreground sm:text-sm"
-      >
+      <BannerShell tone="primary">
         <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-primary" aria-hidden="true" />
         <span>
           Sincronizando {pending} operaci{pending === 1 ? 'ón' : 'ones'}…
         </span>
-      </div>
+      </BannerShell>
     )
   }
 

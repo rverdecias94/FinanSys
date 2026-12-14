@@ -608,20 +608,36 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             </div>
           </details>
 
-          <DialogFooter className="flex justify-between items-center sm:justify-between w-full mt-6">
+          {/* Móvil: Guardar a todo el ancho, debajo Cancelar y Eliminar en una fila de igual tamaño.
+              Desktop: Eliminar a la izquierda; Cancelar y Guardar a la derecha. */}
+          <DialogFooter className="mt-6 grid w-full grid-cols-2 gap-2 space-x-0 sm:flex sm:items-center sm:justify-between sm:gap-3">
+            <Button
+              type="submit"
+              className="col-span-2 w-full sm:order-3 sm:w-auto"
+              loading={loading || createMutation.isPending || updateMutation.isPending}
+            >
+              {loading || createMutation.isPending || updateMutation.isPending ? 'Guardando...' : 'Guardar'}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className={`w-full sm:order-2 sm:ml-auto sm:w-auto ${product && hasPermission('warehouse.delete') ? '' : 'col-span-2'}`}
+              onClick={() => onOpenChange(false)}
+              disabled={loading || updateMutation.isPending}
+            >
+              Cancelar
+            </Button>
             {product && hasPermission('warehouse.delete') ? (
-              <Button type="button" variant="destructive" onClick={() => setConfirmOpen(true)} disabled={loading || updateMutation.isPending}>
+              <Button
+                type="button"
+                variant="destructive"
+                className="w-full sm:order-1 sm:w-auto"
+                onClick={() => setConfirmOpen(true)}
+                disabled={loading || updateMutation.isPending}
+              >
                 Eliminar
               </Button>
-            ) : <div />}
-            <div className="flex gap-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} disabled={loading || updateMutation.isPending}>
-                Cancelar
-              </Button>
-              <Button type="submit" loading={loading || createMutation.isPending || updateMutation.isPending}>
-                {loading || createMutation.isPending || updateMutation.isPending ? 'Guardando...' : 'Guardar'}
-              </Button>
-            </div>
+            ) : null}
           </DialogFooter>
         </form>
       </DialogContent>

@@ -65,6 +65,17 @@ export async function markAllNotificationsRead({ businessId } = {}) {
   if (error) throw error
 }
 
+/**
+ * Borra las notificaciones leídas del negocio (solo el titular; RPC `delete_read_notifications`).
+ * Devuelve cuántas borró. Si la función aún no existe en la base, lanza un error con `code`
+ * reconocible por `isMissingNotificationsSchema`.
+ */
+export async function deleteReadNotifications() {
+  const { data, error } = await supabase.rpc('delete_read_notifications')
+  if (error) throw error
+  return Number(data) || 0
+}
+
 /** `{ types: { tipo: boolean } }`. Sin fila → objeto vacío (rigen los defaults del catálogo). */
 export async function getNotificationPreferences({ businessId } = {}) {
   if (!businessId) return { types: {} }

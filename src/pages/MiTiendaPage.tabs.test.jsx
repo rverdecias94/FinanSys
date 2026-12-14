@@ -30,6 +30,7 @@ vi.mock('@/services/store', () => ({
   listStoreAccounts: vi.fn().mockResolvedValue([]),
   listStoreZones: vi.fn().mockResolvedValue([]),
   saveStoreSettings: vi.fn(),
+  saveStorePublished: vi.fn(),
   uploadStoreBanner: vi.fn(),
   uploadProductImage: vi.fn(),
   acceptStoreOrder: vi.fn(),

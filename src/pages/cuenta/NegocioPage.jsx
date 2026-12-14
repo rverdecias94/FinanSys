@@ -20,7 +20,7 @@ export default function NegocioPage() {
   }, [hash])
 
   return (
-    <CuentaPageShell title="Negocio" icon={Building2}>
+    <CuentaPageShell title="Perfil de la Empresa" icon={Building2}>
       <NegocioSettingsPanel />
     </CuentaPageShell>
   )

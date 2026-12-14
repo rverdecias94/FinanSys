@@ -38,4 +38,27 @@ describe('ErrorBoundary', () => {
     expect(screen.getByText('Contenido normal')).toBeInTheDocument()
     expect(screen.queryByText('Algo salió mal')).not.toBeInTheDocument()
   })
+
+  it('ante un error de nodo DOM (traductor del navegador) se recupera solo una vez', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    sessionStorage.removeItem('gestia.dom.boundary.retry')
+    let fallos = 0
+    function UnaVez() {
+      if (fallos === 0) {
+        fallos += 1
+        throw new Error("Failed to execute 'removeChild' on 'Node': The node to be removed is not a child of this node.")
+      }
+      return <p>Recuperado</p>
+    }
+
+    render(
+      <ErrorBoundary>
+        <UnaVez />
+      </ErrorBoundary>
+    )
+
+    expect(screen.getByText('Recuperado')).toBeInTheDocument()
+    expect(screen.queryByText('Algo salió mal')).not.toBeInTheDocument()
+    spy.mockRestore()
+  })
 })

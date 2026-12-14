@@ -424,7 +424,7 @@ function SidebarLayoutContent() {
   const layout = (
     <TooltipProvider>
       <div
-        className={`h-dvh bg-background lg:grid lg:overflow-hidden transition-[grid-template-columns] duration-300 ease-out ${collapsed ? 'lg:grid-cols-[72px_1fr]' : 'lg:grid-cols-[240px_1fr]'
+        className={`h-dvh bg-background lg:grid lg:overflow-hidden transition-[grid-template-columns] duration-300 ease-out ${collapsed ? 'lg:grid-cols-[72px_1fr]' : 'lg:grid-cols-[clamp(240px,20vw,400px)_1fr]'
           }`}
       >
         {/* Sidebar solo desktop: en móvil la navegación es bottom nav + chips */}

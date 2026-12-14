@@ -282,7 +282,7 @@ export default function Dashboard() {
   const quickLinks = [
     { title: 'Finanzas', icon: <DollarSign className="h-7 w-7 mb-2 text-primary" />, description: 'Ingresos y gastos', to: '/finanzas' },
     { title: 'Almacén', icon: <Package className="h-7 w-7 mb-2 text-primary" />, description: 'Control de inventario', to: '/almacen' },
-    { title: 'Negocio', icon: <Settings className="h-7 w-7 mb-2 text-primary" />, description: 'Ajustes de tu cuenta', to: '/cuenta/negocio' },
+    { title: 'Perfil de la Empresa', icon: <Settings className="h-7 w-7 mb-2 text-primary" />, description: 'Ajustes de tu cuenta', to: '/cuenta/negocio' },
   ]
 
   const onboardingSteps = [

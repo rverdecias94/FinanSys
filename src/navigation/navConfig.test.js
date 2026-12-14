@@ -111,10 +111,19 @@ describe('anyPermission', () => {
 })
 
 describe('grupo de una sola ruta', () => {
-  it('Mi Tienda y Notificaciones son de una sola ruta para el titular', () => {
+  it('Notificaciones es de una sola ruta para el titular', () => {
     const owner = { isOwner: true, hasPermission: () => true }
-    expect(isSingleRouteGroup(group('tienda'), owner)).toBe(true)
     expect(isSingleRouteGroup(group('notificaciones'), owner)).toBe(true)
+  })
+
+  it('Tienda agrupa Sitio Web y Mostrador para el titular; un cajero solo ve el Mostrador', () => {
+    const owner = { isOwner: true, hasPermission: () => true }
+    expect(group('mostrador')).toBeUndefined()
+    expect(visibleGroupItems(group('tienda'), owner).map((i) => i.label)).toEqual(['Sitio Web', 'Mostrador'])
+    expect(isSingleRouteGroup(group('tienda'), owner)).toBe(false)
+    const cajero = { isOwner: false, hasPermission: (c) => c === 'pos.use' }
+    expect(visibleGroupItems(group('tienda'), cajero).map((i) => i.to)).toEqual(['/mostrador'])
+    expect(isSingleRouteGroup(group('tienda'), cajero)).toBe(true)
   })
 
   it('Dinero tiene varias rutas, pero con permisos parciales puede quedar en una sola', () => {
