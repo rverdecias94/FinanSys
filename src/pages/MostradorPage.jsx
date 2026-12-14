@@ -3,7 +3,7 @@ import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Banknote, Camera, CheckCircle2, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
-  Search, ShoppingCart, Trash2, UserRound, WifiOff, X,
+  Pencil, Search, ShoppingCart, Trash2, UserRound, WifiOff, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -25,6 +25,7 @@ import { markOffline } from '@/offline/networkGuard'
 import { useSubscription } from '@/context/SubscriptionContext'
 import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import PosFailedSales from '@/components/mostrador/PosFailedSales'
+import WeightDialog from '@/components/mostrador/WeightDialog'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
 import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
@@ -33,7 +34,8 @@ import { getPosContext } from '@/services/store'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
   buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
-  findProductByCode, isCrossPayment, maxQty, setLineQty, totalsByCurrency,
+  findProductByCode, formatLineQty, formatQty, isCrossPayment, isMeasureProduct, maxQty, setLineQty,
+  ticketItemCount, totalsByCurrency,
 } from '@/utils/posTicket'
 import {
   buildReceipt, downloadPosReceiptPdf, receiptFolio, receiptText, whatsappShareUrl,
@@ -90,7 +92,7 @@ function ProductTile({ product, inTicket, onAdd }) {
           </span>
         ) : low != null && (
           <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
-            {low === 1 ? 'Última unidad' : `Quedan ${low}`}
+            {isMeasureProduct(product) ? `Quedan ${formatQty(low, product)}` : low === 1 ? 'Última unidad' : `Quedan ${low}`}
           </span>
         )}
       </div>
@@ -101,7 +103,7 @@ function ProductTile({ product, inTicket, onAdd }) {
       </p>
       {inTicket > 0 && (
         <span className="absolute -right-1.5 -top-2 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold tabular-nums text-primary-foreground shadow-sm">
-          ×{inTicket}
+          {isMeasureProduct(product) ? formatQty(inTicket, product) : `×${inTicket}`}
         </span>
       )}
     </button>
@@ -215,11 +217,11 @@ function CustomerPicker({ businessId, customer, onChange }) {
 /* ── Ticket ───────────────────────────────────────────────────────────── */
 
 function TicketPanel({
-  lines, totals, onQty, onClear, businessId,
+  lines, totals, onQty, onWeight, onClear, businessId,
   customer, onCustomer, canPickCustomer, note, onNote,
   panelRef, onCheckout,
 }) {
-  const count = lines.reduce((n, l) => n + l.quantity, 0)
+  const count = ticketItemCount(lines)
   return (
     <Card ref={panelRef} className="flex flex-col scroll-mt-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)]">
       <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
@@ -266,12 +268,24 @@ function TicketPanel({
                     </button>
                   </div>
                   <div className="flex items-center justify-between gap-2">
-                    <Stepper
-                      quantity={line.quantity}
-                      max={maxQty(line.product)}
-                      ariaName={line.name}
-                      onChange={(q) => onQty(line.product, q)}
-                    />
+                    {isMeasureProduct(line.product) ? (
+                      <button
+                        type="button"
+                        onClick={() => onWeight(line.product)}
+                        aria-label={`Cambiar la cantidad de ${line.name}`}
+                        className="inline-flex h-9 items-center gap-1.5 rounded-lg border bg-background px-3 text-sm font-semibold tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      >
+                        {formatLineQty(line)}
+                        <Pencil className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <Stepper
+                        quantity={line.quantity}
+                        max={maxQty(line.product)}
+                        ariaName={line.name}
+                        onChange={(q) => onQty(line.product, q)}
+                      />
+                    )}
                     <span className="text-sm font-bold tabular-nums">{formatCatalogPrice(line.amount, line.currency)}</span>
                   </div>
                 </li>
@@ -711,7 +725,7 @@ function ReceiptDialog({ receipt, onClose }) {
               <span className="min-w-0">
                 <span className="line-clamp-2 font-medium">{l.name}</span>
                 <span className="text-xs tabular-nums text-muted-foreground">
-                  {l.quantity} × {formatCatalogPrice(l.unit_price, l.currency)}
+                  {formatLineQty(l)} × {formatCatalogPrice(l.unit_price, l.currency)}
                 </span>
               </span>
               <span className="shrink-0 font-semibold tabular-nums">{formatCatalogPrice(l.amount, l.currency)}</span>
@@ -784,6 +798,7 @@ export default function MostradorPage() {
   const [shiftOpen, setShiftOpen] = useState(false)
   const scanRef = useRef(null)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [weightFor, setWeightFor] = useState(null) // producto a granel cuya cantidad se está pidiendo
 
   // Pistola lectora: el cursor vive siempre en «Escanear código». Con ratón/teclado se enfoca al
   // entrar; y si la pistola «teclea» con el foco en otro lado (sin un campo ni diálogo abierto),
@@ -853,9 +868,17 @@ export default function MostradorPage() {
 
   const setQty = (product, qty) => setCart((prev) => setLineQty(prev, product, qty))
 
+  const confirmWeight = (product, qty) => {
+    setQty(product, qty)
+    setWeightFor(null)
+    if (window.matchMedia?.('(pointer: fine)').matches) scanRef.current?.focus()
+  }
+
   const addProduct = (product) => {
     const max = maxQty(product)
     if (max <= 0) { notify.error(`${product.name} está agotado`); return false }
+    // A granel (kg, lb, litro): se pide el peso en una ventanita; no se suma de 1 en 1.
+    if (isMeasureProduct(product)) { setWeightFor(product); return false }
     if ((qtyById[product.id] || 0) >= max) {
       notify.info(`Ya añadiste todo el stock de ${product.name}`)
       return false
@@ -930,7 +953,7 @@ export default function MostradorPage() {
         // Detalle legible del ticket para la bandeja de ventas rechazadas (no lo usa la RPC).
         ticket: {
           lines: lines.map((l) => ({
-            name: l.name, quantity: l.quantity, unit_price: l.unit_price, currency: l.currency, amount: l.amount,
+            name: l.name, quantity: l.quantity, stock_unit: l.stock_unit, unit_price: l.unit_price, currency: l.currency, amount: l.amount,
           })),
           totals,
         },
@@ -1042,7 +1065,7 @@ export default function MostradorPage() {
             onClick={() => ticketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
           >
             <Receipt className="h-4 w-4" aria-hidden="true" />
-            Ver ticket · {lines.reduce((n, l) => n + l.quantity, 0)}
+            Ver ticket · {ticketItemCount(lines)}
           </Button>
         )}
         </div>
@@ -1147,6 +1170,7 @@ export default function MostradorPage() {
           lines={lines}
           totals={totals}
           onQty={setQty}
+          onWeight={setWeightFor}
           onClear={clearTicket}
           businessId={businessId}
           customer={customer}
@@ -1170,6 +1194,12 @@ export default function MostradorPage() {
         fx={fxForCheckout}
         onClose={() => setCheckout(null)}
         onConfirm={confirmPayment}
+      />
+      <WeightDialog
+        product={weightFor}
+        current={weightFor ? qtyById[weightFor.id] || 0 : 0}
+        onClose={() => setWeightFor(null)}
+        onConfirm={confirmWeight}
       />
       <BarcodeScannerDialog
         open={cameraOpen}

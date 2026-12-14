@@ -1,6 +1,7 @@
 // Comprobante del POS de mostrador (Fase 3): modelo, texto para WhatsApp y PDF tipo ticket.
 import { format } from 'date-fns'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
+import { formatLineQty } from '@/utils/posTicket'
 
 // Modelo del comprobante a partir de lo cobrado (la respuesta de la RPC + el ticket).
 // `paid` = { [moneda]: { received, change } }.
@@ -18,6 +19,7 @@ export function buildReceipt({
     lines: lines.map((l) => ({
       name: l.name,
       quantity: l.quantity,
+      stock_unit: l.stock_unit,
       unit_price: l.unit_price,
       currency: l.currency,
       amount: l.amount,
@@ -54,7 +56,7 @@ export function receiptText(r) {
   if (r.customerName) out.push(`Cliente: ${r.customerName}`)
   out.push('')
   for (const l of r.lines) {
-    out.push(`${l.quantity} × ${l.name} — ${formatCatalogPrice(l.amount, l.currency)}`)
+    out.push(`${formatLineQty(l)} × ${l.name} — ${formatCatalogPrice(l.amount, l.currency)}`)
   }
   out.push('')
   for (const t of r.totals) {
@@ -91,7 +93,7 @@ export async function downloadPosReceiptPdf(r) {
 
   const rows = r.lines.map((l) => ({
     name: wrap(l.name, W - 2 * M),
-    detail: `${l.quantity} × ${formatCatalogPrice(l.unit_price, l.currency)}`,
+    detail: `${formatLineQty(l)} × ${formatCatalogPrice(l.unit_price, l.currency)}`,
     amount: formatCatalogPrice(l.amount, l.currency),
   }))
   const pendingLines = r.pending ? wrap(PENDING_NOTE, W - 2 * M) : []

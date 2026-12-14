@@ -2,9 +2,11 @@
 // validar el stock en el servidor, así que el catálogo en caché se descuenta aquí para que el
 // cajero no venda dos veces lo mismo; al sincronizar, el refetch de `pos-context` trae lo real.
 
+import { formatLineQty } from '@/utils/posTicket'
+
 /** Resumen legible de la venta, viaja en las variables para poder explicar un fallo al sincronizar. */
 export function buildPosSaleSummary(lines = [], totals = []) {
-  const items = lines.map((l) => `${l.quantity} × ${l.name}`).join(', ')
+  const items = lines.map((l) => `${formatLineQty(l)} × ${l.name}`).join(', ')
   const total = totals.map((t) => `${Number(t.amount).toFixed(2)} ${t.currency}`).join(' + ')
   return total ? `${items} (${total})` : items
 }

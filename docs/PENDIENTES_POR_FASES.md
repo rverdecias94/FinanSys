@@ -77,9 +77,9 @@ Lo único realmente pendiente, ordenado por prioridad.
 - ✅ **Cupo al anular ventas** (2026-12-14, `20261224_reverse_sale_restores_quota.sql`, aplicada en prod): `reverse_sale`
   devuelve el cupo de las ventas de Mostrador y tienda web (`LEAST(cupo + cant, stock)`, solo productos con cupo).
   Reponer stock sigue sin subir el cupo (decisión de diseño). Las ventas manuales de Finanzas no tocan el cupo.
-- 🟠 **Unidades a granel — falta vender fracciones:** kg, lb y litro ya existen (2026-12-14, medidas con decimales en
-  Almacén). Mostrador y tienda web venden en enteros (`posTicket.js` `Math.floor`, `Stepper`, `storeStock.js`):
-  hay que diseñar con Roberto cómo se teclea la cantidad (0.5 kg) y el redondeo de importes. «Porción» ya existe en elaborados.
+- ✅ **Unidades a granel en el Mostrador** (2026-12-14): kg, lb y litro con decimales en Almacén y venta por peso en el
+  Mostrador (`WeightDialog`, solo por cantidad). 🟠 **Falta la tienda web:** sigue vendiendo en enteros (`Stepper`,
+  `utils/storeStock.js`); hacerlo con el mismo criterio cuando algún negocio lo pida.
 - ⚪ **Pedidos de tienda >200:** `listStoreOrders` tiene tope de 200 recientes (hoy hay 8 en total).
   Paginar en servidor solo si algún negocio se acerca.
 - ⚪ **Tablet:** por debajo de 1024 px barra inferior; desde 1024 px menú lateral. Se decidió dejarlo.

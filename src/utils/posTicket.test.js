@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildCounterSaleArgs, buildLines, crossPayment, defaultAccountId, exactTender, findProductByCode,
-  isCrossPayment, maxQty, setLineQty, ticketTotalCup, totalsByCurrency,
+  formatLineQty, formatQty, isCrossPayment, isMeasureProduct, maxQty, setLineQty, ticketItemCount,
+  ticketTotalCup, totalsByCurrency,
 } from './posTicket'
 
 const products = [
@@ -10,6 +11,62 @@ const products = [
   { id: 3, name: 'Pan de gloria', unit_price: 5, currency: 'USD', stock: 0, barcode: null, sku: null },
   { id: 4, name: 'Agua', unit_price: 50, currency: 'CUP', stock: 4, barcode: null, sku: null },
 ]
+
+describe('posTicket: venta por peso (kg, lb, litro)', () => {
+  const arroz = { id: 10, name: 'Arroz', unit_price: 2.19, currency: 'USD', stock: 12.5, stock_unit: 'kg' }
+  const aceite = { id: 11, name: 'Aceite', unit_price: 3, currency: 'USD', stock: 4.0004, stock_unit: 'liter' }
+  const caja = { id: 12, name: 'Galletas', unit_price: 10, currency: 'USD', stock: 7.9, stock_unit: 'box' }
+
+  it('reconoce las medidas y solo ellas admiten decimales', () => {
+    expect(isMeasureProduct(arroz)).toBe(true)
+    expect(isMeasureProduct(caja)).toBe(false)
+    expect(isMeasureProduct({ stock_unit: 'unit' })).toBe(false)
+    expect(maxQty(arroz)).toBe(12.5)
+    expect(maxQty(aceite)).toBe(4) // 3 decimales, hacia abajo
+    expect(maxQty(caja)).toBe(7) // lo de siempre: entero
+    expect(setLineQty({}, arroz, 0.73)).toEqual({ 10: 0.73 })
+    expect(setLineQty({}, arroz, '2.5')).toEqual({ 10: 2.5 })
+    expect(setLineQty({}, caja, 2.7)).toEqual({ 12: 2 })
+  })
+
+  it('se puede vender el stock exacto y no más; redondea a 3 decimales; 0 quita la línea', () => {
+    expect(setLineQty({}, arroz, 12.5)).toEqual({ 10: 12.5 })
+    expect(setLineQty({}, arroz, 99)).toEqual({ 10: 12.5 })
+    expect(setLineQty({}, arroz, 0.7349)).toEqual({ 10: 0.735 })
+    expect(setLineQty({ 10: 2 }, arroz, 0)).toEqual({})
+    expect(setLineQty({}, arroz, -1)).toEqual({})
+    expect(setLineQty({}, arroz, 0.0004)).toEqual({})
+  })
+
+  it('el total por moneda se redondea una vez a 2 decimales (como el servidor)', () => {
+    const lines = buildLines({ 10: 0.733 }, [arroz]) // 0.733 × 2.19 = 1.60527
+    expect(lines[0].quantity).toBe(0.733)
+    expect(lines[0].stock_unit).toBe('kg')
+    expect(totalsByCurrency(lines)).toEqual([{ currency: 'USD', amount: 1.61 }])
+    const mixed = buildLines({ 10: 0.5, 12: 2 }, [arroz, caja]) // 1.095 + 20
+    expect(totalsByCurrency(mixed)).toEqual([{ currency: 'USD', amount: 21.1 }])
+  })
+
+  it('formatea la cantidad con su unidad y cuenta cada línea a granel como 1 artículo', () => {
+    expect(formatQty(2.5, arroz)).toBe('2.5 kg')
+    expect(formatQty(1, arroz)).toBe('1 kg')
+    expect(formatQty(0.125, aceite)).toBe('0.125 litro')
+    expect(formatQty(3, caja)).toBe('3')
+    const lines = buildLines({ 10: 2.5, 12: 3 }, [arroz, caja])
+    expect(formatLineQty(lines[0])).toBe('2.5 kg')
+    expect(formatLineQty(lines[1])).toBe('3')
+    expect(ticketItemCount(lines)).toBe(4)
+  })
+
+  it('la RPC recibe la cantidad decimal tal cual', () => {
+    const lines = buildLines({ 10: 0.733 }, [arroz])
+    const args = buildCounterSaleArgs({
+      lines, customer: null, note: '', method: 'cash', label: '', received: {}, accountOverride: {},
+      localDate: '2026-12-14', clientUuid: 'u1',
+    })
+    expect(args.p_items ?? args.items).toEqual([expect.objectContaining({ product_id: 10, quantity: 0.733 })])
+  })
+})
 
 describe('posTicket', () => {
   it('limita la cantidad al stock y quita en 0', () => {

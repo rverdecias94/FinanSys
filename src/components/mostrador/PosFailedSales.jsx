@@ -11,6 +11,7 @@ import { retryFailedPosSale } from '@/offline/posFailedRetry'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { isNetworkError } from '@/offline/isNetworkError'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
+import { formatLineQty } from '@/utils/posTicket'
 
 function formatWhen(iso) {
   const d = new Date(iso)
@@ -36,7 +37,7 @@ function FailedRow({ sale, online, busy, onRetry, onDiscard }) {
         <ul className="space-y-0.5 text-sm text-muted-foreground">
           {sale.lines.map((l, i) => (
             <li key={i} className="flex min-w-0 justify-between gap-3">
-              <span className="min-w-0 truncate">{l.quantity} × {l.name}</span>
+              <span className="min-w-0 truncate">{formatLineQty(l)} × {l.name}</span>
               <span className="shrink-0 tabular-nums">{formatCatalogPrice(l.amount, l.currency)}</span>
             </li>
           ))}

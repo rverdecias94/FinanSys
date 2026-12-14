@@ -1,16 +1,44 @@
 // Lógica pura del ticket del mostrador (Fase 2). Sin Supabase ni React:
 // el estado del ticket es `{ [productId]: cantidad }` (molde del carrito de la tienda).
 
-// Cantidad máxima vendible de un producto = su stock disponible (entero, ≥ 0).
+import { isMeasureUnit, stockUnitShort } from '@/utils/stockUnit'
+
+// Productos a granel (kg, lb, litro): se venden por peso/volumen con hasta 3 decimales.
+export const isMeasureProduct = (product) => isMeasureUnit(product?.stock_unit)
+
+// Cantidad de una línea ajustada a su unidad: decimales (3) en medidas, entero en el resto.
+function normalizeQty(product, qty) {
+  const n = Number(qty) || 0
+  return isMeasureProduct(product) ? Math.round(n * 1000) / 1000 : Math.floor(n)
+}
+
+// Cantidad máxima vendible de un producto = su stock disponible (≥ 0): entero, o con
+// 3 decimales (hacia abajo) si se cuenta en kg, lb o litro.
 export function maxQty(product) {
-  const stock = Math.floor(Number(product?.stock))
-  return Number.isFinite(stock) && stock > 0 ? stock : 0
+  const stock = Number(product?.stock)
+  if (!Number.isFinite(stock) || stock <= 0) return 0
+  return isMeasureProduct(product) ? Math.floor(stock * 1000 + 1e-9) / 1000 : Math.floor(stock)
+}
+
+// Cantidad para mostrar: «3» o, en medidas, «2.5 kg» (hasta 3 decimales, sin ceros de más).
+export function formatQty(quantity, product) {
+  const n = Number(quantity) || 0
+  if (!isMeasureProduct(product)) return String(n)
+  return `${Number(n.toFixed(3))} ${stockUnitShort(product.stock_unit)}`
+}
+
+// Cantidad de una línea del ticket/comprobante (lleva su `stock_unit`).
+export const formatLineQty = (line) => formatQty(line?.quantity, line)
+
+// «Artículos» del ticket: unidades sueltas suman su cantidad; una línea a granel cuenta 1.
+export function ticketItemCount(lines) {
+  return lines.reduce((n, l) => n + (isMeasureProduct(l) ? 1 : l.quantity), 0)
 }
 
 // Fija la cantidad de un producto en el ticket, acotada a [0, stock]. 0 = quitar la línea.
 export function setLineQty(cart, product, qty) {
   const next = { ...cart }
-  const clamped = Math.min(maxQty(product), Math.max(0, Math.floor(Number(qty) || 0)))
+  const clamped = Math.min(maxQty(product), Math.max(0, normalizeQty(product, qty)))
   if (clamped <= 0) delete next[product.id]
   else next[product.id] = clamped
   return next
@@ -45,7 +73,10 @@ export function buildLines(cart, products) {
 export function totalsByCurrency(lines) {
   const by = {}
   for (const l of lines) by[l.currency] = (by[l.currency] || 0) + l.amount
-  return Object.entries(by).map(([currency, amount]) => ({ currency, amount }))
+  // Como el servidor: suma cantidad × precio por moneda y redondea el total una vez (2 decimales).
+  return Object.entries(by).map(([currency, amount]) => ({
+    currency, amount: Math.round((amount + Number.EPSILON) * 100) / 100,
+  }))
 }
 
 const norm = (v) => String(v ?? '').trim().toLowerCase()
