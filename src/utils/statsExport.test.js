@@ -36,3 +36,11 @@ describe('statsExport', () => {
     expect(statsFilename('sitio-web', 30, NOW)).toBe('estadisticas-sitio-web-30-dias-2026-12-13')
   })
 })
+
+describe('Mes actual en el Excel', () => {
+  it('el archivo y el resumen dicen «mes actual»', () => {
+    expect(statsFilename('mostrador', 'month', NOW)).toBe('estadisticas-mostrador-mes-actual-2026-12-13')
+    const stats = buildPosStats([], { period: 'month', now: NOW })
+    expect(posStatsSheets(stats, { period: 'month' })[0].rows[0]).toMatchObject({ Indicador: 'Periodo', Valor: 'Mes actual' })
+  })
+})

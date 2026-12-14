@@ -50,7 +50,7 @@ describe('StoreStatsPanel', () => {
     expect(screen.getByText('20 min')).toBeInTheDocument()
 
     await userEvent.click(screen.getByRole('radio', { name: '90 días' }))
-    expect(listStoreOrdersForStats).toHaveBeenLastCalledWith({ businessId: 'biz-1', days: 90, isOwner: true })
+    expect(listStoreOrdersForStats).toHaveBeenLastCalledWith({ businessId: 'biz-1', period: 90, isOwner: true })
   })
 
   it('si falla la carga ofrece reintentar', async () => {

@@ -218,12 +218,6 @@ export function AdminPushCard() {
             })}
           </ul>
         )}
-
-        <p className="text-xs text-muted-foreground">
-          Si activaste primero en <code className="font-mono">localhost</code>, bórralo de la lista y
-          deja solo producción (<code className="font-mono">gestia-software.netlify.app</code>).
-          El service worker no corre en <code className="font-mono">npm run dev</code>.
-        </p>
       </CardContent>
     </Card>
   )

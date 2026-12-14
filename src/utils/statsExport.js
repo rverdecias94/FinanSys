@@ -1,7 +1,7 @@
 import * as XLSX from 'xlsx'
 import { saveAs } from 'file-saver'
 import { sanitizeCellValue } from '@/utils/exportUtils'
-import { formatDuration, localDateKey } from '@/utils/statsCommon'
+import { MONTH_PERIOD, formatDuration, localDateKey, periodLabel } from '@/utils/statsCommon'
 import { dayLabel, hourLabel } from '@/utils/statsLabels'
 
 const pct = (ratio) => (ratio == null ? '' : Math.round(ratio * 100))
@@ -29,12 +29,13 @@ function productRows(topProducts) {
 }
 
 /** Hojas del Excel del Sitio Web (datos ya calculados por `buildStoreStats`). */
-export function storeStatsSheets(stats, { days }) {
+export function storeStatsSheets(stats, { period, days }) {
+  const label = periodLabel(period ?? days)
   return [
     {
       name: 'Resumen',
       rows: summaryRows([
-        ['Periodo (días)', days],
+        ['Periodo', label],
         ['Pedidos recibidos', stats.total],
         ['Pendientes', stats.pending],
         ['Aceptados', stats.accepted],
@@ -55,12 +56,13 @@ export function storeStatsSheets(stats, { days }) {
 }
 
 /** Hojas del Excel del Mostrador (datos ya calculados por `buildPosStats`). */
-export function posStatsSheets(stats, { days }) {
+export function posStatsSheets(stats, { period, days }) {
+  const label = periodLabel(period ?? days)
   return [
     {
       name: 'Resumen',
       rows: summaryRows([
-        ['Periodo (días)', days],
+        ['Periodo', label],
         ['Ventas (tickets)', stats.tickets],
         ['Anuladas', stats.voidedTickets],
         ...stats.sales.map((s) => ['Vendido', s.value, s.currency]),
@@ -74,9 +76,10 @@ export function posStatsSheets(stats, { days }) {
   ]
 }
 
-/** Nombre de archivo: estadisticas-sitio-web-30-dias-2026-12-13 */
-export function statsFilename(kind, days, now = new Date()) {
-  return `estadisticas-${kind}-${days}-dias-${localDateKey(now)}`
+/** Nombre de archivo: estadisticas-sitio-web-30-dias-2026-12-13 (o …-mes-actual-…) */
+export function statsFilename(kind, period, now = new Date()) {
+  const span = period === MONTH_PERIOD ? 'mes-actual' : `${period}-dias`
+  return `estadisticas-${kind}-${span}-${localDateKey(now)}`
 }
 
 /** Libro de Excel con una hoja por bloque. Las hojas vacías se omiten salvo el Resumen. */

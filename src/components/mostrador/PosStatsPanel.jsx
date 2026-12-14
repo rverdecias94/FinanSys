@@ -5,6 +5,7 @@ import { Ban, Loader2, Receipt, ShoppingCart, TrendingUp } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { listPosSalesForStats } from '@/services/salesStats'
 import { buildPosStats } from '@/utils/posStats'
+import { periodPhrase, previousPhrase } from '@/utils/statsCommon'
 import { exportStatsWorkbook, posStatsSheets, statsFilename } from '@/utils/statsExport'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import {
@@ -19,31 +20,31 @@ import {
  * horas fuertes, medios de cobro y lo más vendido. Importes siempre separados por moneda.
  */
 export default function PosStatsPanel({ businessId }) {
-  const [days, setDays] = useState(30)
+  const [period, setPeriod] = useState(30)
   const query = useQuery({
-    queryKey: ['pos-stats', businessId, days],
-    queryFn: () => listPosSalesForStats({ businessId, days }),
+    queryKey: ['pos-stats', businessId, period],
+    queryFn: () => listPosSalesForStats({ businessId, period }),
     enabled: Boolean(businessId),
     staleTime: 60_000,
     refetchOnMount: 'always',
   })
   const stats = useMemo(
-    () => (query.data ? buildPosStats(query.data.rows, { days }) : null),
-    [query.data, days],
+    () => (query.data ? buildPosStats(query.data.rows, { period }) : null),
+    [query.data, period],
   )
   const peak = stats ? peakHour(stats.perHour) : null
 
   const handleExport = () => {
     if (!stats) return
-    exportStatsWorkbook(posStatsSheets(stats, { days }), statsFilename('mostrador', days))
+    exportStatsWorkbook(posStatsSheets(stats, { period }), statsFilename('mostrador', period))
   }
 
   return (
     <div className="space-y-4">
       <StatsToolbar
-        description={`Ventas cobradas en el mostrador en los últimos ${days} días.`}
-        days={days}
-        onDays={setDays}
+        description={`Ventas cobradas en el mostrador ${periodPhrase(period)}.`}
+        period={period}
+        onPeriod={setPeriod}
         onExport={handleExport}
         exportDisabled={!stats || stats.tickets === 0}
       />
@@ -77,7 +78,7 @@ export default function PosStatsPanel({ businessId }) {
               icon={TrendingUp}
               label="Vs. periodo anterior"
               value={<TrendLines entries={stats.trend} />}
-              hint={`Ventas vs los ${days} días anteriores. «Nuevo»: antes no había ventas.`}
+              hint={`Ventas vs ${previousPhrase(period)}. «Nuevo»: antes no había ventas.`}
             />
           </div>
 
@@ -88,7 +89,7 @@ export default function PosStatsPanel({ businessId }) {
               axis={dayAxis(stats.perDay)}
               unit="ventas"
               unitOne="venta"
-              summary={`Ventas por día en los últimos ${days} días: ${stats.tickets} en total`}
+              summary={`Ventas por día ${periodPhrase(period)}: ${stats.tickets} en total`}
             />
           </StatsCard>
 

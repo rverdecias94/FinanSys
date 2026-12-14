@@ -2,7 +2,7 @@
 import { cn } from '@/lib/utils'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ExportButton } from '@/components/common/ExportButton'
-import { STATS_PERIODS } from '@/utils/statsCommon'
+import { STATS_PERIODS, periodLabel } from '@/utils/statsCommon'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 
 /** Selector de periodo: 7 / 30 / 90 días (píldoras de 40 px, 44 en táctil). */
@@ -19,14 +19,14 @@ export function PeriodPicker({ value, onChange }) {
             aria-checked={active}
             onClick={() => onChange(d)}
             className={cn(
-              'inline-flex h-10 shrink-0 items-center rounded-full border px-3.5 text-sm transition-colors coarse:h-11',
+              'inline-flex h-10 shrink-0 items-center rounded-full border px-3 text-sm sm:px-3.5 transition-colors coarse:h-11',
               'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background',
               active
                 ? 'border-primary bg-primary/10 font-semibold text-foreground'
                 : 'border-border bg-card text-muted-foreground hover:text-foreground',
             )}
           >
-            {d} días
+            {periodLabel(d)}
           </button>
         )
       })}
@@ -38,19 +38,19 @@ export function PeriodPicker({ value, onChange }) {
  * Barra superior igual en Sitio Web y Mostrador: descripción a la izquierda y, a la derecha,
  * periodo (7/30/90 días) + descarga en Excel. En móvil se apila.
  */
-export function StatsToolbar({ description, days, onDays, onExport, exportDisabled }) {
+export function StatsToolbar({ description, period, onPeriod, onExport, exportDisabled }) {
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
       <p className="text-sm text-muted-foreground">{description}</p>
       <div className="flex flex-wrap items-center gap-2">
-        <PeriodPicker value={days} onChange={onDays} />
+        <PeriodPicker value={period} onChange={onPeriod} />
         <ExportButton
           format="excel"
           label="Excel"
           onClick={onExport}
           disabled={exportDisabled}
           className="h-10 rounded-full px-3.5 coarse:h-11"
-          aria-label={`Descargar estadísticas de ${days} días en Excel`}
+          aria-label={`Descargar estadísticas (${periodLabel(period).toLowerCase()}) en Excel`}
         />
       </div>
     </div>

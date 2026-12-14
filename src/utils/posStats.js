@@ -1,5 +1,5 @@
 import {
-  addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, salesTrend, splitByPeriod, topN,
+  addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, periodWindow, salesTrend, splitByPeriod, topN,
 } from '@/utils/statsCommon'
 
 const soldAt = (tx) => tx?.details?.sold_at || tx?.date
@@ -10,9 +10,10 @@ const soldAt = (tx) => tx?.details?.sold_at || tx?.date
  * una venta cobrada en varias monedas genera una fila por moneda con el mismo folio.
  * Las anuladas (`status = 'void'`) no suman y se cuentan aparte.
  */
-export function buildPosStats(rows, { days = 30, now = new Date() } = {}) {
+export function buildPosStats(rows, { days = 30, period = days, now = new Date() } = {}) {
   const pos = (Array.isArray(rows) ? rows : []).filter((t) => t?.details?.source === 'mostrador')
-  const { current: all, previous } = splitByPeriod(pos, soldAt, days, now)
+  const { current: all, previous } = splitByPeriod(pos, soldAt, period, now)
+  const spanDays = periodWindow(period, now).days
   const live = all.filter((t) => t.status !== 'void')
   const voided = all.filter((t) => t.status === 'void')
 
@@ -61,7 +62,7 @@ export function buildPosStats(rows, { days = 30, now = new Date() } = {}) {
     tickets: ticketTimes.size,
     voidedTickets,
     sales,
-    perDay: countsPerDay(times, days, now),
+    perDay: countsPerDay(times, spanDays, now),
     perHour: countsPerHour(times),
     payments: topN(payments, 5),
     topProducts: topN(units, 5).map((p) => ({ ...p, revenue: currencyEntries(revenue[p.label]) })),

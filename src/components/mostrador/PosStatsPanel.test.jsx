@@ -24,7 +24,7 @@ describe('PosStatsPanel', () => {
   it('consulta las ventas del negocio indicado', () => {
     listPosSalesForStats.mockResolvedValue({ rows: [], truncated: false })
     renderPanel()
-    expect(listPosSalesForStats).toHaveBeenCalledWith({ businessId: 'biz-1', days: 30 })
+    expect(listPosSalesForStats).toHaveBeenCalledWith({ businessId: 'biz-1', period: 30 })
   })
 
   it('muestra tickets, anuladas y lo más vendido', async () => {

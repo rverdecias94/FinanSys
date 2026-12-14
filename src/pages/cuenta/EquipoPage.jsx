@@ -4,7 +4,6 @@ import { Users, Shield, Lock, AlertTriangle } from 'lucide-react'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { SectionSwitcher } from '@/components/navigation/SectionSwitcher'
-import { PlanRoleSummary } from '@/components/common/PlanRoleSummary'
 import { TeamManagement } from '@/components/config/TeamManagement'
 import { RoleManagement } from '@/components/config/RoleManagement'
 import { PremiumFeatureScreen } from '@/components/auth/PremiumFeatureScreen'
@@ -69,7 +68,6 @@ export default function EquipoPage() {
             Usuarios que entran a Gestia con su correo (no confundir con Personal › nómina).
           </p>
         </div>
-        <PlanRoleSummary className="sm:justify-end" />
       </div>
 
       {!isOwner && (

@@ -1,7 +1,7 @@
 import { useRef, useState, useMemo, useEffect } from 'react'
 import { useMutation, useQuery, useQueryClient, onlineManager } from '@tanstack/react-query'
 import { prefetchPersonalSnapshot } from '@/offline/prefetchReadSnapshots'
-import { Plus, Pencil, Trash2, Phone, Mail, Search, Briefcase, Repeat, Sparkles, Eye } from 'lucide-react'
+import { Plus, Pencil, Trash2, Phone, Mail, Search, Briefcase, Repeat, Eye } from 'lucide-react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -22,7 +22,6 @@ import { listContacts } from '@/services/contacts'
 import { listRecurringTransactions, runRecurringNow } from '@/services/recurringTransactions'
 import { createEmployeePayrollTemplate } from '@/services/createEmployeePayrollTemplate'
 import { isNominaCategory } from '@/utils/payrollCategory'
-import { seedDemoEmployees } from '@/services/employeeDemoSeed'
 import { dedupeEmployeeContacts } from '@/services/dedupeEmployeeContacts'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
@@ -319,20 +318,6 @@ export function EmpleadosPanel() {
     return map
   }, [recurringItems])
 
-  const seedMutation = useMutation({
-    mutationFn: () => seedDemoEmployees(userId, businessId),
-    onSuccess: (rows) => {
-      invalidate()
-      qc.invalidateQueries({ queryKey: ['contacts', 'select'] })
-      if (!rows?.length) {
-        notify.info('Esos empleados de ejemplo ya están en tu plantilla.')
-        return
-      }
-      notify.success(`${rows.length} empleado${rows.length === 1 ? '' : 's'} de ejemplo listo${rows.length === 1 ? '' : 's'}`)
-    },
-    onError: (err) => notify.error(err?.message || 'No se pudieron crear los ejemplos'),
-  })
-
   return (
   <div className="space-y-4">
     <Card className="border-primary/15 bg-muted/20">
@@ -360,18 +345,6 @@ export function EmpleadosPanel() {
         />
       </div>
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-        {isOwner && totalCount === 0 && (
-          <Button
-            type="button"
-            variant="outline"
-            className="h-11 w-full sm:w-auto"
-            loading={seedMutation.isPending}
-            onClick={() => seedMutation.mutate()}
-          >
-            <Sparkles className="mr-2 h-4 w-4" />
-            Cargar 5 ejemplos
-          </Button>
-        )}
         {canCreate('finanzas') && (
           <Button type="button" className="h-11 w-full shrink-0 sm:w-auto" onClick={handleCreate}>
             <Plus className="mr-2 h-4 w-4" />

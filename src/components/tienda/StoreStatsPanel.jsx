@@ -5,7 +5,7 @@ import { CheckCheck, Clock, ShoppingBag, TrendingUp, Hourglass, Loader2 } from '
 import { Button } from '@/components/ui/button'
 import { isMissingStatsRpc, listStoreOrdersForStats } from '@/services/salesStats'
 import { buildStoreStats } from '@/utils/storeStats'
-import { formatDuration } from '@/utils/statsCommon'
+import { formatDuration, periodPhrase, previousPhrase } from '@/utils/statsCommon'
 import { exportStatsWorkbook, statsFilename, storeStatsSheets } from '@/utils/statsExport'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import {
@@ -17,10 +17,10 @@ import {
 
 /** Estadísticas del Sitio Web: qué se pide, cuándo y cómo se entrega, para decidir qué reponer y cuándo atender. */
 export default function StoreStatsPanel({ businessId, isOwner = true }) {
-  const [days, setDays] = useState(30)
+  const [period, setPeriod] = useState(30)
   const query = useQuery({
-    queryKey: ['store-stats', businessId, days, isOwner],
-    queryFn: () => listStoreOrdersForStats({ businessId, days, isOwner }),
+    queryKey: ['store-stats', businessId, period, isOwner],
+    queryFn: () => listStoreOrdersForStats({ businessId, period, isOwner }),
     retry: false,
     enabled: Boolean(businessId),
     staleTime: 60_000,
@@ -28,8 +28,8 @@ export default function StoreStatsPanel({ businessId, isOwner = true }) {
   })
 
   const stats = useMemo(
-    () => (query.data ? buildStoreStats(query.data.orders, { days }) : null),
-    [query.data, days],
+    () => (query.data ? buildStoreStats(query.data.orders, { period }) : null),
+    [query.data, period],
   )
 
   const peak = stats ? peakHour(stats.perHour) : null
@@ -42,15 +42,15 @@ export default function StoreStatsPanel({ businessId, isOwner = true }) {
 
   const handleExport = () => {
     if (!stats) return
-    exportStatsWorkbook(storeStatsSheets(stats, { days }), statsFilename('sitio-web', days))
+    exportStatsWorkbook(storeStatsSheets(stats, { period }), statsFilename('sitio-web', period))
   }
 
   return (
     <div className="space-y-4">
       <StatsToolbar
-        description={`Pedidos recibidos en los últimos ${days} días.`}
-        days={days}
-        onDays={setDays}
+        description={`Pedidos recibidos ${periodPhrase(period)}.`}
+        period={period}
+        onPeriod={setPeriod}
         onExport={handleExport}
         exportDisabled={!stats || stats.total === 0}
       />
@@ -108,7 +108,7 @@ export default function StoreStatsPanel({ businessId, isOwner = true }) {
               icon={TrendingUp}
               label="Vs. periodo anterior"
               value={<TrendLines entries={stats.trend} />}
-              hint={`Ventas aceptadas vs los ${days} días anteriores. «Nuevo»: antes no había ventas.`}
+              hint={`Ventas aceptadas vs ${previousPhrase(period)}. «Nuevo»: antes no había ventas.`}
             />
           </div>
 
@@ -117,7 +117,7 @@ export default function StoreStatsPanel({ businessId, isOwner = true }) {
               data={stats.perDay}
               labelOf={dayLabel}
               axis={dayAxis(stats.perDay)}
-              summary={`Pedidos por día en los últimos ${days} días: ${stats.total} en total`}
+              summary={`Pedidos por día ${periodPhrase(period)}: ${stats.total} en total`}
             />
           </StatsCard>
 

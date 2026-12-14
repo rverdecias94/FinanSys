@@ -1,6 +1,5 @@
 import { Lock, AlertTriangle } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
-import { PlanRoleSummary } from '@/components/common/PlanRoleSummary'
 import { usePermissionCheck } from '@/components/common/PermissionGuard'
 import { useBusiness } from '@/context/BusinessContext'
 
@@ -43,7 +42,6 @@ export function CuentaPageShell({ title, icon: Icon, children, requireOwner = fa
           </div>
           {title}
         </h1>
-        <PlanRoleSummary className="sm:justify-end" />
       </div>
 
       {!owner && (

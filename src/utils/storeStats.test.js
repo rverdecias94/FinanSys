@@ -96,3 +96,19 @@ describe('tendencia frente al periodo anterior', () => {
     expect(s.trend[0]).toMatchObject({ currency: 'CUP', current: 80, previous: 0, pct: null })
   })
 })
+
+describe('Mes actual', () => {
+  const item = (price) => [{ product_name: 'Café', quantity: 1, unit_price: price, currency: 'CUP' }]
+  it('cuenta solo desde el día 1 y compara con los mismos días del mes anterior', () => {
+    const orders = [
+      order({ id: 1, created_at: at(2, 9), updated_at: at(2, 10), items: item(300) }), // este mes (1–13 dic)
+      order({ id: 2, created_at: new Date(2026, 10, 30, 9).toISOString(), updated_at: new Date(2026, 10, 30, 10).toISOString(), items: item(999) }), // 30 nov: fuera del mes y fuera de 1–13 nov
+      order({ id: 3, created_at: new Date(2026, 10, 5, 9).toISOString(), updated_at: new Date(2026, 10, 5, 10).toISOString(), items: item(100) }), // 5 nov: mes anterior, mismo tramo
+    ]
+    const s = buildStoreStats(orders, { period: 'month', now: NOW })
+    expect(s.total).toBe(1)
+    expect(s.perDay).toHaveLength(13) // 1..13 de diciembre
+    expect(s.perDay[0].key).toBe('2026-12-01')
+    expect(s.trend).toEqual([{ currency: 'CUP', current: 300, previous: 100, pct: 2 }])
+  })
+})

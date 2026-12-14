@@ -1,5 +1,5 @@
 import { supabase } from '@/config/supabase'
-import { periodStart } from '@/utils/statsCommon'
+import { periodWindow } from '@/utils/statsCommon'
 
 // Tope de filas por consulta: suficiente para una PYME en 90 días; si se alcanza se avisa.
 export const STATS_ROW_LIMIT = 1000
@@ -15,10 +15,10 @@ export function isMissingStatsRpc(error) {
  * El titular lee las tablas; quien administra sin ser titular pasa por `get_store_orders_for_stats`
  * (las tablas de pedidos son solo del titular y traen datos del cliente; la función no los devuelve).
  */
-export async function listStoreOrdersForStats({ businessId, days, isOwner = true }) {
+export async function listStoreOrdersForStats({ businessId, period, days, isOwner = true }) {
   if (!businessId) return { orders: [], truncated: false }
   // Se piden 2× días: los días anteriores alimentan «frente al periodo anterior».
-  const from = periodStart(days * 2).toISOString()
+  const from = periodWindow(period ?? days).prevStart.toISOString()
   if (!isOwner) {
     const { data, error } = await supabase.rpc('get_store_orders_for_stats', { p_from: from })
     if (error) throw error
@@ -39,7 +39,7 @@ export async function listStoreOrdersForStats({ businessId, days, isOwner = true
 }
 
 /** Ventas del Mostrador del periodo (transactions con source 'mostrador' y sus líneas). */
-export async function listPosSalesForStats({ businessId, days }) {
+export async function listPosSalesForStats({ businessId, period, days }) {
   if (!businessId) return { rows: [], truncated: false }
   const { data, error } = await supabase
     .from('transactions')
@@ -47,7 +47,7 @@ export async function listPosSalesForStats({ businessId, days }) {
     .eq('user_id', businessId)
     .eq('type', 'income')
     .eq('details->>source', 'mostrador')
-    .gte('date', periodStart(days * 2).toISOString())
+    .gte('date', periodWindow(period ?? days).prevStart.toISOString())
     .order('date', { ascending: false })
     .limit(STATS_ROW_LIMIT)
   if (error) throw error

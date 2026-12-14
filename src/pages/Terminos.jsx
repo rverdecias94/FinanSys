@@ -249,6 +249,49 @@ export default function Terminos() {
         técnico, te recomendamos <strong>exportar y conservar tus propios respaldos</strong>{' '}
         periódicamente.
       </p>
+      <p>
+        9.6. <strong>Acceso de {LEGAL.producto} a tu información.</strong> Reconoces y aceptas que el
+        Responsable y las personas que designe para administrar el Servicio (la “Administración”)
+        tienen acceso técnico a la información de los negocios alojados en la Plataforma, y que
+        pueden acceder a ella <strong>únicamente</strong> para: operar, mantener, proteger y recuperar
+        el Servicio; prestarte soporte cuando lo solicites; administrar tu cuenta (plan, suscripción,
+        pagos, estado y equipos); obtener métricas de uso para mejorar el Servicio y planificar sus
+        condiciones comerciales; y cumplir obligaciones legales o requerimientos de autoridades
+        competentes. El detalle está en la sección 7 de la{' '}
+        <Link to="/privacidad" className="underline underline-offset-2">Política de Privacidad</Link>.
+      </p>
+      <p>
+        9.7. <strong>Sin modificaciones salvo solicitud del negocio.</strong>{' '}
+        {LEGAL.producto} <strong>no crea, modifica, corrige ni elimina el contenido de tu contabilidad
+        (transacciones, productos, existencias, contactos, saldos y demás información que
+        introduces) salvo que el propio negocio lo solicite</strong>, a través del Propietario o de
+        quien este haya autorizado, desde el correo registrado u otro medio que permita verificar su
+        identidad. Las instrucciones que se nos den por esa vía se consideran autorizadas por el
+        negocio, que es responsable de su contenido y de su resultado; no responderemos de las
+        consecuencias de ejecutar fielmente lo solicitado.
+      </p>
+      <p>
+        9.8. <strong>Excepciones.</strong> Podremos intervenir sin solicitud previa, y solo en lo
+        estrictamente necesario, para (a) restablecer la integridad o disponibilidad de los datos tras
+        un incidente técnico o de seguridad, informando al Propietario en cuanto sea razonablemente
+        posible; (b) cumplir una orden legal o el requerimiento vinculante de una autoridad
+        competente; y (c) eliminar una cuenta cuando el Propietario lo haya pedido o la ley lo exija.
+        No son modificaciones de tu contenido las operaciones de administración de la cuenta: cambiar
+        el plan o su vigencia, registrar un pago, suspender o reactivar el acceso (sección 14) o
+        gestionar equipos de trabajo.
+      </p>
+      <p>
+        9.9. <strong>Métricas de uso.</strong> Podemos generar y analizar métricas de uso de las
+        cuentas (por ejemplo, plan, número de registros, módulos usados y fechas de actividad) para
+        mejorar el Servicio, planificar su capacidad y ofrecerte, si procede, ofertas o bonificaciones.
+        Estas métricas no incluyen el detalle del contenido de tu contabilidad y no se venden ni se
+        ceden a terceros con fines publicitarios.
+      </p>
+      <p>
+        9.10. <strong>Confidencialidad.</strong> El Responsable y quienes administren el Servicio están
+        obligados a tratar tu información como confidencial y a no divulgarla, salvo lo previsto en
+        estos Términos y en la Política de Privacidad o lo exigido por la ley.
+      </p>
 
       <h2>10. Propiedad intelectual</h2>
       <p>

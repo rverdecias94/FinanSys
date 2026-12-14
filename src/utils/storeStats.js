@@ -1,5 +1,5 @@
 import {
-  addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, median, salesTrend, splitByPeriod, topN,
+  addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, median, periodWindow, salesTrend, splitByPeriod, topN,
 } from '@/utils/statsCommon'
 
 const itemTotal = (item) => (Number(item.quantity) || 0) * (Number(item.unit_price) || 0)
@@ -9,8 +9,9 @@ const itemTotal = (item) => (Number(item.quantity) || 0) * (Number(item.unit_pri
  * Solo cuentan pedidos de tienda. Los importes van SIEMPRE separados por moneda.
  * `orders` puede traer también los `days` días ANTERIORES: sirven solo para la tendencia.
  */
-export function buildStoreStats(orders, { days = 30, now = new Date() } = {}) {
-  const { current: list, previous } = splitByPeriod(orders, (o) => o.created_at, days, now)
+export function buildStoreStats(orders, { days = 30, period = days, now = new Date() } = {}) {
+  const { current: list, previous } = splitByPeriod(orders, (o) => o.created_at, period, now)
+  const spanDays = periodWindow(period, now).days
   const accepted = list.filter((o) => o.status === 'accepted')
   const rejected = list.filter((o) => o.status === 'rejected')
   const pending = list.filter((o) => o.status === 'pending')
@@ -75,7 +76,7 @@ export function buildStoreStats(orders, { days = 30, now = new Date() } = {}) {
     acceptanceRate: resolved > 0 ? accepted.length / resolved : null,
     sales,
     medianResponseMinutes: medianResponse,
-    perDay: countsPerDay(created, days, now),
+    perDay: countsPerDay(created, spanDays, now),
     perHour: countsPerHour(created),
     topProducts,
     delivery: { pickup: pickup.length, shipping: shipping.length },

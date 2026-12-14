@@ -8,6 +8,8 @@ const resumen = [
   { ok: true, text: 'Usamos tus datos solo para prestarte el Servicio (gestionar tu negocio) y para mantenerlo seguro.' },
   { ok: true, text: 'Tus contraseñas se guardan cifradas por nuestro proveedor de autenticación; nunca las vemos ni se almacenan en texto legible.' },
   { ok: true, text: 'Cada negocio está aislado del resto mediante seguridad a nivel de base de datos.' },
+  { ok: true, text: 'Personal autorizado de GESTIA puede acceder técnicamente a la información de los negocios, solo para operar, dar soporte, proteger y administrar el Servicio (sección 7).' },
+  { ok: false, text: 'No modificamos tu información contable (transacciones, productos, contactos, saldos) salvo que tú nos lo pidas, con las únicas excepciones legales y de seguridad de la sección 7.' },
   { ok: false, text: 'No vendemos tus datos.' },
   { ok: false, text: 'No mostramos publicidad ni usamos rastreadores publicitarios de terceros.' },
   { ok: false, text: 'No usamos herramientas de analítica de terceros (como Google Analytics).' },
@@ -74,7 +76,7 @@ export default function Privacidad() {
           <p className="pt-1 text-xs leading-relaxed text-muted-foreground">
             Nota de transparencia: para la trazabilidad de seguridad usamos un servicio externo puntual
             que nos indica tu dirección IP (no es publicidad ni analítica). Lo detallamos en las
-            secciones 3.4 y 7.
+            secciones 3.4 y 8.
           </p>
         </div>
       </Callout>
@@ -131,8 +133,15 @@ export default function Privacidad() {
           dirección IP.
         </li>
         <li>
+          <strong>Métricas de uso de tu cuenta:</strong> contadores y fechas de actividad (por
+          ejemplo, cuántos registros has creado, qué módulos usas, tu plan y la fecha de tu última
+          actividad). Son datos de uso, <strong>no el contenido</strong> de tu contabilidad: no
+          incluyen el detalle de tus importes, clientes ni descripciones. Las generamos nosotros,
+          dentro de la propia Plataforma, sin herramientas de analítica de terceros.
+        </li>
+        <li>
           <strong>Almacenamiento en tu navegador:</strong> datos técnicos necesarios para que el
-          Servicio funcione (ver sección 10).
+          Servicio funcione (ver sección 11).
         </li>
         <li>
           <strong>No recogemos</strong> el tipo de navegador/dispositivo (<em>user-agent</em>) ni tu
@@ -179,6 +188,13 @@ export default function Privacidad() {
           <strong>Soporte:</strong> atender tus consultas e incidencias.
         </li>
         <li>
+          <strong>Administración y mejora del Servicio:</strong> gestionar cuentas, planes y pagos, y
+          analizar las métricas de uso de la sección 3.4 para mantener y mejorar el Servicio,
+          planificar su capacidad y ofrecerte, si procede, condiciones comerciales (por ejemplo,
+          ofertas o bonificaciones de plan). Puedes pedirnos no recibir comunicaciones comerciales
+          escribiendo a <a href={mailto}>{LEGAL.email}</a>.
+        </li>
+        <li>
           <strong>Cumplimiento legal:</strong> atender obligaciones que nos resulten aplicables.
         </li>
       </ul>
@@ -201,7 +217,78 @@ export default function Privacidad() {
         derechos que esas personas ejerzan sobre sus datos.
       </p>
 
-      <h2>7. Con quién compartimos los datos</h2>
+      <h2>7. Acceso de {LEGAL.producto} a los datos de los negocios</h2>
+      <p>
+        Tus datos se alojan en la infraestructura que opera {LEGAL.producto}. Por ello, y de manera
+        transparente, te informamos de lo siguiente.
+      </p>
+
+      <h3>7.1. Quién puede acceder</h3>
+      <p>
+        El Responsable y, en su caso, las personas que él designe expresamente para administrar el
+        Servicio (la “Administración”) disponen de acceso técnico a la información de los negocios
+        alojados en la Plataforma. Ese acceso está sujeto a deber de confidencialidad y se limita al
+        mínimo necesario para cada finalidad.
+      </p>
+
+      <h3>7.2. Para qué podemos acceder</h3>
+      <ul>
+        <li>
+          Operar, mantener, proteger y recuperar el Servicio (seguridad, continuidad, copias técnicas,
+          prevención de fraude y de abusos).
+        </li>
+        <li>
+          Prestarte <strong>soporte</strong> cuando tú, o una persona autorizada de tu negocio, nos lo
+          solicita.
+        </li>
+        <li>Administrar tu cuenta: plan, suscripción, pagos, estado de la cuenta y equipos de trabajo.</li>
+        <li>
+          Obtener y analizar <strong>métricas de uso</strong> de las cuentas (sección 3.4), para mejorar
+          el Servicio y planificar sus condiciones comerciales.
+        </li>
+        <li>Cumplir una obligación legal o el requerimiento de una autoridad competente.</li>
+      </ul>
+      <p>
+        No accedemos a tu información con otros fines, no la vendemos ni la cedemos para publicidad.
+      </p>
+
+      <h3>7.3. No modificamos tu información sin que lo pidas</h3>
+      <p>
+        <strong>{LEGAL.producto} no crea, modifica, corrige ni elimina el contenido de tu contabilidad
+        (transacciones, productos, existencias, contactos, saldos, documentos y demás información que
+        introduces) salvo que el propio negocio nos lo solicite</strong>, a través del titular de la
+        cuenta o de una persona a la que el titular haya dado autorización, desde el correo registrado
+        o por otro medio que nos permita verificar su identidad. Una vez atendida la solicitud, el
+        negocio es quien decide y responde del cambio que pidió.
+      </p>
+      <p>Las únicas excepciones, limitadas a lo estrictamente necesario, son:</p>
+      <ul>
+        <li>
+          Restablecer la integridad o la disponibilidad de los datos tras un{' '}
+          <strong>incidente técnico o de seguridad</strong> (por ejemplo, recuperar una copia o
+          reparar un daño causado por un fallo del Servicio). Informaremos al titular en cuanto sea
+          razonablemente posible.
+        </li>
+        <li>
+          Cumplir una <strong>orden legal</strong> o el requerimiento vinculante de una autoridad
+          competente, en la medida en que la ley permita comunicarlo.
+        </li>
+        <li>Eliminar una cuenta cuando tú mismo lo hayas solicitado o cuando la ley lo exija.</li>
+      </ul>
+      <p>
+        No se consideran modificaciones de tu contenido las operaciones de administración de la
+        cuenta: cambiar el plan o su vigencia, registrar un pago, suspender o reactivar el acceso por
+        impago o por incumplimiento de los Términos, o gestionar los equipos de trabajo.
+      </p>
+
+      <h3>7.4. Trazabilidad</h3>
+      <p>
+        Las acciones de administración sobre cuentas (planes, pagos, estado, equipos) quedan
+        registradas. Si intervenimos sobre tus datos por una solicitud tuya, conservaremos constancia
+        de la solicitud y de lo realizado, y podrás pedirnos esa información.
+      </p>
+
+      <h2>8. Con quién compartimos los datos</h2>
       <p>
         No vendemos tus datos. Para operar el Servicio nos apoyamos en <strong>proveedores
         (subprocesadores)</strong> que tratan datos por nuestra cuenta:
@@ -224,7 +311,7 @@ export default function Privacidad() {
         integridad del Servicio.
       </p>
 
-      <h2>8. Transferencias internacionales</h2>
+      <h2>9. Transferencias internacionales</h2>
       <p>
         Algunos de nuestros proveedores procesan datos fuera de tu país (por ejemplo, en Estados
         Unidos). Al usar el Servicio, entiendes que tu información puede tratarse en esas ubicaciones.
@@ -232,7 +319,7 @@ export default function Privacidad() {
         de datos.
       </p>
 
-      <h2>9. Cuánto tiempo conservamos los datos</h2>
+      <h2>10. Cuánto tiempo conservamos los datos</h2>
       <ul>
         <li>Conservamos tu información <strong>mientras tu cuenta esté activa</strong>.</li>
         <li>
@@ -257,7 +344,7 @@ export default function Privacidad() {
         </li>
       </ul>
 
-      <h2>10. Cookies y almacenamiento local</h2>
+      <h2>11. Cookies y almacenamiento local</h2>
       <p>
         {LEGAL.producto} <strong>no usa cookies de rastreo ni de terceros</strong>. Para funcionar,
         guarda datos técnicos en el almacenamiento local de tu navegador (<em>localStorage</em>):
@@ -278,7 +365,7 @@ export default function Privacidad() {
         usar dispositivos de confianza.
       </p>
 
-      <h2>11. Seguridad</h2>
+      <h2>12. Seguridad</h2>
       <p>Aplicamos medidas técnicas y organizativas para proteger tu información, entre ellas:</p>
       <ul>
         <li><strong>Cifrado en tránsito</strong> (HTTPS/TLS) en las comunicaciones con la Plataforma.</li>
@@ -288,7 +375,8 @@ export default function Privacidad() {
         </li>
         <li>
           <strong>Aislamiento entre negocios</strong> mediante seguridad a nivel de fila en la base de
-          datos (<em>Row Level Security</em>): un negocio no puede ver los datos de otro.
+          datos (<em>Row Level Security</em>): un negocio no puede ver los datos de otro. La única
+          excepción es el acceso de la Administración descrito en la sección 7.
         </li>
         <li>
           <strong>Control de acceso por roles y permisos</strong> (RBAC): cada miembro de tu equipo ve
@@ -315,7 +403,7 @@ export default function Privacidad() {
         </li>
       </ul>
 
-      <h2>12. Seguridad de tu cuenta de correo y tu contraseña</h2>
+      <h2>13. Seguridad de tu cuenta de correo y tu contraseña</h2>
       <p>
         Como tu <strong>correo electrónico es la llave de acceso</strong> a tu cuenta y a tu
         información financiera, aplicamos lo siguiente:
@@ -341,7 +429,7 @@ export default function Privacidad() {
         </li>
       </ul>
 
-      <h2>13. Tus derechos</h2>
+      <h2>14. Tus derechos</h2>
       <p>Puedes solicitar en cualquier momento:</p>
       <ul>
         <li><strong>Acceso</strong> a los datos que tenemos sobre ti.</li>
@@ -364,20 +452,20 @@ export default function Privacidad() {
         antes de actuar.
       </p>
 
-      <h2>14. Menores de edad</h2>
+      <h2>15. Menores de edad</h2>
       <p>
         El Servicio está dirigido a la gestión de negocios y <strong>no está destinado a menores de 18
         años</strong>. No recogemos conscientemente datos de menores de edad.
       </p>
 
-      <h2>15. Cambios en esta Política</h2>
+      <h2>16. Cambios en esta Política</h2>
       <p>
         Podemos actualizar esta Política. Cuando lo hagamos, modificaremos la fecha de “Última
         actualización” y, si los cambios son relevantes, te lo comunicaremos por correo electrónico o
         mediante un aviso dentro de la aplicación.
       </p>
 
-      <h2>16. Contacto</h2>
+      <h2>17. Contacto</h2>
       <p>
         Para cualquier consulta sobre privacidad o para ejercer tus derechos, escríbenos a{' '}
         <a href={mailto}>{LEGAL.email}</a>.

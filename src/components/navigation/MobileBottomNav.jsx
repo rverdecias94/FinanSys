@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
-import { ChevronRight, MoreHorizontal, X } from 'lucide-react'
+import { ChevronRight, MoreHorizontal, ShieldCheck, X } from 'lucide-react'
 import {
   Dialog,
   DialogContent,
@@ -10,11 +11,24 @@ import {
 } from '@/components/ui/dialog'
 import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
+import { useSession } from '@/hooks/useSession'
+import { isSystemAdmin } from '@/services/permissions'
 import { mobileCategoryTabs, pathMatches, NAV_GROUPS, visibleGroupItems } from '@/navigation/navConfig'
 import { MobileCategorySheet } from '@/components/navigation/MobileCategorySheet'
 import { cn } from '@/lib/utils'
 
 const MAX_PRIMARY = 4
+
+/** Solo para el superadministrador del sistema: gestión de negocios y pagos. */
+const ADMIN_TAB = {
+  id: 'admin',
+  to: '/admin/planes',
+  label: 'Negocios y pagos',
+  description: 'Administración del sistema: negocios, planes y pagos',
+  icon: ShieldCheck,
+  end: false,
+  match: (p) => p.startsWith('/admin'),
+}
 
 export function isMobilePrimaryRoute(pathname) {
   return mobileCategoryTabs().some((tab) =>
@@ -75,7 +89,7 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
               const siblings = filterTabItems(tab.siblings || [], navCtx)
               const hasSiblings = siblings.length > 1
               const group = NAV_GROUPS.find((g) => g.id === tab.id)
-              const description = group?.mobileDescription || null
+              const description = group?.mobileDescription || tab.description || null
               const rowClass = cn(
                 'flex min-h-[3.25rem] w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left',
                 'transition-colors hover:bg-muted/70 active:bg-muted',
@@ -132,6 +146,13 @@ export function MobileBottomNav() {
   const { hasPermission, isOwner, loading: permissionsLoading } = usePermissions()
   const { isOwner: businessOwner } = useBusiness()
   const owner = isOwner || businessOwner
+  const { session } = useSession()
+  const adminQuery = useQuery({
+    queryKey: ['isSystemAdmin'],
+    queryFn: isSystemAdmin,
+    enabled: !!session,
+    staleTime: 5 * 60 * 1000,
+  })
   const [sheetGroupId, setSheetGroupId] = useState(null)
   const [moreSheetOpen, setMoreSheetOpen] = useState(false)
   const navCtx = useMemo(
@@ -139,15 +160,18 @@ export function MobileBottomNav() {
     [owner, hasPermission, permissionsLoading],
   )
 
+  const isAdmin = adminQuery.data === true
   const tabs = useMemo(() => {
-    return mobileCategoryTabs().flatMap((tab) => {
+    const base = mobileCategoryTabs().flatMap((tab) => {
       if (!tab.siblings) return filterTabItems([tab], navCtx).length > 0 ? [tab] : []
       const siblings = filterTabItems(tab.siblings, navCtx)
       if (siblings.length === 0) return []
       const to = siblings.some((item) => item.to === tab.to) ? tab.to : siblings[0].to
       return [{ ...tab, to }]
     })
-  }, [navCtx])
+    // El superadmin entra a «Negocios y pagos» también desde el teléfono (en «Más» si no cabe).
+    return isAdmin ? [...base, ADMIN_TAB] : base
+  }, [navCtx, isAdmin])
 
   const displayTabs = tabs.slice(0, MAX_PRIMARY)
   const moreTabs = tabs.slice(MAX_PRIMARY)

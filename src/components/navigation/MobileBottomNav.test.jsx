@@ -2,8 +2,9 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const state = vi.hoisted(() => ({ owner: true, allowed: null }))
+const state = vi.hoisted(() => ({ owner: true, allowed: null, sysAdmin: false }))
 const signOut = vi.hoisted(() => vi.fn())
 
 vi.mock('@/context/PermissionContext', () => ({
@@ -15,8 +16,19 @@ vi.mock('@/context/PermissionContext', () => ({
 }))
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ isOwner: state.owner }) }))
 vi.mock('@/config/supabase', () => ({ supabase: { auth: { signOut } } }))
+vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
+vi.mock('@/services/permissions', () => ({ isSystemAdmin: () => Promise.resolve(state.sysAdmin) }))
 
 import { MobileBottomNav, isMobilePrimaryRoute } from './MobileBottomNav'
+
+function renderNav() {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter><MobileBottomNav /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+}
 
 describe('isMobilePrimaryRoute', () => {
   it('reconoce categorías del bottom nav', () => {
@@ -42,7 +54,7 @@ describe('hoja «Más»: flecha solo donde hay sub-menú', () => {
 
   it('las filas que navegan directo (Notificaciones) no llevan flecha; Tienda (Sitio Web + Mostrador), Acceso y Cuenta sí', async () => {
     const user = userEvent.setup()
-    render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
+    renderNav()
     await user.click(screen.getByRole('button', { name: 'Más opciones' }))
     const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
     const rowOf = (label) => within(nav).getByText(label, { selector: 'span' }).closest('a,button')
@@ -70,7 +82,7 @@ describe('botón «Más»: solo con categorías excedentes, sin cerrar sesión',
 
   it('titular: «Más» existe (sobran categorías) y su hoja ya no trae «Cerrar sesión»', async () => {
     const user = userEvent.setup()
-    render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
+    renderNav()
     await user.click(screen.getByRole('button', { name: 'Más opciones' }))
     const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
     expect(within(nav).queryByRole('button', { name: /Cerrar sesión/i })).toBeNull()
@@ -80,8 +92,34 @@ describe('botón «Más»: solo con categorías excedentes, sin cerrar sesión',
   it('miembro con pocos permisos: no sobran categorías, así que «Más» no se muestra', () => {
     state.owner = false
     state.allowed = ['finanzas.view']
-    render(<MemoryRouter><MobileBottomNav /></MemoryRouter>)
+    renderNav()
     expect(screen.queryByRole('button', { name: 'Más opciones' })).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeTruthy()
+  })
+})
+
+describe('superadmin: Negocios y pagos desde el teléfono', () => {
+  beforeAll(() => {
+    window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
+  })
+  beforeEach(() => { state.owner = true; state.allowed = null })
+
+  it('un superadmin ve «Negocios y pagos» en la hoja «Más» y navega a /admin/planes', async () => {
+    state.sysAdmin = true
+    const user = userEvent.setup()
+    renderNav()
+    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
+    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
+    const row = await within(nav).findByText('Negocios y pagos', { selector: 'span' })
+    expect(row.closest('a').getAttribute('href')).toBe('/admin/planes')
+  })
+
+  it('un negocio normal no ve esa opción', async () => {
+    state.sysAdmin = false
+    const user = userEvent.setup()
+    renderNav()
+    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
+    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
+    expect(within(nav).queryByText('Negocios y pagos')).not.toBeInTheDocument()
   })
 })
