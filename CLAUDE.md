@@ -175,6 +175,8 @@
 
 - **Permiso `inventory.move` eliminado (2026-12-14):** ya no existe en `permissions` (`20261223_drop_inventory_move_permission.sql`, aplicada en prod). Los permisos de inventario son `inventory.view|create|edit|delete`.
 
+- **Unidades a granel (2026-12-14):** `STOCK_UNITS` incluye **kg**, **lb** y **litro** (`liter`) con `measure: true` (`isMeasureUnit` en `utils/stockUnit.js`): no son «empaquetadas» (sin «Unidades por…») y admiten decimales en Almacén: `movementSchemaFor(true)` / `productSchemaFor(true)` en `formSchemas.js` (hasta 3 decimales) y `step="any"` en Movimiento rápido y stock mínimo. Sin migración (la BD ya guarda `numeric` y el CHECK de `stock_unit` es abierto). **Límite conocido:** Mostrador (`utils/posTicket.js`, `maxQty`/`setLineQty` con `Math.floor`) y tienda web (`Stepper`, `utils/storeStock.js`) venden en enteros: un producto en kg se vende de 1 en 1 kg. Vender fracciones (0.5 kg) queda por diseñar.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

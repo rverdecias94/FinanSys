@@ -32,28 +32,39 @@ const moneyString = z.string().trim()
 const nonNegativeInt = z.string().trim()
   .refine((v) => /^\d{1,9}$/.test(v), 'Debe ser un número entero ≥ 0')
 
+// Cantidad ≥ 0 con hasta 3 decimales (productos a granel: kg, lb, litro).
+const nonNegativeQty = z.string().trim()
+  .refine((v) => /^\d{1,9}(\.\d{1,3})?$/.test(v), 'Debe ser un número ≥ 0 (hasta 3 decimales)')
+
 // --- Producto (almacén) ---
-export const productSchema = z.object({
+// `fractional` = el producto se cuenta en una medida (kg, lb, litro): stock y mínimo admiten decimales.
+export const productSchemaFor = (fractional = false) => z.object({
   name: requiredName,
   category: z.string().trim().max(60, 'Máximo 60 caracteres').optional(),
   unit_price: moneyString,
   currency: z.string().min(1, 'Selecciona una moneda'),
-  stock: nonNegativeInt,
-  min_stock: nonNegativeInt,
+  stock: fractional ? nonNegativeQty : nonNegativeInt,
+  min_stock: fractional ? nonNegativeQty : nonNegativeInt,
 })
+export const productSchema = productSchemaFor(false)
 
 // --- Movimiento de almacén ---
-export const movementSchema = z.object({
+// `fractional` = producto en kg, lb o litro: la cantidad admite hasta 3 decimales (> 0).
+export const movementSchemaFor = (fractional = false) => z.object({
   product_id: z.string().min(1, 'Selecciona un producto'),
   type: z.enum(['in', 'out']),
-  qty: z.string().trim()
-    .refine((v) => /^\d{1,9}$/.test(v) && Number(v) >= 1, 'La cantidad debe ser un entero mayor que cero'),
+  qty: fractional
+    ? z.string().trim()
+      .refine((v) => /^\d{1,9}(\.\d{1,3})?$/.test(v) && Number(v) > 0, 'La cantidad debe ser mayor que cero (hasta 3 decimales)')
+    : z.string().trim()
+      .refine((v) => /^\d{1,9}$/.test(v) && Number(v) >= 1, 'La cantidad debe ser un entero mayor que cero'),
   // Costo unitario: opcional (solo aplica a entradas). Si se indica, recalcula el WAC.
   unit_cost: z.string().trim()
     .refine((v) => v === '' || (/^\d{1,12}(\.\d{1,2})?$/.test(v) && Number(v) >= 0),
       'El costo debe ser un número válido (0 o más)')
     .optional(),
 })
+export const movementSchema = movementSchemaFor(false)
 
 // Correo electrónico (regla reutilizable)
 const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/

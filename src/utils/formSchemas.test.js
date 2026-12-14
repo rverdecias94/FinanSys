@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { validateForm, productSchema, movementSchema, contactSchema, areaSchema, roleSchema, emailSchema, companySchema } from './formSchemas'
+import { validateForm, productSchema, productSchemaFor, movementSchema, movementSchemaFor, contactSchema, areaSchema, roleSchema, emailSchema, companySchema } from './formSchemas'
 
 describe('validateForm + esquemas', () => {
   describe('productSchema', () => {
@@ -23,6 +23,31 @@ describe('validateForm + esquemas', () => {
     it('rechaza stock no entero', () => {
       expect(validateForm(productSchema, { ...valid, stock: '2.5' }).errors.stock).toBeTruthy()
       expect(validateForm(productSchema, { ...valid, stock: '' }).errors.stock).toBeTruthy()
+    })
+  })
+
+  describe('productos a granel (kg, lb, litro)', () => {
+    const base = { name: 'Arroz', unit_price: '2.5', currency: 'USD' }
+
+    it('el movimiento admite decimales solo en modo fraccional', () => {
+      const mov = (qty) => ({ product_id: 'p1', type: 'in', qty })
+      expect(validateForm(movementSchemaFor(true), mov('2.5')).success).toBe(true)
+      expect(validateForm(movementSchemaFor(true), mov('0.250')).success).toBe(true)
+      expect(validateForm(movementSchemaFor(true), mov('0')).success).toBe(false)
+      expect(validateForm(movementSchemaFor(true), mov('1.2345')).success).toBe(false)
+      expect(validateForm(movementSchemaFor(true), mov('-1')).success).toBe(false)
+      expect(validateForm(movementSchemaFor(false), mov('2.5')).success).toBe(false)
+      expect(validateForm(movementSchema, mov('2.5')).success).toBe(false)
+      expect(validateForm(movementSchema, mov('3')).success).toBe(true)
+    })
+
+    it('el producto admite stock y mínimo decimales solo en modo fraccional', () => {
+      const p = { ...base, stock: '12.5', min_stock: '2.5' }
+      expect(validateForm(productSchemaFor(true), p).success).toBe(true)
+      expect(validateForm(productSchemaFor(true), { ...p, stock: '12.500' }).success).toBe(true)
+      expect(validateForm(productSchemaFor(true), { ...p, min_stock: 'abc' }).success).toBe(false)
+      expect(validateForm(productSchemaFor(false), p).success).toBe(false)
+      expect(validateForm(productSchema, p).success).toBe(false)
     })
   })
 

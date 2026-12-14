@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   PREPARED_STOCK_UNITS,
   STOCK_UNITS,
+  isMeasureUnit,
   isPackagedUnit,
   isStockUnitCheckError,
   normalizeStockUnit,
@@ -85,6 +86,24 @@ describe('stockUnit', () => {
     expect(isPackagedUnit('desconocida')).toBe(false)
     expect(isPackagedUnit('box')).toBe(true)
     expect(isPackagedUnit('sack')).toBe(true)
+  })
+
+  it('kg, lb y litro son medidas a granel: decimales, sin «unidades por…»', () => {
+    const byValue = Object.fromEntries(STOCK_UNITS.map((u) => [u.value, u]))
+    expect(byValue.kg).toMatchObject({ label: 'Kilogramo (kg)', short: 'kg', plural: 'kg' })
+    expect(byValue.lb).toMatchObject({ label: 'Libra (lb)', short: 'lb', plural: 'lb' })
+    expect(byValue.liter).toMatchObject({ label: 'Litro (L)', short: 'litro', plural: 'litros' })
+    for (const v of ['kg', 'lb', 'liter']) {
+      expect(normalizeStockUnit(v)).toBe(v)
+      expect(isMeasureUnit(v)).toBe(true)
+      expect(isPackagedUnit(v)).toBe(false)
+      expect(normalizeUnitsPerBox(v, 24)).toBe(null)
+    }
+    // Las unidades de siempre no cambian.
+    for (const v of ['unit', 'box', 'sack', 'guacal', null, 'xyz']) expect(isMeasureUnit(v)).toBe(false)
+    expect(isPackagedUnit('box')).toBe(true)
+    expect(STOCK_UNITS[0].value).toBe('unit')
+    expect(STOCK_UNITS[1].value).toBe('box')
   })
 
   it('unidades de elaborados: porción, taza, plato, vaso; no entran al selector de Almacén', () => {

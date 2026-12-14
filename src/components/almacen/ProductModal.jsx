@@ -18,7 +18,7 @@ import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { usePermissions } from '@/context/PermissionContext'
-import { productSchema, validateForm } from '@/utils/formSchemas'
+import { productSchemaFor, validateForm } from '@/utils/formSchemas'
 import { genClientUuid } from '@/offline/clientUuid'
 import { isNetworkError } from '@/offline/isNetworkError'
 import { markOffline } from '@/offline/networkGuard'
@@ -35,6 +35,7 @@ import {
 } from '@/offline/optimisticWarehouse'
 import {
   STOCK_UNITS,
+  isMeasureUnit,
   isPackagedUnit,
   normalizeStockUnit,
   perPieceFromBox,
@@ -81,6 +82,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
   const countShort = stockUnitShort(formData.stock_unit)
   const countPlural = stockUnitPlural(formData.stock_unit)
   const packaged = isPackagedUnit(formData.stock_unit)
+  const measure = isMeasureUnit(formData.stock_unit)
   const pieceHint = packaged
     ? perPieceFromBox(formData.unit_price, formData.units_per_box)
     : null
@@ -214,7 +216,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     const priceForValidation = formData.is_for_sale
       ? String(formData.unit_price ?? '')
       : String(formData.unit_price === '' || formData.unit_price == null ? '0' : formData.unit_price)
-    const validation = validateForm(productSchema, {
+    const validation = validateForm(productSchemaFor(measure), {
       name: formData.name,
       category: formData.category || '',
       unit_price: priceForValidation,
@@ -503,6 +505,8 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               <Input
                 type="number"
                 className="h-11"
+                step={measure ? 'any' : undefined}
+                inputMode={measure ? 'decimal' : undefined}
                 value={formData.min_stock}
                 onChange={e => setFormData({ ...formData, min_stock: e.target.value })}
                 aria-invalid={!!errors.min_stock}

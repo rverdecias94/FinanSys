@@ -1,8 +1,9 @@
 /**
  * Unidad de trabajo del producto (stock, costo y precio = misma cosa).
  *
- * `unit` es la única unidad independiente (la pieza suelta). Todas las demás
- * (caja, saco, parle…) son «empaquetadas»: agrupan N piezas y habilitan el campo
+ * `unit` es la única unidad independiente (la pieza suelta). Las medidas a granel
+ * (`measure: true`: kg, lb, litro) tampoco agrupan piezas y admiten decimales.
+ * Todas las demás (caja, saco, parle…) son «empaquetadas»: agrupan N piezas y habilitan el campo
  * `units_per_box` (la columna conserva su nombre; la UI lo llama «Unidades por …»).
  *
  * Para añadir una unidad basta una línea aquí: la BD solo exige un valor
@@ -22,6 +23,11 @@ export const STOCK_UNITS = [
   // Guacal: cajón de madera o plástico para fruta, vegetales o botellas (término cubano).
   { value: 'guacal', label: 'Guacal', short: 'guacal', plural: 'guacales' },
   { value: 'container', label: 'Contenedor', short: 'contenedor', plural: 'contenedores' },
+  // Medidas (a granel): se cuentan y venden por peso o volumen, admiten decimales (2.5 kg)
+  // y NO agrupan piezas, así que no usan units_per_box.
+  { value: 'kg', label: 'Kilogramo (kg)', short: 'kg', plural: 'kg', measure: true },
+  { value: 'lb', label: 'Libra (lb)', short: 'lb', plural: 'lb', measure: true },
+  { value: 'liter', label: 'Litro (L)', short: 'litro', plural: 'litros', measure: true },
 ]
 
 /**
@@ -41,7 +47,10 @@ const UNIT_BY_VALUE = new Map(STOCK_UNITS.map((u) => [u.value, u]))
 PREPARED_STOCK_UNITS.forEach((u) => {
   if (!UNIT_BY_VALUE.has(u.value)) UNIT_BY_VALUE.set(u.value, u)
 })
-const PACKAGED_VALUES = new Set(STOCK_UNITS.filter((u) => u.value !== 'unit').map((u) => u.value))
+const PACKAGED_VALUES = new Set(
+  STOCK_UNITS.filter((u) => u.value !== 'unit' && !u.measure).map((u) => u.value),
+)
+const MEASURE_VALUES = new Set(STOCK_UNITS.filter((u) => u.measure).map((u) => u.value))
 
 /** Fila de la unidad; valores desconocidos/vacíos caen en `unit`. */
 function stockUnitDef(value) {
@@ -55,6 +64,11 @@ export function normalizeStockUnit(value) {
 /** true = unidad empaquetada (agrupa piezas); false = unidad independiente (`unit`). */
 export function isPackagedUnit(value) {
   return PACKAGED_VALUES.has(normalizeStockUnit(value))
+}
+
+/** true = medida a granel (kg, lb, litro): admite cantidades decimales y no agrupa piezas. */
+export function isMeasureUnit(value) {
+  return MEASURE_VALUES.has(normalizeStockUnit(value))
 }
 
 export function stockUnitShort(value) {

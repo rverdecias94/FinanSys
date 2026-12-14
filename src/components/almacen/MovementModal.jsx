@@ -10,7 +10,7 @@ import { useBusiness } from '@/context/BusinessContext'
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
-import { movementSchema, validateForm } from '@/utils/formSchemas'
+import { movementSchemaFor, validateForm } from '@/utils/formSchemas'
 import { genClientUuid } from '@/offline/clientUuid'
 import { isNetworkError } from '@/offline/isNetworkError'
 import { markOffline } from '@/offline/networkGuard'
@@ -23,7 +23,7 @@ import {
   findProductInCache,
   restoreProductStock,
 } from '@/offline/optimisticWarehouse'
-import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import { isMeasureUnit, stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { useFxGate } from '@/context/FxGateContext'
 
 export function MovementModal({ open, onOpenChange, products, onSuccess }) {
@@ -45,6 +45,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
 
   const selectedProduct = safeProducts.find(p => String(p.id) === String(formData.product_id))
   const countShort = stockUnitShort(selectedProduct?.stock_unit)
+  const measure = isMeasureUnit(selectedProduct?.stock_unit)
   const countPlural = stockUnitPlural(selectedProduct?.stock_unit)
 
   const createMutation = useMutation({
@@ -104,7 +105,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const validation = validateForm(movementSchema, {
+    const validation = validateForm(movementSchemaFor(measure), {
       product_id: formData.product_id,
       type: formData.type,
       qty: String(formData.qty ?? ''),
@@ -208,7 +209,9 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
               <Label>Cantidad</Label>
               <Input
                 type="number"
-                min="1"
+                min={measure ? '0' : '1'}
+                step={measure ? 'any' : undefined}
+                inputMode={measure ? 'decimal' : undefined}
                 value={formData.qty}
                 onChange={e => setFormData({ ...formData, qty: e.target.value })}
                 aria-invalid={!!errors.qty}

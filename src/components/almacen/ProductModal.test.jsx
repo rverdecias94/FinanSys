@@ -53,3 +53,26 @@ describe('ProductModal: producto nuevo', () => {
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ created: true, product: { id: 77, name: 'Café' } }))
   })
 })
+
+describe('ProductModal: producto a granel (kg)', () => {
+  const kgProduct = {
+    id: 5, name: 'Arroz', category: '', unit_price: 2.5, currency: 'USD', is_for_sale: true,
+    stock_unit: 'kg', units_per_box: null, stock: '12.500', min_stock: 2.5, sale_quota: null,
+  }
+  const minStockInput = () => screen.getByText('Stock mínimo').parentElement.querySelector('input')
+
+  it('no pide «unidades por…» y deja un stock mínimo con decimales', async () => {
+    setup({ product: kgProduct })
+    expect(screen.queryByText(/Unidades por/i)).not.toBeInTheDocument()
+    expect(minStockInput()).toHaveAttribute('step', 'any')
+    await userEvent.click(screen.getByRole('button', { name: /guardar|actualizar/i }))
+    expect(screen.queryByText(/número entero/i)).not.toBeInTheDocument()
+  })
+
+  it('en una unidad que no es medida el mínimo sigue siendo entero', async () => {
+    setup({ product: { ...kgProduct, stock_unit: 'box', units_per_box: 24, stock: 10 } })
+    expect(minStockInput()).not.toHaveAttribute('step', 'any')
+    await userEvent.click(screen.getByRole('button', { name: /guardar|actualizar/i }))
+    expect(await screen.findByText(/número entero/i)).toBeInTheDocument()
+  })
+})
