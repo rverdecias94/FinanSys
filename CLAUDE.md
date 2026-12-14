@@ -171,6 +171,8 @@
 - Actividad = máximo de `audit_logs`, `movements`, `sale_items`, `catalog_orders`, `products` y `transactions.date`. MRR estimado por precio de plan (anual/12).
 - `get_payment_state` solo reconocía `'premium'` (los Élite salían «Sin cobro» en la tabla Negocios de admin): corregido con `20261220_payment_state_elite.sql` (**aplicada en prod el 2026-12-13**, `payment_state_elite`; usa `is_paid_plan_id`).
 
+- **Ciclo de vencimientos (2026-12-13):** el cron `advance_billing_lifecycle` y `admin_set_payment_date` cubren `premium` y `ultra` (`is_paid_plan_id`), `20261222_billing_lifecycle_elite.sql` aplicada en prod. Los superadmins siguen exentos.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

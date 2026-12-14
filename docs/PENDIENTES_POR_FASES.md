@@ -82,11 +82,9 @@ Lo único realmente pendiente, ordenado por prioridad.
   Paginar en servidor solo si algún negocio se acerca.
 - ⚪ **Tablet:** por debajo de 1024 px barra inferior; desde 1024 px menú lateral. Se decidió dejarlo.
   `orientation: 'portrait'` de la PWA (`vite.config.js`): se decidió dejarla; quitarla solo si un cliente usa tablet horizontal.
-- ⚪ **Cron de vencimientos y planes Élite:** `advance_billing_lifecycle` (diario) solo marca `past_due`/`suspended`
-  y deja registro de auditoría para `plan_id = 'premium'` (verificado 2026-12-13). Un Élite vencido **sí queda
-  bloqueado** por fecha (`get_effective_plan_state`/`get_effective_plan_id`), pero su `status` guardado sigue
-  `active` y no hay aviso en auditoría. Extender el cron a `ultra` con `is_paid_plan_id` (migración, pedir OK)
-  antes de que venza el primer Élite de pago (hoy hay uno hasta 2027-01-13).
+- ✅ **Cron de vencimientos y planes Élite (2026-12-13):** `advance_billing_lifecycle` y `admin_set_payment_date`
+  ahora usan `is_paid_plan_id` (premium y ultra); migración `20261222_billing_lifecycle_elite.sql` aplicada en prod.
+  Probado con rollback: Élite vencido → `suspended` + auditoría `system@cron` → fijar fecha futura → `active`.
 
 ---
 
