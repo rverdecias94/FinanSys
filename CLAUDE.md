@@ -167,9 +167,9 @@
 
 ## 5.15 Métricas para el super admin (2026-12-13)
 - Pestaña **Métricas** en `/admin/planes` (`BusinessMetricsPanel`): «Qué haría hoy» (recomendaciones priorizadas) + 6 grupos: salud (negocios, MRR, activos 7/30 d, altas por semana), conversión y vencimientos, activación, candidatos a oferta/bono (cerca del tope, gratuitos muy activos, riesgo de abandono, dormidos), uso por módulo y tienda web.
-- Datos: RPC `admin_business_metrics()` (`supabase/migrations/20261219_admin_business_metrics.sql`, **PENDIENTE de aplicar, requiere OK de Roberto**; `SECURITY DEFINER` gateada por `is_system_admin()`, anon sin acceso). Devuelve **solo conteos y fechas** por negocio titular (sin superadmins ni miembros), nunca importes ni datos de clientes — coherente con Privacidad §3.4/§7. Lógica y reglas de recomendación en `utils/adminMetrics.js` (puro, con tests); sin la migración el panel muestra un aviso.
+- Datos: RPC `admin_business_metrics()` (`supabase/migrations/20261219_admin_business_metrics.sql`, **aplicada en prod el 2026-12-13**, migración `admin_business_metrics`; `SECURITY DEFINER` gateada por `is_system_admin()`, anon sin acceso). Devuelve **solo conteos y fechas** por negocio titular (sin superadmins ni miembros), nunca importes ni datos de clientes — coherente con Privacidad §3.4/§7. Lógica y reglas de recomendación en `utils/adminMetrics.js` (puro, con tests); sin la migración el panel muestra un aviso.
 - Actividad = máximo de `audit_logs`, `movements`, `sale_items`, `catalog_orders`, `products` y `transactions.date`. MRR estimado por precio de plan (anual/12).
-- ⚠️ Bug existente (no tocado): `get_payment_state` solo reconoce `'premium'`, así que los negocios Élite (`ultra`) salen como «Sin cobro» en la tabla Negocios de admin. Las métricas calculan vencimientos por su cuenta con `current_period_end`.
+- `get_payment_state` solo reconocía `'premium'` (los Élite salían «Sin cobro» en la tabla Negocios de admin): corregido con `20261220_payment_state_elite.sql` (**aplicada en prod el 2026-12-13**, `payment_state_elite`; usa `is_paid_plan_id`).
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
