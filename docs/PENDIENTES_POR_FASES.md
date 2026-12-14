@@ -169,9 +169,9 @@ F1–F8 están implementadas; QA manual F8 y verificación visual F5 confirmados
 2. ✅ **Mojibake de textos:** verificado 2026-12-13, no queda ninguna secuencia rota en `src/`.
 3. ✅ **`profiles` / `role_legacy` / `useUserRole`:** verificado 2026-12-13, la tabla `profiles` ya no existe en
    producción y no hay referencias en `src/`.
-4. **Permiso `inventory.move` huérfano:** verificado 2026-12-13: sigue en el catálogo de permisos y asignado
-   a 2 roles, pero **sin uso** en el frontend ni en ninguna función SQL. Se puede quitar del catálogo y de
-   `role_permissions` sin efecto (hacerlo con OK de Roberto, es un cambio en BD).
+4. ✅ **Permiso `inventory.move` huérfano:** quitado del catálogo el 2026-12-14 (`20261223_drop_inventory_move_permission.sql`,
+   aplicada en prod). No lo usaba ninguna política RLS, función SQL ni código cliente; se retiró en cascada de
+   los roles Administrador y Editor.
 
 ## WMS — Pendiente Fase WMS (E1-PENDING)
 - `get_warehouse_kpis()`: función SQL aplicada en prod, sin llamadas desde el frontend. Activar en fase WMS.

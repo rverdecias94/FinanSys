@@ -173,6 +173,8 @@
 
 - **Ciclo de vencimientos (2026-12-13):** el cron `advance_billing_lifecycle` y `admin_set_payment_date` cubren `premium` y `ultra` (`is_paid_plan_id`), `20261222_billing_lifecycle_elite.sql` aplicada en prod. Los superadmins siguen exentos.
 
+- **Permiso `inventory.move` eliminado (2026-12-14):** ya no existe en `permissions` (`20261223_drop_inventory_move_permission.sql`, aplicada en prod). Los permisos de inventario son `inventory.view|create|edit|delete`.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

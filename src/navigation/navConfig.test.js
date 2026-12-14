@@ -5,7 +5,7 @@ const EDITOR = new Set([
   'dashboard.view',
   'finanzas.view', 'finanzas.create', 'finanzas.edit', 'finanzas.delete', 'finanzas.export',
   'warehouse.view', 'warehouse.create', 'warehouse.edit', 'warehouse.delete', 'warehouse.move',
-  'inventory.view', 'inventory.create', 'inventory.edit', 'inventory.delete', 'inventory.move',
+  'inventory.view', 'inventory.create', 'inventory.edit', 'inventory.delete',
   'reports.view', 'reports.export',
 ])
 
