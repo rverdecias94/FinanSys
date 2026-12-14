@@ -29,6 +29,7 @@ import { ConfirmDeleteUserDialog } from '@/components/admin/ConfirmDeleteUserDia
 import { TeamMembersTable } from '@/components/admin/TeamMembersTable'
 import { BillingConfigCard } from '@/components/admin/BillingConfigCard'
 import { AdminPushCard } from '@/components/admin/AdminPushCard'
+import { BusinessMetricsPanel } from '@/components/admin/BusinessMetricsPanel'
 
 export default function AdminPlans() {
   const qc = useQueryClient()
@@ -166,7 +167,12 @@ export default function AdminPlans() {
           <TabsTrigger value="requests">Solicitudes</TabsTrigger>
           <TabsTrigger value="businesses">Negocios</TabsTrigger>
           <TabsTrigger value="team">Equipo</TabsTrigger>
+          <TabsTrigger value="metrics">Métricas</TabsTrigger>
         </TabsList>
+
+        <TabsContent value="metrics">
+          <BusinessMetricsPanel />
+        </TabsContent>
 
         <TabsContent value="requests">
           <Card>

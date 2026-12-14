@@ -165,6 +165,12 @@
 - **Legal (versión `2026-12-13`, fuerza re-aceptación a todos):** Privacidad §7 «Acceso de GESTIA a los datos de los negocios» (quién, para qué, **no se modifica contenido contable salvo solicitud del negocio** + excepciones de incidente/orden legal/eliminación, trazabilidad) y métricas de uso en §3.4/§4; Términos §9.6–9.10 (acceso, sin modificación salvo solicitud, excepciones, métricas, confidencialidad). Texto redactado por Claude: **debe revisarlo un abogado** antes de darlo por definitivo (no es asesoría legal).
 - **UI:** la marca «plan · rol» (`PlanRoleSummary`) ya solo vive en el sidebar (se quitó de `CuentaPageShell`, `EquipoPage` y el header de Logs). Móvil: el superadmin ve «Negocios y pagos» (`/admin/planes`) en la hoja «Más» (`ADMIN_TAB` en `MobileBottomNav`). Plantilla y Nómina: solo «Nuevo empleado» (se eliminó «Cargar 5 ejemplos» y `employeeDemoSeed.js`). `AdminPushCard` sin el texto sobre localhost.
 
+## 5.15 Métricas para el super admin (2026-12-13)
+- Pestaña **Métricas** en `/admin/planes` (`BusinessMetricsPanel`): «Qué haría hoy» (recomendaciones priorizadas) + 6 grupos: salud (negocios, MRR, activos 7/30 d, altas por semana), conversión y vencimientos, activación, candidatos a oferta/bono (cerca del tope, gratuitos muy activos, riesgo de abandono, dormidos), uso por módulo y tienda web.
+- Datos: RPC `admin_business_metrics()` (`supabase/migrations/20261219_admin_business_metrics.sql`, **PENDIENTE de aplicar, requiere OK de Roberto**; `SECURITY DEFINER` gateada por `is_system_admin()`, anon sin acceso). Devuelve **solo conteos y fechas** por negocio titular (sin superadmins ni miembros), nunca importes ni datos de clientes — coherente con Privacidad §3.4/§7. Lógica y reglas de recomendación en `utils/adminMetrics.js` (puro, con tests); sin la migración el panel muestra un aviso.
+- Actividad = máximo de `audit_logs`, `movements`, `sale_items`, `catalog_orders`, `products` y `transactions.date`. MRR estimado por precio de plan (anual/12).
+- ⚠️ Bug existente (no tocado): `get_payment_state` solo reconoce `'premium'`, así que los negocios Élite (`ultra`) salen como «Sin cobro» en la tabla Negocios de admin. Las métricas calculan vencimientos por su cuenta con `current_period_end`.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
