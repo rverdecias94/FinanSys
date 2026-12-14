@@ -1334,7 +1334,7 @@ function StoreOrders({ businessId }) {
                       {order.items.map((item, i) => (
                         <li key={`${order.id}-${i}`} className="flex flex-wrap justify-between gap-x-3">
                           <span className="min-w-0 break-words">
-                            {item.quantity} {Number(item.quantity) === 1
+                            {Number(Number(item.quantity).toFixed(3))} {Number(item.quantity) === 1
                               ? stockUnitShort(item.stock_unit)
                               : stockUnitPlural(item.stock_unit)} · {item.product_name}
                           </span>

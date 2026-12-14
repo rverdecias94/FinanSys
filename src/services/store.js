@@ -22,7 +22,8 @@ export async function submitStoreOrder({
     p_delivery_address: deliveryAddress || null,
     p_items: items.map(({ productId, quantity }) => ({
       product_id: String(productId),
-      quantity: String(quantity),
+      // Hasta 3 decimales (productos a granel); sin ruido de coma flotante (0.1+0.2).
+      quantity: String(Number(Number(quantity).toFixed(3))),
     })),
     p_delivery_zone_id: deliveryZoneId != null ? Number(deliveryZoneId) : null,
   })

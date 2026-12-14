@@ -7,9 +7,10 @@ import {
   Plus, Search, ShoppingBag, Store, Truck, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import WeightStepper from '@/components/tienda/WeightStepper'
 import { getStore, submitStoreOrder } from '@/services/store'
 import {
-  describeCartChanges, isAtMax, lowStockQty, productMaxQty,
+  describeCartChanges, formatStoreQty, isAtMax, isMeasureProduct, lowStockLabel, lowStockQty, productMaxQty,
   reconcileCart, storeOrderErrorMessage,
 } from '@/utils/storeStock'
 import { generateStorePalette } from '@/utils/storeColorPalette'
@@ -150,6 +151,27 @@ function ProductImage({ src, alt, rounded = 'rounded-t-2xl' }) {
   )
 }
 
+/* ── Cantidad por peso (kg, lb, litro): ver components/tienda/WeightStepper ── */
+
+// Elige el control según el producto: por peso (a granel) o el stepper de enteros de siempre.
+function QtyControl({ product, quantity, onChange, size = 'md', className }) {
+  const max = productMaxQty(product)
+  if (isMeasureProduct(product)) {
+    return (
+      <WeightStepper
+        quantity={quantity}
+        max={max}
+        size={size}
+        ariaName={product.name}
+        unit={stockUnitShort(product.stock_unit)}
+        className={className}
+        onChange={onChange}
+      />
+    )
+  }
+  return <Stepper quantity={quantity} max={max} size={size} ariaName={product.name} onChange={onChange} />
+}
+
 /* ── Tarjeta de producto ──────────────────────────────────────────────── */
 
 // Aviso pequeño bajo el stepper: «Máximo disponible» al tope real y, si no,
@@ -162,7 +184,7 @@ function StockHint({ product, quantity, className }) {
   if (low != null) {
     return (
       <p className={cn('text-[11px] font-medium text-amber-600', className)}>
-        {low === 1 ? 'Última unidad' : `Quedan ${low}`}
+        {lowStockLabel(product)}
       </p>
     )
   }
@@ -191,7 +213,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
           </span>
         ) : lowQty != null && (
           <span className="tienda-highlight-bg absolute left-2 top-2 rounded-full px-2.5 py-1 text-[11px] font-semibold">
-            {lowQty === 1 ? 'Última unidad' : `Quedan ${lowQty}`}
+            {lowStockLabel(product)}
           </span>
         )}
       </div>
@@ -209,16 +231,20 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
         <div className="mt-auto pt-2" onClick={(e) => e.stopPropagation()}>
           {quantity > 0 ? (
             <div>
-              <div className="flex items-center justify-between">
-                <Stepper
-                  quantity={quantity}
-                  max={maxQty}
-                  size="sm"
-                  ariaName={product.name}
-                  onChange={(q) => onChange(product, q)}
-                />
-                <span className="tienda-accent text-xs font-semibold">En carrito</span>
-              </div>
+              {isMeasureProduct(product) ? (
+                <QtyControl product={product} quantity={quantity} size="sm" onChange={(q) => onChange(product, q)} />
+              ) : (
+                <div className="flex items-center justify-between">
+                  <Stepper
+                    quantity={quantity}
+                    max={maxQty}
+                    size="sm"
+                    ariaName={product.name}
+                    onChange={(q) => onChange(product, q)}
+                  />
+                  <span className="tienda-accent text-xs font-semibold">En carrito</span>
+                </div>
+              )}
               {isAtMax(product, quantity) && (
                 <p className="mt-1 text-[11px] font-medium text-amber-600" role="status">Máximo disponible</p>
               )}
@@ -539,7 +565,8 @@ export default function Tienda() {
   }, [refetchStore])
 
   const updateQty = useCallback((product, qty) => {
-    const next = Math.min(productMaxQty(product), Number(qty))
+    // Hasta 3 decimales (a granel): sin ruido de coma flotante al sumar/restar.
+    const next = Math.round(Math.min(productMaxQty(product), Number(qty)) * 1000) / 1000
     setCart((prev) => {
       if (!Number.isFinite(next) || next <= 0) {
         const copy = { ...prev }
@@ -613,7 +640,7 @@ export default function Tienda() {
     const snap = orderResult?.snapshot
     if (!waNumber || !snap) return null
     const lines = (snap.lines || []).map((l) =>
-      `• ${l.name} × ${l.quantity} — ${formatCatalogPrice(l.unit_price * l.quantity, l.currency)}`)
+      `• ${l.name} × ${formatStoreQty(l.quantity, l)} — ${formatCatalogPrice(l.unit_price * l.quantity, l.currency)}`)
     const totals = (snap.totals || []).map(({ currency, amount }) => formatCatalogPrice(amount, currency)).join(' + ')
     const body = [
       `Hola, hice el pedido *#${orderResult.order_number}* en *${data.business_name}*:`,
@@ -1041,7 +1068,7 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
               <p className="text-sm font-semibold text-amber-600">Agotado</p>
             ) : lowQty != null ? (
               <p className="text-sm font-semibold text-amber-600">
-                {lowQty === 1 ? 'Última unidad' : `Quedan ${lowQty} ${lowUnit}`}
+                {isMeasureProduct(product) ? lowStockLabel(product) : lowQty === 1 ? 'Última unidad' : `Quedan ${lowQty} ${lowUnit}`}
               </p>
             ) : null}
           </div>
@@ -1055,7 +1082,7 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
         {quantity > 0 ? (
           <div>
             <div className="flex items-center gap-3">
-              <Stepper quantity={quantity} max={maxQty} ariaName={product.name} onChange={(q) => onChange(product, q)} />
+              <QtyControl product={product} quantity={quantity} className="w-44 shrink-0" onChange={(q) => onChange(product, q)} />
               <button className="tienda-btn h-11 flex-1 text-sm" onClick={onClose}>Seguir viendo</button>
             </div>
             {isAtMax(product, quantity) && (
@@ -1238,7 +1265,7 @@ function CartBody({
                       {formatCatalogPrice(line.unit_price, line.currency)} / {stockUnitShort(line.stock_unit)}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      <Stepper quantity={line.quantity} max={productMaxQty(line)} size="sm" ariaName={line.name} onChange={(q) => onChange(line, q)} />
+                      <QtyControl product={line} quantity={line.quantity} size="sm" className="w-40 max-w-full" onChange={(q) => onChange(line, q)} />
                       <StockHint product={line} quantity={line.quantity} />
                     </div>
                   </div>

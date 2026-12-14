@@ -2,8 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import {
-  MAX_ORDER_QTY, describeCartChanges, isAtMax, lowStockQty,
-  productMaxQty, reconcileCart, storeOrderErrorMessage,
+  MAX_ORDER_QTY, describeCartChanges, formatStoreQty, isAtMax, isMeasureProduct, lowStockLabel, lowStockQty,
+  productMaxQty, reconcileCart, stepWeight, storeOrderErrorMessage,
 } from './storeStock'
 
 describe('productMaxQty', () => {
@@ -114,5 +114,51 @@ describe('migración — URL de avisos de pedidos', () => {
   it('los triggers de pedidos y los avisos guardados apuntan a ?tab=orders', () => {
     expect(sql.match(/'\/mi-tienda\?tab=orders',/g)).toHaveLength(2)
     expect(sql).toMatch(/UPDATE public\.notifications[\s\S]*type LIKE 'store_order%'[\s\S]*action_url = '\/mi-tienda'/)
+  })
+})
+
+describe('venta por peso en la tienda (kg, lb, litro)', () => {
+  const arroz = { id: 1, name: 'Arroz', stock_unit: 'kg', max_qty: '12.500', low_stock_qty: null }
+  const caja = { id: 2, name: 'Galletas', stock_unit: 'box', max_qty: 7 }
+
+  it('reconoce medidas y formatea con unidad y sin ceros de más', () => {
+    expect(isMeasureProduct(arroz)).toBe(true)
+    expect(isMeasureProduct(caja)).toBe(false)
+    expect(formatStoreQty('2.500', arroz)).toBe('2.5 kg')
+    expect(formatStoreQty(1, { stock_unit: 'liter' })).toBe('1 litro')
+    expect(formatStoreQty('3.000', caja)).toBe('3')
+  })
+
+  it('el tope a granel conserva 3 decimales; el resto no cambia', () => {
+    expect(productMaxQty(arroz)).toBe(12.5)
+    expect(productMaxQty({ ...arroz, max_qty: 4.0004 })).toBe(4)
+    expect(productMaxQty({ ...arroz, max_qty: 500 })).toBe(99)
+    expect(productMaxQty(caja)).toBe(7)
+  })
+
+  it('+/− avanza de medio en medio, no pasa del tope y llega a 0 (quita la línea)', () => {
+    expect(stepWeight(1, 1, 12.5)).toBe(1.5)
+    expect(stepWeight(1.233, 1, 12.5)).toBe(1.733)
+    expect(stepWeight(12.2, 1, 12.5)).toBe(12.5)
+    expect(stepWeight(1.5, -1, 12.5)).toBe(1)
+    expect(stepWeight(0.5, -1, 12.5)).toBe(0)
+    expect(stepWeight(0.25, -1, 12.5)).toBe(0)
+    expect(stepWeight(0.1, 1, 12.5)).toBe(0.6) // sin ruido de coma flotante
+  })
+
+  it('«Quedan N» a granel lleva unidad y nunca dice «Última unidad»', () => {
+    expect(lowStockLabel({ ...arroz, low_stock_qty: '1.000' })).toBe('Quedan 1 kg')
+    expect(lowStockLabel({ ...arroz, low_stock_qty: 2.5 })).toBe('Quedan 2.5 kg')
+    expect(lowStockLabel({ ...caja, low_stock_qty: 1 })).toBe('Última unidad')
+    expect(lowStockLabel({ ...caja, low_stock_qty: 3 })).toBe('Quedan 3')
+    expect(lowStockLabel(arroz)).toBeNull()
+  })
+
+  it('al recortar el carrito el aviso lleva la unidad', () => {
+    const { cart, changes } = reconcileCart({ 1: 20, 2: 9 }, [arroz, caja])
+    expect(cart).toEqual({ 1: 12.5, 2: 7 })
+    expect(describeCartChanges(changes)).toBe(
+      'Ajustamos tu carrito: de Arroz solo quedan 12.5 kg; de Galletas solo quedan 7.',
+    )
   })
 })
