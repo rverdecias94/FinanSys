@@ -131,7 +131,7 @@
 
 ## 5.9 Cupo de venta al cliente (Fase E, 2026-12-12; migración PENDIENTE de aplicar)
 - `products.sale_quota` (NULL = sin cupo → se ofrece todo el stock). **Mostrador y tienda web comparten el cupo**; el resto del stock es uso interno / venta posterior. Ofrecido = `LEAST(stock, cupo)` (`private.product_sellable_qty`, espejo en `src/utils/saleQuota.js`).
-- `get_store`/`submit_public_catalog_order` usan ofrecido − pendientes; `accept_store_order` y `register_counter_sale` validan y descuentan cupo + stock; `pos_get_context` devuelve `stock` = ofrecido. `register_sale` (Finanzas) y `reverse_sale` NO tocan el cupo. Reponer stock no sube el cupo.
+- `get_store`/`submit_public_catalog_order` usan ofrecido − pendientes; `accept_store_order` y `register_counter_sale` validan y descuentan cupo + stock; `pos_get_context` devuelve `stock` = ofrecido. `register_sale` (Finanzas) NO toca el cupo. **`reverse_sale` devuelve el cupo (2026-12-14, `20261224_reverse_sale_restores_quota.sql`, aplicada en prod)** al anular ventas de origen `mostrador`/`tienda`: `LEAST(cupo + cant, stock)`, solo con cupo definido. Reponer stock no sube el cupo.
 - Migración `supabase/migrations/20261213_sale_quota.sql` (aplicar ANTES del frontend; probada en Postgres local PGlite, no en prod). Diseño: `docs/superpowers/specs/2026-12-12-cupo-venta-cliente-design.md`.
 
 ## 5.10 Almacén: Recibir vs Movimiento rápido + Informe de Recepción (Fase F, 2026-12-12; migración PENDIENTE de aplicar)

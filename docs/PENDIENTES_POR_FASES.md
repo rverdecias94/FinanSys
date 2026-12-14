@@ -74,10 +74,12 @@ Lo único realmente pendiente, ordenado por prioridad.
   tanto el texto está publicado y la aceptación (versión `2026-12-13`) queda registrada por cuenta.
 - 🟠 **Recepciones anteriores al 2026-12-13 sin tasa del día** (p. ej. el documento 2 del titular): no se
   sellaron retroactivamente porque se desconoce la tasa de entonces. Solo si Roberto quiere asignarla a mano.
-- 🟠 **Cupo al anular ventas:** `reverse_sale` repone stock y caja pero **no el cupo**. Hoy sin impacto
-  (0 de 15 productos con cupo en prod). Hacerlo cuando el primer negocio use cupos. Reponer stock tampoco
-  sube el cupo (decisión de diseño).
-- 🟠 **Unidades a granel (kg, litros, porción):** sin diseño escrito; hay que decidirlo con Roberto antes de construir.
+- ✅ **Cupo al anular ventas** (2026-12-14, `20261224_reverse_sale_restores_quota.sql`, aplicada en prod): `reverse_sale`
+  devuelve el cupo de las ventas de Mostrador y tienda web (`LEAST(cupo + cant, stock)`, solo productos con cupo).
+  Reponer stock sigue sin subir el cupo (decisión de diseño). Las ventas manuales de Finanzas no tocan el cupo.
+- 🟠 **Unidades a granel — falta vender fracciones:** kg, lb y litro ya existen (2026-12-14, medidas con decimales en
+  Almacén). Mostrador y tienda web venden en enteros (`posTicket.js` `Math.floor`, `Stepper`, `storeStock.js`):
+  hay que diseñar con Roberto cómo se teclea la cantidad (0.5 kg) y el redondeo de importes. «Porción» ya existe en elaborados.
 - ⚪ **Pedidos de tienda >200:** `listStoreOrders` tiene tope de 200 recientes (hoy hay 8 en total).
   Paginar en servidor solo si algún negocio se acerca.
 - ⚪ **Tablet:** por debajo de 1024 px barra inferior; desde 1024 px menú lateral. Se decidió dejarlo.
