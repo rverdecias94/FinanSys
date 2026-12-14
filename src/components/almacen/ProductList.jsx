@@ -244,7 +244,7 @@ export function ProductList({
           // Solo cuenta uso tras create real (también al sincronizar offline).
           if (meta?.created) {
             recordUsage('products')
-            onProductCreated && onProductCreated()
+            onProductCreated && onProductCreated(meta.product)
           }
           setModalOpen(false)
           setEditingProduct(null)

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { prefetchWarehouseSnapshot } from '@/offline/prefetchReadSnapshots'
 import { CardsBodySkeleton } from '@/components/common/pageSkeletons'
@@ -54,6 +54,8 @@ export default function AlmacenMejorado() {
 
   const [tab, setTab] = useState('products')
   const [opMode, setOpMode] = useState(null)
+  // Producto recién creado que se quiere recibir de inmediato (viene del aviso «Recibir ahora»).
+  const [receiveProductId, setReceiveProductId] = useState(null)
 
   const userId = session?.user?.id
 
@@ -69,6 +71,21 @@ export default function AlmacenMejorado() {
   const refreshWarehouse = () => {
     queryClient.invalidateQueries({ queryKey: ['warehouse'] })
     queryClient.invalidateQueries({ queryKey: ['dashboard'] })
+  }
+
+  // Un producto nuevo nace con stock 0: se ofrece cargarlo con «Recibir» (comprobante y costo).
+  const handleProductCreated = (product) => {
+    const id = product?.id
+    if (id == null || product?._pending || String(id).startsWith('pending-')) return
+    if (!hasPermission('warehouse.move') || !onlineManager.isOnline()) return
+    notify.success('Producto creado con stock 0', {
+      description: 'Carga su stock con «Recibir».',
+      duration: 12000,
+      action: {
+        label: 'Recibir ahora',
+        onClick: () => { setReceiveProductId(id); setOpMode('receipt') },
+      },
+    })
   }
 
   const handleExportProducts = async () => {
@@ -153,7 +170,7 @@ export default function AlmacenMejorado() {
 
       <ReplacementMarginPanel onApplied={refreshWarehouse} />
 
-      {canMove && <WarehouseActionsBar onAction={setOpMode} />}
+      {canMove && <WarehouseActionsBar onAction={(mode) => { setReceiveProductId(null); setOpMode(mode) }} />}
 
       <AlmacenDashboard stats={statsData} loading={isRestoring || isLoadingStats} />
 
@@ -172,6 +189,7 @@ export default function AlmacenMejorado() {
               businessId={businessId}
               enabled={canView('warehouse')}
               onRefresh={refreshWarehouse}
+              onProductCreated={handleProductCreated}
               categories={categories}
               online={online}
             />
@@ -212,7 +230,8 @@ export default function AlmacenMejorado() {
 
       <ReceiveGoodsModal
         open={opMode === 'receipt'}
-        onOpenChange={(o) => { if (!o) setOpMode(null) }}
+        onOpenChange={(o) => { if (!o) { setOpMode(null); setReceiveProductId(null) } }}
+        initialProductId={receiveProductId}
         products={productsForSelection}
         onSuccess={refreshWarehouse}
       />

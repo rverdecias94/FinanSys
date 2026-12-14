@@ -137,7 +137,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     },
     onSuccess: (_d, _v, ctx) => {
       if (ctx?.clientUuid) requeueGuardRef.current.delete(ctx.clientUuid)
-      onSuccess?.({ created: true })
+      onSuccess?.({ created: true, product: _d || null })
     },
     onError: (error, vars, ctx) => {
       const uuid = ctx?.clientUuid || vars?.payload?.client_uuid
@@ -239,7 +239,8 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
       is_for_sale: !!formData.is_for_sale,
       sale_quota: quota.value,
       unit_price: formData.is_for_sale ? Number(formData.unit_price) : Number(priceForValidation),
-      stock: Number(formData.stock),
+      // Un producto nuevo siempre nace con stock 0: el stock entra por «Recibir» (con comprobante).
+      stock: product ? Number(formData.stock) : 0,
       min_stock: Number(formData.min_stock),
       max_stock: formData.max_stock === '' || formData.max_stock == null ? null : Number(formData.max_stock),
     })
@@ -481,28 +482,22 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">
-                {product ? `Stock (${countPlural})` : `Stock inicial (${countPlural})`}
-              </Label>
-              <Input
-                type="number"
-                min="0"
-                step="1"
-                className="h-11"
-                value={formData.stock}
-                onChange={e => setFormData({ ...formData, stock: e.target.value })}
-                aria-invalid={!!errors.stock}
-                disabled={!!product}
-              />
-              {errors.stock && <p className="text-xs text-destructive">{errors.stock}</p>}
-              {product && (
+          <div className={product ? 'grid grid-cols-2 gap-3' : 'grid gap-3'}>
+            {product && (
+              <div className="grid gap-1.5 min-w-0 content-start">
+                <Label className="min-h-5">{`Stock (${countPlural})`}</Label>
+                <Input
+                  type="number"
+                  className="h-11"
+                  value={formData.stock}
+                  disabled
+                  readOnly
+                />
                 <p className="text-[11px] text-muted-foreground">
                   Entrada/salida en {countPlural}. Costo de entrada = por {countShort}.
                 </p>
-              )}
-            </div>
+              </div>
+            )}
             <div className="grid gap-1.5 min-w-0 content-start">
               <Label className="min-h-5">Stock mínimo</Label>
               <Input
@@ -515,6 +510,11 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               {errors.min_stock && <p className="text-xs text-destructive">{errors.min_stock}</p>}
             </div>
           </div>
+          {!product && (
+            <p className="rounded-lg bg-muted/50 px-3 py-2 text-xs leading-snug text-muted-foreground">
+              El producto empieza con stock 0. Al guardarlo podrás cargar el stock con <strong className="font-medium text-foreground">Recibir</strong>, que deja comprobante y costo.
+            </p>
+          )}
 
           {formData.is_for_sale && (
             <div className="grid gap-1.5 min-w-0 content-start rounded-lg border border-border/80 px-3 py-3">

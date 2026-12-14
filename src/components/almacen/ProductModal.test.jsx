@@ -1,0 +1,55 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const createProduct = vi.fn()
+vi.mock('@/services/almacen', () => ({
+  createProduct: (...a) => createProduct(...a),
+  deleteProduct: vi.fn(),
+  generateProductSku: vi.fn(),
+  nextInternalBarcode: vi.fn(),
+}))
+vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
+vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ businessId: 'u1' }) }))
+vi.mock('@/context/PermissionContext', () => ({ usePermissions: () => ({ hasPermission: () => true }) }))
+vi.mock('@/components/barcode/BarcodeScannerDialog', () => ({ BarcodeScannerDialog: () => null }))
+vi.mock('@/services/notifyWrap', () => ({ notifyOfflineQueued: vi.fn() }))
+
+import { ProductModal } from './ProductModal'
+import { registerMutationDefaults } from '@/offline/mutationDefaults'
+
+globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
+
+function setup(props = {}) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
+  registerMutationDefaults?.(client)
+  const onSuccess = vi.fn()
+  render(
+    <QueryClientProvider client={client}>
+      <ProductModal open onOpenChange={() => {}} onSuccess={onSuccess} categories={[]} currencies={[]} {...props} />
+    </QueryClientProvider>,
+  )
+  return { onSuccess }
+}
+
+describe('ProductModal: producto nuevo', () => {
+  beforeEach(() => { createProduct.mockReset() })
+
+  it('no pide stock inicial y explica que el stock entra por Recibir', () => {
+    setup()
+    expect(screen.queryByText(/Stock inicial/i)).not.toBeInTheDocument()
+    expect(screen.getByText(/empieza con stock 0/i)).toBeInTheDocument()
+  })
+
+  it('al guardar crea el producto con stock 0 y entrega el producto creado', async () => {
+    createProduct.mockResolvedValue({ id: 77, name: 'Café' })
+    const { onSuccess } = setup()
+    await userEvent.type(screen.getByLabelText('Nombre'), 'Café')
+    await userEvent.type(screen.getAllByRole('spinbutton')[0], '10') // precio
+    await userEvent.click(screen.getByRole('button', { name: /guardar|crear/i }))
+    await waitFor(() => expect(createProduct).toHaveBeenCalled())
+    expect(createProduct.mock.calls[0][0].stock).toBe(0)
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith({ created: true, product: { id: 77, name: 'Café' } }))
+  })
+})

@@ -52,7 +52,7 @@ function DifferenceHint({ documented, received }) {
  * comprobante REC-… (+ Informe de Recepción en PDF). Varios productos por
  * comprobante. Para un ajuste veloz sin papeleo existe «Movimiento rápido».
  */
-export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess }) {
+export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess, initialProductId = null }) {
   const { session } = useSession()
   const { businessId } = useBusiness()
   const online = useOnlineStatus()
@@ -68,11 +68,13 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   useEffect(() => {
     if (!open) return
     setHeader(emptyHeader)
-    setLines([newLine()])
+    setLines([initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()])
     setResult(null)
     let alive = true
     supportsReceiptReportFields().then((ok) => { if (alive) setExtras(ok) })
     return () => { alive = false }
+  // Solo al abrir: no reiniciar lo que la persona ya escribió si cambia la lista de productos.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open])
 
   const sellable = useMemo(
