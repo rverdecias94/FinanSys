@@ -487,6 +487,54 @@ export async function supportsReceiptReportFields() {
   return false
 }
 
+let purchaseUnitsSupported = null
+
+/**
+ * ¿Existe la migración 20261225 (presentación de compra)? Sin ella la app omite
+ * doc_qty/doc_unit y no recuerda la presentación. Solo se cachea una respuesta firme.
+ */
+export async function supportsPurchaseUnits() {
+  if (purchaseUnitsSupported !== null) return purchaseUnitsSupported
+  const { error } = await supabase.from('products').select('purchase_factor').limit(1)
+  if (!error) {
+    purchaseUnitsSupported = true
+    return true
+  }
+  if (error.code === '42703' || /purchase_factor/i.test(error.message || '')) {
+    purchaseUnitsSupported = false
+  }
+  return false
+}
+
+/** Presentación habitual de compra de un producto ({unit, factor}) o null. Nunca lanza. */
+export async function getPurchaseDefaults(productId) {
+  try {
+    if (!(await supportsPurchaseUnits())) return null
+    const { data } = await supabase
+      .from('products')
+      .select('purchase_unit, purchase_factor')
+      .eq('id', productId)
+      .maybeSingle()
+    if (!data?.purchase_unit || !(Number(data.purchase_factor) > 0)) return null
+    return { unit: data.purchase_unit, factor: Number(data.purchase_factor) }
+  } catch {
+    return null
+  }
+}
+
+/** Recuerda la presentación usada al recibir. Mejor esfuerzo: un fallo no afecta la recepción. */
+export async function savePurchaseDefaults(productId, unit, factor) {
+  try {
+    if (!(await supportsPurchaseUnits())) return
+    await supabase
+      .from('products')
+      .update({ purchase_unit: unit, purchase_factor: Number(factor) })
+      .eq('id', productId)
+  } catch {
+    /* sin permiso de edición o sin red: no importa */
+  }
+}
+
 export async function postWarehouseDocument(documentId) {
   const { data, error } = await supabase.rpc('post_warehouse_document', {
     p_doc_id: Number(documentId)

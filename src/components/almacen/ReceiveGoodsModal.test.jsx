@@ -9,6 +9,9 @@ const ensureTodayFx = vi.fn()
 vi.mock('@/services/almacen', () => ({
   createWarehouseDocument: (...a) => createWarehouseDocument(...a),
   createProduct: (...a) => createProduct(...a),
+  getPurchaseDefaults: async () => null,
+  savePurchaseDefaults: vi.fn(),
+  supportsPurchaseUnits: async () => false,
   getTodayFxSeal: (...a) => getTodayFxSeal(...a),
   supportsReceiptReportFields: async () => false,
 }))

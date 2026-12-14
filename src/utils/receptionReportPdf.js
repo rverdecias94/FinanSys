@@ -39,7 +39,12 @@ export function receptionReportColumns(report) {
       width: 20,
     })
   }
-  cols.push({ head: 'Recibido', get: (r) => fmtQty(r.received), align: 'right', width: 20 })
+  cols.push({
+    head: 'Recibido',
+    get: (r) => (r.presentation ? `${fmtQty(r.received)}\n(${r.presentation})` : fmtQty(r.received)),
+    align: 'right',
+    width: 24,
+  })
   if (report.hasDocumented) {
     cols.push({ head: 'Diferencia', get: diffText, align: 'right', width: 24 })
   }

@@ -1,4 +1,4 @@
-import { stockUnitShort } from '@/utils/stockUnit'
+import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 
 /**
  * Textos y datos puros de los comprobantes de Almacén (sin React ni red).
@@ -158,6 +158,10 @@ export function buildReceptionReport(doc) {
       code: line.products?.sku || '—',
       name: line.products?.name || `Producto #${line.product_id ?? ''}`.trim(),
       unit: stockUnitShort(line.products?.stock_unit),
+      // Cómo llegó (p. ej. «6 sacos»), si se registró; lo recibido sigue en unidad base.
+      presentation: Number(line.doc_qty) > 0 && line.doc_unit
+        ? `${Number(line.doc_qty)} ${Number(line.doc_qty) === 1 ? stockUnitShort(line.doc_unit) : stockUnitPlural(line.doc_unit)}`
+        : '',
       documented,
       received,
       diff,

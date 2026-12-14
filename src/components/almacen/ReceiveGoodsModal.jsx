@@ -7,7 +7,15 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
-import { createProduct, createWarehouseDocument, getTodayFxSeal, supportsReceiptReportFields } from '@/services/almacen'
+import {
+  createProduct,
+  createWarehouseDocument,
+  getPurchaseDefaults,
+  getTodayFxSeal,
+  savePurchaseDefaults,
+  supportsPurchaseUnits,
+  supportsReceiptReportFields,
+} from '@/services/almacen'
 import { serializeProductPayload } from '@/offline/optimisticWarehouse'
 import { genClientUuid } from '@/offline/clientUuid'
 import { useCurrency } from '@/context/CurrencyContext'
@@ -75,6 +83,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [extras, setExtras] = useState(false)
+  const [purchaseUnits, setPurchaseUnits] = useState(false)
   const [header, setHeader] = useState(emptyHeader)
   const [lines, setLines] = useState(() => [newLine()])
   const [result, setResult] = useState(null)
@@ -83,14 +92,29 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const defaultCurrency = (businessCurrencies || []).find((c) => c.is_default)?.code || (businessCurrencies || [])[0]?.code || 'USD'
   const lastLineRef = useRef(null)
 
+  // Si el producto ya se recibió en sacos/cajas, propone esa presentación (sin pisar lo que se escribió).
+  const prefillPresentation = async (lineKey, productId) => {
+    const d = await getPurchaseDefaults(productId)
+    if (!d) return
+    setLines((ls) => ls.map((l) => (
+      l.key === lineKey && !l.pack_on && l.factor === ''
+        ? { ...l, pack_on: true, pack_unit: d.unit, factor: String(d.factor) }
+        : l
+    )))
+  }
+
   useEffect(() => {
     if (!open) return
     setHeader(emptyHeader)
-    setLines([initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()])
+    const first = initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()
+    setLines([first])
     setResult(null)
     setCreated([])
     let alive = true
     supportsReceiptReportFields().then((ok) => { if (alive) setExtras(ok) })
+    supportsPurchaseUnits().then((ok) => { if (alive) setPurchaseUnits(ok) })
+    // Producto preseleccionado («Recibir ahora»): recuerda su presentación habitual.
+    if (initialProductId) prefillPresentation(first.key, initialProductId)
     return () => { alive = false }
   // Solo al abrir: no reiniciar lo que la persona ya escribió si cambia la lista de productos.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -189,6 +213,8 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
           qty: conv.qty,
           unit_cost: conv.unitCost,
           lot_text: l.lot_text || null,
+          // Cómo llegó (6 sacos): solo si la migración de presentación está aplicada.
+          ...(purchaseUnits && l.pack_on ? { doc_qty: Number(l.qty), doc_unit: l.pack_unit } : {}),
           ...(extras && conv.qtyDocumented != null ? { qty_documented: conv.qtyDocumented } : {}),
         }
       })
@@ -209,6 +235,11 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
             }
           : {}),
       })
+      if (purchaseUnits) {
+        resolved.filter((l) => l.pack_on).forEach((l) => {
+          void savePurchaseDefaults(Number(l.product_id), l.pack_unit, parseFactor(l.factor))
+        })
+      }
       onSuccess?.()
       setResult({ id: res?.document_id, number: res?.doc_number, unpriced })
     } catch (err) {
@@ -346,7 +377,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         ) : (
                           <CategoryCombobox
                             value={l.product_id}
-                            onChange={(v) => setLine(l.key, { product_id: v })}
+                            onChange={(v) => { setLine(l.key, { product_id: v }); if (v) prefillPresentation(l.key, v) }}
                             options={optionsFor(l.key)}
                             placeholder="Busca un producto…"
                             searchPlaceholder="Buscar producto…"

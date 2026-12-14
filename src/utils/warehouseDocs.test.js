@@ -159,3 +159,14 @@ describe('buildReceptionReport', () => {
     expect(r.supplierDoc).toEqual({ label: 'Documento', ref: '' })
   })
 })
+
+describe('buildReceptionReport: presentación', () => {
+  it('muestra cómo llegó (6 sacos) y deja lo recibido en unidad base', () => {
+    const r = buildReceptionReport({ lines: [
+      { qty: 600, doc_qty: 6, doc_unit: 'sack', products: { name: 'Azúcar', stock_unit: 'lb' } },
+      { qty: 2, products: { name: 'Sal', stock_unit: 'lb' } },
+    ] })
+    expect(r.rows[0]).toMatchObject({ received: 600, presentation: '6 sacos', unit: 'lb' })
+    expect(r.rows[1].presentation).toBe('')
+  })
+})
