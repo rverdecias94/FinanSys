@@ -7,7 +7,7 @@
 --   max(stock actual − (Σin − Σout de los movimientos vigentes), 0)
 -- valorada al avg_cost actual del producto (no existe otro dato), y las salidas ya no
 -- ponen avg=0 (igual que register_stock_movement: una salida no cambia el costo medio).
--- Idempotente (CREATE OR REPLACE). NO APLICAR sin OK de Roberto.
+-- Idempotente (CREATE OR REPLACE). Aplicada en prod el 2026-12-15 (recompute_avg_cost_opening).
 
 create or replace function public.recompute_product_avg_cost(p_product_id bigint)
 returns numeric
