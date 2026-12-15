@@ -277,6 +277,12 @@ export default function Contactos() {
             onMeta={({ count }) => setTotalCount(count)}
             getItemKey={(c) => c.id}
             loadingMessage="Cargando contactos..."
+            emptyIcon={Users}
+            emptyAction={
+              <PermissionGuard permission="finanzas.create">
+                <Button onClick={handleCreate}><Plus className="mr-2 h-4 w-4" />Nuevo Contacto</Button>
+              </PermissionGuard>
+            }
             emptyMessage="No hay contactos. Crea el primero con “Nuevo Contacto”."
             renderItem={(c) => (
               <PendingSyncRow pending={Boolean(c._pending)}>
@@ -321,6 +327,8 @@ export default function Contactos() {
                         variant="ghost"
                         size="sm"
                         action="edit"
+                        aria-label="Editar contacto"
+                        title="Editar contacto"
                         disabled={Boolean(c._pending)}
                         onClick={() => handleEdit(c)}
                       >
@@ -330,6 +338,8 @@ export default function Contactos() {
                         variant="ghost"
                         size="sm"
                         action="delete"
+                        aria-label="Eliminar contacto"
+                        title="Eliminar contacto"
                         disabled={Boolean(c._pending)}
                         onClick={() => setDeleteTarget(c)}
                       >

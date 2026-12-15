@@ -189,7 +189,7 @@ export function TeamManagement() {
           onValueChange={(val) => handleRoleChange(m.id, val, m.member_email)}
           disabled={m.status === 'pending'}
         >
-          <SelectTrigger className="h-8 w-[160px]">
+          <SelectTrigger className="h-8 coarse:h-11 w-[160px]">
             <div className="flex items-center gap-2">
               {m.roles?.is_system && <Shield className="h-3 w-3 text-blue-500" />}
               <span className="truncate">{m.roles?.name || 'Sin rol'}</span>

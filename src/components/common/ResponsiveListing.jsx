@@ -7,6 +7,7 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { InfiniteScrollTrigger } from '@/components/common/InfiniteScrollTrigger'
 import { ListingRowsSkeleton } from '@/components/common/pageSkeletons'
 import { Skeleton } from '@/components/ui/skeleton'
+import { EmptyState } from '@/components/common/EmptyState'
 
 // Patrón ÚNICO de listado de la plataforma (uniformidad visual):
 // - Desktop: lista de "tarjetas-fila" (estilo Finanzas) con 5 elementos por página
@@ -24,6 +25,8 @@ export function ResponsiveListing({
   renderItem,
   getItemKey,
   emptyMessage = 'No hay elementos para mostrar',
+  emptyIcon,
+  emptyAction,
   loadingMessage,
   desktopPageSize = LISTING_PAGE_SIZE,
   mobilePageSize = LISTING_MOBILE_PAGE_SIZE,
@@ -92,7 +95,7 @@ export function ResponsiveListing({
   }
 
   if (items.length === 0) {
-    return <div className="py-8 text-center text-muted-foreground">{emptyMessage}</div>
+    return <EmptyState icon={emptyIcon} message={emptyMessage} action={emptyAction} />
   }
 
   return (

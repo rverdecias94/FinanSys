@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useMemo, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
-import { ArrowDownLeft, ArrowUpRight } from 'lucide-react'
+import { ArrowDownLeft, ArrowUpRight, ArrowLeftRight } from 'lucide-react'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
@@ -103,6 +103,7 @@ export function MovementList({
         enabled={enabled && !!userId}
         getItemKey={(m) => m.id}
         renderItem={renderMovement}
+        emptyIcon={ArrowLeftRight}
         emptyMessage={online
           ? 'No hay movimientos registrados'
           : 'Sin copia local de movimientos. Entra con conexión una vez para guardarla aquí.'}

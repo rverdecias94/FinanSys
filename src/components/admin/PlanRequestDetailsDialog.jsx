@@ -58,7 +58,7 @@ export function PlanRequestDetailsDialog({ open, onOpenChange, request }) {
               <div className="text-xs text-muted-foreground">Email</div>
               <div className="flex items-center justify-between gap-2">
                 <div className="truncate">{r?.contact_email || '-'}</div>
-                <Button variant="outline" size="icon" onClick={() => copyText(r?.contact_email)}>
+                <Button variant="outline" size="icon" aria-label="Copiar" title="Copiar" onClick={() => copyText(r?.contact_email)}>
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>
@@ -68,7 +68,7 @@ export function PlanRequestDetailsDialog({ open, onOpenChange, request }) {
               <div className="text-xs text-muted-foreground">Nombre del cliente</div>
               <div className="flex items-center justify-between gap-2">
                 <div className="truncate">{r?.contact_name || '-'}</div>
-                <Button variant="outline" size="icon" onClick={() => copyText(r?.contact_name)}>
+                <Button variant="outline" size="icon" aria-label="Copiar" title="Copiar" onClick={() => copyText(r?.contact_name)}>
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>
@@ -78,7 +78,7 @@ export function PlanRequestDetailsDialog({ open, onOpenChange, request }) {
               <div className="text-xs text-muted-foreground">Teléfono</div>
               <div className="flex items-center justify-between gap-2">
                 <div className="truncate">{r?.contact_phone || '-'}</div>
-                <Button variant="outline" size="icon" onClick={() => copyText(r?.contact_phone)}>
+                <Button variant="outline" size="icon" aria-label="Copiar" title="Copiar" onClick={() => copyText(r?.contact_phone)}>
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>
@@ -110,7 +110,7 @@ export function PlanRequestDetailsDialog({ open, onOpenChange, request }) {
               <div className="text-xs text-muted-foreground">Referencia</div>
               <div className="flex items-center justify-between gap-2">
                 <div className="truncate">{r?.payment_reference || '-'}</div>
-                <Button variant="outline" size="icon" onClick={() => copyText(r?.payment_reference)}>
+                <Button variant="outline" size="icon" aria-label="Copiar" title="Copiar" onClick={() => copyText(r?.payment_reference)}>
                   <Copy className="h-4 w-4" />
                 </Button>
               </div>

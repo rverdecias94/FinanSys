@@ -194,6 +194,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
         enabled={enabled && !!userId}
         getItemKey={(d) => d.id}
         renderItem={renderDoc}
+        emptyIcon={FileText}
         emptyMessage="Sin comprobantes todavía. Cada recepción, salida, ajuste o movimiento rápido deja uno aquí."
         loadingMessage="Cargando comprobantes..."
       />

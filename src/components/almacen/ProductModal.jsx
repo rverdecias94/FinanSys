@@ -317,7 +317,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3">
             <div className="grid gap-1.5 min-w-0">
-              <Label>SKU</Label>
+              <Label>Código interno</Label>
               <div className="flex h-11 gap-2">
                 <Input
                   className="h-11 min-w-0"

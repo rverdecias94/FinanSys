@@ -457,6 +457,8 @@ export function DocumentReader({ onQuotaChange }) {
                       type="button"
                       variant="ghost"
                       size="icon"
+                      aria-label="Quitar fila"
+                      title="Quitar fila"
                       className="ml-auto h-8 w-8 text-destructive"
                       onClick={() => setRows((p) => p.filter((r) => r.id !== row.id))}
                     >

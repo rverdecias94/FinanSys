@@ -163,7 +163,7 @@ export function ProductList({
               </Button>
             )}
             {hasPermission('warehouse.edit') && (
-              <Button variant="ghost" size="sm" disabled={pending} onClick={() => handleEdit(p)}>
+              <Button variant="ghost" size="sm" aria-label="Editar producto" title="Editar producto" disabled={pending} onClick={() => handleEdit(p)}>
                 <Pencil className="h-4 w-4" />
               </Button>
             )}
@@ -223,6 +223,7 @@ export function ProductList({
         enabled={enabled && !!userId}
         getItemKey={(p) => p.id}
         renderItem={renderProduct}
+        emptyIcon={Package}
         emptyMessage={online
           ? 'No hay productos registrados'
           : 'Sin copia local de productos. Entra con conexión una vez para guardarla aquí.'}

@@ -21,10 +21,10 @@
        sobre blanco (~1.6:1). ~32% luminosidad ≈ WCAG AA para texto normal. */
     --primary: 152 62% 32%;
     --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 99%;
+    --secondary: 0 0% 96%; /* distinto de card/fondo (99%) para que botones y chips secundarios se vean */
     --secondary-foreground: 0 0% 9%;
     --muted: 0 0% 93%;
-    --muted-foreground: 0 0% 13%;
+    --muted-foreground: 0 0% 38%; /* ~6:1 sobre el fondo: texto secundario claramente menos pesado que --foreground (9%) */
     --accent: 0 0% 93%;
     --accent-foreground: 0 0% 13%;
     --destructive: 10 82% 44%;
@@ -33,7 +33,7 @@
     --input: 0 0% 96%;
     --ring: 152 62% 32%;
     --success: 160 90% 26%; /* P3.6: verde más oscuro para contraste WCAG AA (4.98:1) sobre fondo claro */
-    --warning: 38 92% 50%;
+    --warning: 32 95% 34%; /* ámbar oscuro: 38 92% 50% daba ~2:1 como texto sobre blanco */
     /* Verde de gráficas (ingresos/entradas). Alineado al primario legible. */
     --chart-1: 152 62% 37%;
     --chart-2: 217 91% 60%;

@@ -98,7 +98,7 @@ export function RenewalRequestDialog({
             <div className="grid gap-2">
               <Label htmlFor="renewal-plan">Plan</Label>
               <Select value={form.planId} onValueChange={set('planId')}>
-                <SelectTrigger id="renewal-plan" className="h-10">
+                <SelectTrigger id="renewal-plan">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -170,7 +170,7 @@ export function RenewalRequestDialog({
             <div className="grid gap-2">
               <Label htmlFor="renewal-method">Forma de pago</Label>
               <Select value={form.paymentMethod} onValueChange={set('paymentMethod')}>
-                <SelectTrigger id="renewal-method" className="h-10">
+                <SelectTrigger id="renewal-method">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

@@ -6,6 +6,17 @@ import { buildCompanyLines } from '@/utils/reportBranding'
 // izquierda y puede ajustar (wrap) para no desbordar en móvil. Exige al menos un
 // dígito: si no, una celda de texto se vaciaría a '' y Number('') === 0 la trataría
 // como numérica por error (y la alinearía a la derecha).
+// Escapa el HTML del texto (categorías y nombres vienen del usuario) y solo
+// después convierte **negrita** en <strong>.
+const escapeHtml = (s) =>
+  String(s ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+const renderBold = (s) => escapeHtml(s).replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+
 const isNumericCell = (cell) => {
   const s = String(cell ?? '').trim()
   if (s === '' || !/\d/.test(s)) return false
@@ -121,7 +132,7 @@ export const ReportPreview = ({ report, company = null }) => {
                 <li
                   key={i}
                   className="break-words"
-                  dangerouslySetInnerHTML={{ __html: item.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }}
+                  dangerouslySetInnerHTML={{ __html: renderBold(item) }}
                 />
               ))}
             </ul>

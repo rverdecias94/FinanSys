@@ -303,7 +303,7 @@ export default function Dashboard() {
           <div className="flex items-center gap-2 shrink-0">
             <Coins className="h-4 w-4 text-muted-foreground" />
             <Select value={panelCurrency} onValueChange={setPanelCurrency}>
-              <SelectTrigger className="h-10 w-[130px]">
+              <SelectTrigger className="h-10 coarse:h-11 w-[130px]">
                 <SelectValue placeholder="Moneda" />
               </SelectTrigger>
               <SelectContent>
@@ -532,7 +532,7 @@ export default function Dashboard() {
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Select value={barTypeFilter} onValueChange={setBarTypeFilter}>
-                      <SelectTrigger className="h-9 w-full sm:w-[120px] text-xs">
+                      <SelectTrigger className="h-9 coarse:h-11 w-full sm:w-[120px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -542,7 +542,7 @@ export default function Dashboard() {
                       </SelectContent>
                     </Select>
                     <Select value={summaryFilter} onValueChange={setSummaryFilter}>
-                      <SelectTrigger className="h-9 w-full sm:w-[150px] text-xs">
+                      <SelectTrigger className="h-9 coarse:h-11 w-full sm:w-[150px] text-xs">
                         <SelectValue placeholder="Periodo" />
                       </SelectTrigger>
                       <SelectContent>
@@ -603,7 +603,7 @@ export default function Dashboard() {
                   </div>
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <Select value={distTypeFilter} onValueChange={setDistTypeFilter}>
-                      <SelectTrigger className="h-9 w-full sm:w-[120px] text-xs">
+                      <SelectTrigger className="h-9 coarse:h-11 w-full sm:w-[120px] text-xs">
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
@@ -613,7 +613,7 @@ export default function Dashboard() {
                       </SelectContent>
                     </Select>
                     <Select value={distPeriodFilter} onValueChange={setDistPeriodFilter}>
-                      <SelectTrigger className="h-9 w-full sm:w-[150px] text-xs">
+                      <SelectTrigger className="h-9 coarse:h-11 w-full sm:w-[150px] text-xs">
                         <SelectValue placeholder="Periodo" />
                       </SelectTrigger>
                       <SelectContent>

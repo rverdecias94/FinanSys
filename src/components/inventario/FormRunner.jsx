@@ -564,12 +564,12 @@ export function FormRunner({ areaId, userId, currentArea, mode = 'full', initial
               </Button>
             )}
             {hasPermission('inventory.edit') && (
-              <Button variant="outline" size="icon" disabled={pending} onClick={() => handleEditItem(item)}>
+              <Button variant="outline" size="icon" aria-label="Editar artículo" title="Editar artículo" disabled={pending} onClick={() => handleEditItem(item)}>
                 <Pencil className="w-4 h-4" />
               </Button>
             )}
             {hasPermission('inventory.delete') && (
-              <Button variant="destructive" size="icon" onClick={() => handleDeleteItem(item.id)} disabled={pending || deleteMutation.isPending}>
+              <Button variant="destructive" size="icon" aria-label="Eliminar artículo" title="Eliminar artículo" onClick={() => handleDeleteItem(item.id)} disabled={pending || deleteMutation.isPending}>
                 <Trash2 className="w-4 h-4" />
               </Button>
             )}

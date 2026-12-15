@@ -24,7 +24,7 @@ describe('TransactionModal — solo lectura (P1.2)', () => {
     )
 
     expect(screen.getByText('Ver Movimiento')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Cerrar' }).some((b) => b.textContent.trim() === 'Cerrar')).toBe(true)
     // No debe existir vía para guardar/editar desde "Ver".
     expect(screen.queryByRole('button', { name: 'Revisar Datos' })).not.toBeInTheDocument()
     // El <fieldset disabled> deshabilita los controles (toBeDisabled mira el fieldset ancestro).
@@ -40,7 +40,7 @@ describe('TransactionModal — solo lectura (P1.2)', () => {
     )
 
     expect(screen.getByRole('button', { name: 'Revisar Datos' })).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Cerrar' })).not.toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Cerrar' }).some((b) => b.textContent.trim() === 'Cerrar')).toBe(false)
     expect(screen.getByPlaceholderText('0.00')).toBeEnabled()
   })
 })
@@ -103,7 +103,7 @@ describe('TransactionModal — período cerrado', () => {
     expect(screen.getByText('Ver Movimiento')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent(/Período cerrado hasta 31\/10\/2026/)
     expect(screen.queryByRole('button', { name: 'Revisar Datos' })).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Cerrar' }).some((b) => b.textContent.trim() === 'Cerrar')).toBe(true)
   })
 
   it('bloquea guardar si la fecha por defecto cae en el cierre (alta)', () => {

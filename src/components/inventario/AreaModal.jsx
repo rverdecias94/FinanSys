@@ -318,7 +318,7 @@ export function AreaModal({ open, onOpenChange, onSuccess, areaToEdit, businessI
             </button>
             {showAdvanced && (
               <div className="grid gap-2">
-                <Label>Prefijo SKU (3–4 letras)</Label>
+                <Label>Prefijo de códigos (3–4 letras)</Label>
                 <Input
                   value={formData.prefix}
                   onChange={e => setFormData({ ...formData, prefix: e.target.value.toUpperCase().slice(0, 4) })}

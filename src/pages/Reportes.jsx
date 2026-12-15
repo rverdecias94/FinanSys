@@ -657,7 +657,7 @@ const Reportes = () => {
             <ReportTypeCard
               icon={Warehouse}
               title="Existencias"
-              description="Saldo por producto; valoración si hay unit_cost."
+              description="Saldo por producto; valor total si los productos tienen costo."
               disabled={reportsDisabled}
               onClick={() => handlePreview('almacen')}
             />
@@ -665,7 +665,7 @@ const Reportes = () => {
           <PermissionGuard permission="reports.export" mode="disable">
             <ReportTypeCard
               icon={Layers}
-              title="Kardex"
+              title="Historial de movimientos"
               description="Libro de movimientos por producto hasta la fecha de corte."
               disabled={reportsDisabled}
               onClick={() => handlePreview('kardex')}
@@ -944,7 +944,7 @@ const Reportes = () => {
                         disabled={previewLoading}
                         options={[
                           { format: 'word', label: 'Existencias', onClick: () => handlePreview('almacen'), disabled: previewLoading },
-                          { format: 'word', label: 'Kardex', onClick: () => handlePreview('kardex'), disabled: previewLoading },
+                          { format: 'word', label: 'Historial de movimientos', onClick: () => handlePreview('kardex'), disabled: previewLoading },
                           {
                             format: 'excel',
                             locked: !canExportDocs,

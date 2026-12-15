@@ -67,13 +67,13 @@ export function PlanRequestsTable({
             </Badge>
           </div>
           <div className="flex shrink-0 items-center gap-1">
-            <Button variant="outline" size="icon" onClick={() => onView?.(r)}>
+            <Button variant="outline" size="icon" aria-label="Ver solicitud" title="Ver solicitud" onClick={() => onView?.(r)}>
               <Eye className="h-4 w-4" />
             </Button>
-            <Button variant="outline" size="icon" disabled={!canProcess} onClick={() => onApprove?.(r)}>
+            <Button variant="outline" size="icon" aria-label="Aprobar solicitud" title="Aprobar solicitud" disabled={!canProcess} onClick={() => onApprove?.(r)}>
               <ThumbsUp className="h-4 w-4" />
             </Button>
-            <Button variant="outline" size="icon" disabled={!canProcess} onClick={() => onReject?.(r)}>
+            <Button variant="outline" size="icon" aria-label="Rechazar solicitud" title="Rechazar solicitud" disabled={!canProcess} onClick={() => onReject?.(r)}>
               <ThumbsDown className="h-4 w-4" />
             </Button>
           </div>

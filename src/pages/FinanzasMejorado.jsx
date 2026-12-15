@@ -12,7 +12,7 @@ import { CategoryBudgetCard } from '@/components/finanzas/CategoryBudgetCard'
 import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { getCategoryBudgetStatus, currentMonthDate } from '@/services/categoryBudgets'
 import { Button } from '@/components/ui/button'
-import { Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight } from 'lucide-react'
+import { Receipt, Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight } from 'lucide-react'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
@@ -885,8 +885,9 @@ export default function FinanzasMejorado() {
             enabled={financeQueriesReady && canView('finanzas')}
             onMeta={({ count }) => setTxCount(count)}
             getItemKey={(transaction) => transaction.id}
+            emptyIcon={Receipt}
             emptyMessage={online
-              ? 'No hay transacciones registradas'
+              ? 'Aún no hay movimientos. Registra tu primer ingreso o gasto con «Nueva Transacción».'
               : 'Sin copia local de este período. Entra con conexión una vez (mismo mes/filtros) para guardarlo aquí.'}
             loadingMessage="Cargando transacciones..."
             renderItem={(transaction) => (
@@ -936,6 +937,8 @@ export default function FinanzasMejorado() {
                         variant="ghost"
                         size="sm"
                         action="edit"
+                        aria-label="Editar movimiento"
+                        title="Editar movimiento"
                         disabled={Boolean(transaction._pending)}
                         onClick={() => handleEdit(transaction)}
                       >
@@ -946,6 +949,8 @@ export default function FinanzasMejorado() {
                         variant="ghost"
                         size="sm"
                         action="view"
+                        aria-label="Ver detalle del movimiento"
+                        title="Ver detalle del movimiento"
                         onClick={() => handleView(transaction)}
                       >
                         <Eye className="h-4 w-4" />
