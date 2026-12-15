@@ -1,4 +1,4 @@
--- ECO-06 + ECO-07 (consejo 2026-12). NO APLICAR sin OK de Roberto.
+-- ECO-06 + ECO-07 (consejo 2026-12). Aplicada en prod el 2026-12-15 (money_rounding_and_paid_backfill).
 --
 -- ECO-06: transactions.amount es numeric(14,2) pero paid_amount es numeric sin escala.
 -- register_counter_sale (venta por peso), accept_store_order, register_sale y
