@@ -227,7 +227,7 @@ export function CurrenciesPanel() {
                 inputMode="decimal"
                 min="0"
                 step="1"
-                className="h-11"
+                
                 defaultValue={fxSettings.target_margin_pct ?? DEFAULT_TARGET_MARGIN_PCT}
                 key={`margin-${fxSettings.target_margin_pct}`}
                 disabled={!isOwner || fxPrefsMutation.isPending}
@@ -377,7 +377,7 @@ export function CurrenciesPanel() {
                         inputMode="decimal"
                         min="0"
                         step="any"
-                        className="h-11"
+                        
                         placeholder="Ej. 400"
                         value={value}
                         disabled={!isOwner}
@@ -393,7 +393,7 @@ export function CurrenciesPanel() {
                     </div>
                     {isOwner && (
                       <Button
-                        className="h-11 shrink-0"
+                        className="shrink-0"
                         loading={isSaving}
                         disabled={!valid}
                         onClick={() => saveMutation.mutate({ currency_code: code, display: value })}

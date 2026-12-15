@@ -156,7 +156,7 @@ export default function ForgotPassword() {
           <Button
             type="submit"
             disabled={loading}
-            className="w-full h-11 text-base font-medium shadow-md hover:shadow-lg transition-all duration-200"
+            className="w-full text-base font-medium shadow-md hover:shadow-lg transition-all duration-200"
           >
             {loading ? (
               <div className="flex items-center gap-2">

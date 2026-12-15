@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
+import { usePermissions } from '@/context/PermissionContext'
+import { isNavItemVisible } from '@/navigation/navConfig'
 import { getDashboardStats, getRecentActivity, getFinancialDistribution, getYearlySummary, getAgingReport } from '@/services/finanzas'
 import { getExchangeRates, consolidatePerCurrency } from '@/services/exchangeRates'
 import { buildPosition } from '@/utils/financials'
@@ -78,6 +80,7 @@ export default function Dashboard() {
   const isMobile = useIsMobile(640)
   const { session } = useSession()
   const { businessId, loading: businessLoading } = useBusiness()
+  const { isOwner, hasPermission, loading: permissionsLoading } = usePermissions()
   const { businessCurrencies, formatCurrency } = useCurrency()
   const queryClient = useQueryClient()
   const online = useOnlineStatus()
@@ -279,17 +282,21 @@ export default function Dashboard() {
     && !recentActivityQuery.isLoading
   const { showOnboarding, showFirstMovementHint } = deriveDashboardView({ isConfigured, hasActivity, ready })
 
+  const navCtx = { isOwner, hasPermission, permissionsLoading }
+  const canSeeFinanzas = isNavItemVisible({ permission: 'finanzas.view' }, navCtx)
   const quickLinks = [
-    { title: 'Finanzas', icon: <DollarSign className="h-7 w-7 mb-2 text-primary" />, description: 'Ingresos y gastos', to: '/finanzas' },
-    { title: 'Almacén', icon: <Package className="h-7 w-7 mb-2 text-primary" />, description: 'Control de inventario', to: '/almacen' },
-    { title: 'Perfil de la Empresa', icon: <Settings className="h-7 w-7 mb-2 text-primary" />, description: 'Ajustes de tu cuenta', to: '/cuenta/negocio' },
-  ]
+    { title: 'Finanzas', icon: <DollarSign className="h-7 w-7 mb-2 text-primary" />, description: 'Ingresos y gastos', to: '/finanzas', permission: 'finanzas.view' },
+    { title: 'Almacén', icon: <Package className="h-7 w-7 mb-2 text-primary" />, description: 'Control de inventario', to: '/almacen', permission: 'warehouse.view' },
+    { title: 'Perfil de la Empresa', icon: <Settings className="h-7 w-7 mb-2 text-primary" />, description: 'Ajustes de tu cuenta', to: '/cuenta/negocio', permission: 'config.view' },
+  ].filter((link) => isNavItemVisible(link, navCtx))
 
   const onboardingSteps = [
-    { n: 1, title: 'Elige tu moneda principal', hint: 'Ir a Monedas', to: '/cuenta/monedas', active: true },
-    { n: 2, title: 'Registra tu primer ingreso o gasto', hint: 'Nuevo movimiento', to: '/finanzas', active: true },
+    { n: 1, title: 'Elige tu moneda principal', hint: 'Ir a Monedas', to: '/cuenta/monedas', active: true, permission: 'config.view' },
+    { n: 2, title: 'Registra tu primer ingreso o gasto', hint: 'Nuevo movimiento', to: '/finanzas', active: true, permission: 'finanzas.view' },
     { n: 3, title: 'Vuelve aquí y mira cómo vas', hint: 'Tu balance y resultado del mes', to: null, active: false },
-  ]
+  ].map((step) => (
+    step.to && !isNavItemVisible(step, navCtx) ? { ...step, to: null, active: false } : step
+  ))
 
   return (
     <div className="space-y-6">
@@ -352,7 +359,7 @@ export default function Dashboard() {
             </CardContent>
           </Card>
 
-          <div>
+          <div hidden={quickLinks.length === 0}>
             <h2 className="text-lg font-semibold mb-3">Accesos rápidos</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {quickLinks.map((link) => (
@@ -419,7 +426,7 @@ export default function Dashboard() {
           </Card>
 
           {/* Aviso suave: hay moneda configurada pero aún no hay movimientos */}
-          {showFirstMovementHint && (
+          {showFirstMovementHint && canSeeFinanzas && (
             <Link to="/finanzas" className="block">
               <div className="flex items-center gap-3 rounded-lg border border-dashed bg-muted/20 p-3 text-sm transition-colors hover:bg-accent/40">
                 <PlusCircle className="h-5 w-5 shrink-0 text-primary" />
@@ -491,6 +498,7 @@ export default function Dashboard() {
           </div>
 
           {/* Resumen de actividad (reemplaza la 5ª tarjeta) */}
+          {canSeeFinanzas && (
           <Link to="/finanzas" className="block">
             <div className="flex items-center justify-between rounded-lg border bg-card p-3 text-sm transition-colors hover:bg-accent/40">
               <span className="flex items-center gap-2 text-muted-foreground">
@@ -500,9 +508,10 @@ export default function Dashboard() {
               <ArrowRight className="h-4 w-4 text-muted-foreground" />
             </div>
           </Link>
+          )}
 
           {/* Accesos rápidos */}
-          <div>
+          <div hidden={quickLinks.length === 0}>
             <h2 className="text-lg font-semibold mb-3">Accesos rápidos</h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               {quickLinks.map((link) => (

@@ -96,8 +96,8 @@ export default function WeightDialog({ product, current = 0, onClose, onConfirm 
           </div>
 
           <div className="grid grid-cols-2 gap-2">
-            <Button type="button" variant="outline" className="h-11" onClick={onClose}>Cancelar</Button>
-            <Button type="submit" className="h-11" disabled={!valid}>
+            <Button type="button" variant="outline"  onClick={onClose}>Cancelar</Button>
+            <Button type="submit"  disabled={!valid}>
               {current > 0 ? 'Actualizar' : 'Añadir al ticket'}
             </Button>
           </div>

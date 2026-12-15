@@ -246,7 +246,7 @@ export function DailyFxRateModal({
                 inputMode="decimal"
                 min="0"
                 step="any"
-                className="h-11"
+                
                 placeholder="Ej. 320"
                 value={drafts[code] ?? ''}
                 onChange={(e) => {
@@ -277,7 +277,7 @@ export function DailyFxRateModal({
 
         <DialogFooter className="flex-col gap-2 sm:flex-col">
           <Button
-            className="h-11 w-full"
+            className="w-full"
             disabled={!allValid || !confirmed || saveMutation.isPending}
             loading={saveMutation.isPending}
             onClick={() => saveMutation.mutate()}
@@ -288,7 +288,7 @@ export function DailyFxRateModal({
             <Button
               type="button"
               variant="ghost"
-              className="h-11 w-full"
+              className="w-full"
               disabled={laterMutation.isPending || saveMutation.isPending}
               onClick={() => laterMutation.mutate()}
             >
@@ -299,7 +299,7 @@ export function DailyFxRateModal({
             <Button
               type="button"
               variant="ghost"
-              className="h-11 w-full"
+              className="w-full"
               disabled={saveMutation.isPending}
               onClick={() => onRequiredAbandoned?.()}
             >

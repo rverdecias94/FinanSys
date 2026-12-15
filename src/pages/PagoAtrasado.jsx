@@ -251,7 +251,7 @@ export default function PagoAtrasado() {
                 </Button>
               )}
               {mode === 'owner' && pendingRequest && whatsappUrl && (
-                <Button asChild className="h-11 w-full">
+                <Button asChild className="w-full">
                   <a href={whatsappUrl} target="_blank" rel="noopener noreferrer">
                     <MessageCircle className="mr-2 h-4 w-4" />
                     Enviar por WhatsApp
@@ -264,7 +264,7 @@ export default function PagoAtrasado() {
                   Cambiar a {planDisplayName('free')}
                 </Button>
               )}
-              <Button variant="outline" onClick={handleLogout} className="h-11 w-full">
+              <Button variant="outline" onClick={handleLogout} className="w-full">
                 <LogOut className="mr-2 h-4 w-4" />
                 Cerrar sesión
               </Button>

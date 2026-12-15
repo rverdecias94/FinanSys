@@ -666,7 +666,7 @@ export default function FinanzasMejorado() {
         {/* Una sola acción primaria; lo demás es secundario (outline / menú «Más»). */}
         <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
           <PermissionGuard permission="finanzas.create">
-            <Button onClick={handleCreate} className="order-first h-11 w-full justify-center sm:order-last sm:w-auto">
+            <Button onClick={handleCreate} className="order-first w-full justify-center sm:order-last sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Nuevo movimiento
             </Button>
@@ -686,7 +686,7 @@ export default function FinanzasMejorado() {
           <PermissionGuard permission="finanzas.create">
             <Popover open={moreOpen} onOpenChange={setMoreOpen}>
               <PopoverTrigger asChild>
-                <Button type="button" variant="outline" className="h-11 min-w-0 flex-1 justify-center sm:flex-none" aria-label="Más acciones de finanzas">
+                <Button type="button" variant="outline" className="min-w-0 flex-1 justify-center sm:flex-none" aria-label="Más acciones de finanzas">
                   <MoreHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />
                   Más
                 </Button>
@@ -695,7 +695,7 @@ export default function FinanzasMejorado() {
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-11 w-full justify-start gap-2"
+                  className="w-full justify-start gap-2"
                   onClick={() => { setMoreOpen(false); recurringRef.current?.openCreate(false) }}
                 >
                   <Repeat className="h-4 w-4" aria-hidden="true" />
@@ -704,7 +704,7 @@ export default function FinanzasMejorado() {
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-11 w-full justify-start gap-2"
+                  className="w-full justify-start gap-2"
                   onClick={() => { setMoreOpen(false); recurringRef.current?.openCreate(true) }}
                 >
                   <Users className="h-4 w-4" aria-hidden="true" />
@@ -732,7 +732,7 @@ export default function FinanzasMejorado() {
       <Button
         type="button"
         variant="outline"
-        className="h-11 w-full justify-between gap-3 px-3.5 sm:hidden"
+        className="w-full justify-between gap-3 px-3.5 sm:hidden"
         aria-expanded={filtersOpen}
         aria-controls="finanzas-filtros"
         onClick={() => setFiltersOpen((v) => !v)}

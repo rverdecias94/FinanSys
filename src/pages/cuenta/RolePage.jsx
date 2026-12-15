@@ -73,8 +73,8 @@ export default function RolePage() {
       <div className="space-y-4 py-10 text-center">
         <p className="text-sm text-muted-foreground">No se pudieron cargar los roles. Revisa tu conexión e inténtalo de nuevo.</p>
         <div className="flex justify-center gap-2">
-          <Button variant="outline" className="h-11" onClick={goBack}>Volver</Button>
-          <Button className="h-11" onClick={() => dataQuery.refetch()}>Reintentar</Button>
+          <Button variant="outline"  onClick={goBack}>Volver</Button>
+          <Button  onClick={() => dataQuery.refetch()}>Reintentar</Button>
         </div>
       </div>
     )
@@ -87,7 +87,7 @@ export default function RolePage() {
     return (
       <div className="space-y-4 py-10 text-center">
         <p className="text-sm text-muted-foreground">No encontramos este rol. Puede que ya se haya eliminado.</p>
-        <Button variant="outline" className="h-11" onClick={goBack}>Volver a plantillas de rol</Button>
+        <Button variant="outline"  onClick={goBack}>Volver a plantillas de rol</Button>
       </div>
     )
   }

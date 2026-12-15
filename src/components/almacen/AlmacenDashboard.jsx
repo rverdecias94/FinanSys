@@ -202,7 +202,7 @@ export function AlmacenDashboard({ stats, loading }) {
       {isMobile && (
         <Button
           variant="outline"
-          className="col-span-2 h-11 justify-center gap-1.5"
+          className="col-span-2 justify-center gap-1.5"
           aria-expanded={showMore}
           onClick={() => setShowMore((v) => !v)}
         >

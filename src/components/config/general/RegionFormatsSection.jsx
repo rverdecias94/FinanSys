@@ -43,7 +43,7 @@ export function RegionFormatsSection({
         <div className="space-y-2">
           <Label>Formato Numérico y Decimales</Label>
           <Select value={numberFormat} onValueChange={onNumberFormat} disabled={!isOwner}>
-            <SelectTrigger className="h-11">
+            <SelectTrigger >
               <SelectValue placeholder="Selecciona" />
             </SelectTrigger>
             <SelectContent>
@@ -56,7 +56,7 @@ export function RegionFormatsSection({
         <div className="space-y-2">
           <Label>Nombre del impuesto</Label>
           <Input
-            className="h-11"
+            
             value={taxLabel}
             disabled={!isOwner}
             onChange={(e) => onTaxLabel?.(e.target.value)}
@@ -68,7 +68,7 @@ export function RegionFormatsSection({
         <div className="space-y-2">
           <Label>Tasa por defecto (%)</Label>
           <Input
-            className="h-11"
+            
             inputMode="decimal"
             value={defaultTaxRate}
             disabled={!isOwner}

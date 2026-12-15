@@ -47,53 +47,43 @@ describe('isMobilePrimaryRoute', () => {
   })
 })
 
-describe('hoja «Más»: flecha solo donde hay sub-menú', () => {
+describe('barra inferior: 5 pestañas fijas y etiquetas legibles', () => {
   beforeAll(() => {
     window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
   })
+  beforeEach(() => { state.owner = true; state.allowed = null; state.sysAdmin = false })
 
-  it('las filas que navegan directo (Notificaciones) no llevan flecha; Tienda (Sitio Web + Mostrador), Acceso y Cuenta sí', async () => {
+  it('titular: Inicio, Dinero, Almacén, Tienda y Cuenta, sin «Más» ni etiquetas de 9px', () => {
+    renderNav()
+    const nav = screen.getByRole('navigation', { name: 'Navegación principal' })
+    const labels = Array.from(nav.querySelectorAll('li span.truncate')).map((n) => n.textContent)
+    expect(labels).toEqual(['Inicio', 'Dinero', 'Almacén', 'Tienda', 'Cuenta'])
+    expect(screen.queryByRole('button', { name: 'Más opciones' })).toBeNull()
+    expect(nav.innerHTML).not.toContain('text-[9px]')
+  })
+
+  it('Mostrador a 2 toques: Tienda → Mostrador', async () => {
     const user = userEvent.setup()
     renderNav()
-    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
-    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
-    const rowOf = (label) => within(nav).getByText(label, { selector: 'span' }).closest('a,button')
-
-    const hasChevron = (row) => row.querySelector('svg.lucide-chevron-right') !== null
-    expect(rowOf('Tienda').tagName).toBe('BUTTON')
-    expect(hasChevron(rowOf('Tienda'))).toBe(true)
-    expect(rowOf('Avisos').getAttribute('href')).toBe('/notificaciones')
-    expect(hasChevron(rowOf('Avisos'))).toBe(false)
-    expect(rowOf('Acceso').tagName).toBe('BUTTON')
-    expect(hasChevron(rowOf('Acceso'))).toBe(true)
-    expect(hasChevron(rowOf('Cuenta'))).toBe(true)
-  })
-})
-
-describe('botón «Más»: solo con categorías excedentes, sin cerrar sesión', () => {
-  beforeAll(() => {
-    window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
-  })
-  beforeEach(() => {
-    signOut.mockClear()
-    state.owner = true
-    state.allowed = null
+    await user.click(screen.getByRole('button', { name: 'Tienda' }))
+    const sheet = await screen.findByRole('navigation', { name: 'Tienda' })
+    expect(within(sheet).getByText('Mostrador', { selector: 'span' }).closest('a').getAttribute('href')).toBe('/mostrador')
   })
 
-  it('titular: «Más» existe (sobran categorías) y su hoja ya no trae «Cerrar sesión»', async () => {
+  it('Notificaciones vive en la hoja de Cuenta', async () => {
     const user = userEvent.setup()
     renderNav()
-    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
-    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
-    expect(within(nav).queryByRole('button', { name: /Cerrar sesión/i })).toBeNull()
-    expect(signOut).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Cuenta' }))
+    const sheet = await screen.findByRole('navigation', { name: 'Cuenta' })
+    expect(within(sheet).getByText('Notificaciones', { selector: 'span' }).closest('a').getAttribute('href')).toBe('/notificaciones')
   })
 
-  it('miembro con pocos permisos: no sobran categorías, así que «Más» no se muestra', () => {
+  it('miembro con pocos permisos: solo ve lo suyo y no hay «Más»', () => {
     state.owner = false
     state.allowed = ['finanzas.view']
     renderNav()
     expect(screen.queryByRole('button', { name: 'Más opciones' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Cuenta' })).toBeNull()
     expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeTruthy()
   })
 })
@@ -104,12 +94,12 @@ describe('superadmin: Negocios y pagos desde el teléfono', () => {
   })
   beforeEach(() => { state.owner = true; state.allowed = null })
 
-  it('un superadmin ve «Negocios y pagos» en la hoja «Más» y navega a /admin/planes', async () => {
+  it('un superadmin ve «Negocios y pagos» en la hoja de Cuenta y navega a /admin/planes', async () => {
     state.sysAdmin = true
     const user = userEvent.setup()
     renderNav()
-    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
-    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
+    await user.click(screen.getByRole('button', { name: 'Cuenta' }))
+    const nav = await screen.findByRole('navigation', { name: 'Cuenta' })
     const row = await within(nav).findByText('Negocios y pagos', { selector: 'span' })
     expect(row.closest('a').getAttribute('href')).toBe('/admin/planes')
   })
@@ -118,8 +108,8 @@ describe('superadmin: Negocios y pagos desde el teléfono', () => {
     state.sysAdmin = false
     const user = userEvent.setup()
     renderNav()
-    await user.click(screen.getByRole('button', { name: 'Más opciones' }))
-    const nav = await screen.findByRole('navigation', { name: 'Más opciones' })
+    await user.click(screen.getByRole('button', { name: 'Cuenta' }))
+    const nav = await screen.findByRole('navigation', { name: 'Cuenta' })
     expect(within(nav).queryByText('Negocios y pagos')).not.toBeInTheDocument()
   })
 })

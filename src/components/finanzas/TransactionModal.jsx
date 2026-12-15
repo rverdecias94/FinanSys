@@ -529,7 +529,7 @@ export function TransactionModal({
                         <FormLabel>Tipo de Movimiento</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
-                            <SelectTrigger className="h-11">
+                            <SelectTrigger >
                               <SelectValue placeholder="Selecciona tipo" />
                             </SelectTrigger>
                           </FormControl>
@@ -584,7 +584,7 @@ export function TransactionModal({
                             }}
                           >
                             <FormControl>
-                              <SelectTrigger className="h-11">
+                              <SelectTrigger >
                                 <SelectValue placeholder="Selecciona un producto" />
                               </SelectTrigger>
                             </FormControl>
@@ -662,7 +662,7 @@ export function TransactionModal({
                         <FormLabel>Moneda</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
-                            <SelectTrigger className="h-11">
+                            <SelectTrigger >
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>
@@ -718,7 +718,7 @@ export function TransactionModal({
                             disabled={effectiveReadonly}
                           >
                             <FormControl>
-                              <SelectTrigger className="h-11">
+                              <SelectTrigger >
                                 <SelectValue placeholder="Elige la caja" />
                               </SelectTrigger>
                             </FormControl>
@@ -761,7 +761,7 @@ export function TransactionModal({
                   <Button
                     type="button"
                     variant="ghost"
-                    className="h-11 w-full justify-between px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+                    className="w-full justify-between px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
                     aria-expanded={showMore}
                     aria-controls="movimiento-mas-opciones"
                     onClick={() => setShowMore((v) => !v)}
@@ -781,7 +781,7 @@ export function TransactionModal({
                         <FormLabel>Método de Pago</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
-                            <SelectTrigger className="h-11">
+                            <SelectTrigger >
                               <SelectValue placeholder="Selecciona método" />
                             </SelectTrigger>
                           </FormControl>
@@ -840,7 +840,7 @@ export function TransactionModal({
                           <FormLabel>Tasa %</FormLabel>
                           <FormControl>
                             <Input
-                              className="h-11"
+                              
                               inputMode="decimal"
                               placeholder="0"
                               {...field}
@@ -877,7 +877,7 @@ export function TransactionModal({
                           disabled={effectiveReadonly}
                         >
                           <FormControl>
-                            <SelectTrigger className="h-11">
+                            <SelectTrigger >
                               <SelectValue placeholder="Sin contacto" />
                             </SelectTrigger>
                           </FormControl>
@@ -901,7 +901,7 @@ export function TransactionModal({
                         <FormLabel>Estado</FormLabel>
                         <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
-                            <SelectTrigger className="h-11">
+                            <SelectTrigger >
                               <SelectValue />
                             </SelectTrigger>
                           </FormControl>

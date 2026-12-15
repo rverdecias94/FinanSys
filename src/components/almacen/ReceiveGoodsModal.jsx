@@ -299,10 +299,10 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
               </p>
             )}
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" className="h-11" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline"  onClick={() => onOpenChange(false)}>
                 Cerrar
               </Button>
-              <Button type="button" className="h-11 gap-2" loading={downloading} onClick={handleDownload}>
+              <Button type="button" className="gap-2" loading={downloading} onClick={handleDownload}>
                 <FileDown className="h-4 w-4" aria-hidden="true" />
                 Descargar Informe de Recepción
               </Button>
@@ -323,7 +323,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                 <Label htmlFor="rcv-partner">Proveedor / origen</Label>
                 <Input
                   id="rcv-partner"
-                  className="h-11"
+                  
                   value={header.partner_name}
                   onChange={(e) => setH({ partner_name: e.target.value })}
                 />
@@ -333,7 +333,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                   <div className="grid gap-2">
                     <Label>Documento que ampara</Label>
                     <Select value={header.supplier_doc_type} onValueChange={(v) => setH({ supplier_doc_type: v })}>
-                      <SelectTrigger className="h-11"><SelectValue /></SelectTrigger>
+                      <SelectTrigger ><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {SUPPLIER_DOC_TYPES.map((t) => (
                           <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
@@ -346,7 +346,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                   <Label htmlFor="rcv-ref">{extras ? 'Número' : 'N.º de factura o remisión'}</Label>
                   <Input
                     id="rcv-ref"
-                    className="h-11"
+                    
                     placeholder="Ej: F-1234"
                     value={header.source_ref}
                     onChange={(e) => setH({ source_ref: e.target.value })}
@@ -382,7 +382,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         {isNew ? (
                           <Input
                             id={`${l.key}-name`}
-                            className="h-11"
+                            
                             placeholder="Nombre, ej. Azúcar blanca"
                             value={l.new_name}
                             onChange={(e) => setLine(l.key, { new_name: e.target.value })}
@@ -426,7 +426,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         <div className="grid gap-2">
                           <Label htmlFor={`${l.key}-unit`}>¿Cómo lo vendes?</Label>
                           <Select value={l.new_unit} onValueChange={(v) => setLine(l.key, { new_unit: v })}>
-                            <SelectTrigger id={`${l.key}-unit`} className="h-11"><SelectValue /></SelectTrigger>
+                            <SelectTrigger id={`${l.key}-unit`} ><SelectValue /></SelectTrigger>
                             <SelectContent>
                               {STOCK_UNITS.map((u) => (
                                 <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
@@ -443,7 +443,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                             min="0"
                             step="0.01"
                             inputMode="decimal"
-                            className="h-11"
+                            
                             placeholder="Opcional"
                             value={l.new_price}
                             onChange={(e) => setLine(l.key, { new_price: e.target.value })}
@@ -452,7 +452,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                             value={l.new_currency || defaultCurrency}
                             onValueChange={(v) => setLine(l.key, { new_currency: v })}
                           >
-                            <SelectTrigger className="h-11 w-24 shrink-0" aria-label="Moneda del precio"><SelectValue /></SelectTrigger>
+                            <SelectTrigger className="w-24 shrink-0" aria-label="Moneda del precio"><SelectValue /></SelectTrigger>
                             <SelectContent>
                               {[...new Set([defaultCurrency, ...currencyCodes])].map((c) => (
                                 <SelectItem key={c} value={c}>{c}</SelectItem>
@@ -483,7 +483,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                             <div className="grid gap-2">
                               <Label htmlFor={`${l.key}-pack`}>¿En qué llegó?</Label>
                               <Select value={l.pack_unit} onValueChange={(v) => setLine(l.key, { pack_unit: v })}>
-                                <SelectTrigger id={`${l.key}-pack`} className="h-11"><SelectValue /></SelectTrigger>
+                                <SelectTrigger id={`${l.key}-pack`} ><SelectValue /></SelectTrigger>
                                 <SelectContent>
                                   {STOCK_UNITS.filter((u) => isPackagedUnit(u.value)).map((u) => (
                                     <SelectItem key={u.value} value={u.value}>{u.label}</SelectItem>
@@ -499,7 +499,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                                 min="0"
                                 step="any"
                                 inputMode="decimal"
-                                className="h-11"
+                                
                                 placeholder="Ej. 100"
                                 value={l.factor}
                                 onChange={(e) => setLine(l.key, { factor: e.target.value })}
@@ -519,7 +519,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                             type="number"
                             min="0"
                             inputMode="decimal"
-                            className="h-11"
+                            
                             placeholder="Opcional"
                             value={l.qty_documented}
                             onChange={(e) => setLine(l.key, { qty_documented: e.target.value })}
@@ -534,7 +534,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                           min="0"
                           step="any"
                           inputMode="decimal"
-                          className="h-11"
+                          
                           value={l.qty}
                           onChange={(e) => setLine(l.key, { qty: e.target.value })}
                         />
@@ -547,7 +547,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                           min="0"
                           step="0.01"
                           inputMode="decimal"
-                          className="h-11"
+                          
                           value={l.unit_cost}
                           onChange={(e) => setLine(l.key, { unit_cost: e.target.value })}
                         />
@@ -556,7 +556,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         <Label htmlFor={`${l.key}-lot`}>Lote (opcional)</Label>
                         <Input
                           id={`${l.key}-lot`}
-                          className="h-11"
+                          
                           value={l.lot_text}
                           onChange={(e) => setLine(l.key, { lot_text: e.target.value })}
                         />
@@ -574,7 +574,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                   </div>
                 )
               })}
-              <Button type="button" variant="outline" className="h-11 w-full gap-2" onClick={addLine}>
+              <Button type="button" variant="outline" className="w-full gap-2" onClick={addLine}>
                 <Plus className="h-4 w-4" aria-hidden="true" /> Añadir otro producto
               </Button>
             </section>
@@ -584,16 +584,16 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                 <h3 className="text-sm font-semibold">Entrega y recepción <span className="font-normal text-muted-foreground">(opcional, sale en el informe)</span></h3>
                 <div className="grid gap-2">
                   <Label htmlFor="rcv-carrier">Transportista</Label>
-                  <Input id="rcv-carrier" className="h-11" value={header.carrier_name} onChange={(e) => setH({ carrier_name: e.target.value })} />
+                  <Input id="rcv-carrier"  value={header.carrier_name} onChange={(e) => setH({ carrier_name: e.target.value })} />
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div className="grid gap-2">
                     <Label htmlFor="rcv-by">Quien entrega</Label>
-                    <Input id="rcv-by" className="h-11" value={header.delivered_by_name} onChange={(e) => setH({ delivered_by_name: e.target.value })} />
+                    <Input id="rcv-by"  value={header.delivered_by_name} onChange={(e) => setH({ delivered_by_name: e.target.value })} />
                   </div>
                   <div className="grid gap-2">
                     <Label htmlFor="rcv-to">Quien recibe</Label>
-                    <Input id="rcv-to" className="h-11" value={header.received_by_name} onChange={(e) => setH({ received_by_name: e.target.value })} />
+                    <Input id="rcv-to"  value={header.received_by_name} onChange={(e) => setH({ received_by_name: e.target.value })} />
                   </div>
                 </div>
               </section>
@@ -601,14 +601,14 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
             <div className="grid gap-2">
               <Label htmlFor="rcv-notes">Observaciones</Label>
-              <Input id="rcv-notes" className="h-11" value={header.notes} onChange={(e) => setH({ notes: e.target.value })} />
+              <Input id="rcv-notes"  value={header.notes} onChange={(e) => setH({ notes: e.target.value })} />
             </div>
 
             <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
-              <Button type="button" variant="outline" className="h-11" onClick={() => onOpenChange(false)}>
+              <Button type="button" variant="outline"  onClick={() => onOpenChange(false)}>
                 Cancelar
               </Button>
-              <Button type="submit" className="h-11" loading={loading} disabled={!online}>
+              <Button type="submit"  loading={loading} disabled={!online}>
                 {loading ? 'Guardando...' : 'Registrar recepción'}
               </Button>
             </div>

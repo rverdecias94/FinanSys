@@ -116,12 +116,12 @@ export function LocationsPanel({ userId, businessId, enabled = true }) {
           {canEdit && (
             <div className="flex flex-col gap-2 sm:flex-row">
               <Input
-                className="h-11"
+                
                 placeholder="Nombre del almacén"
                 value={newWh}
                 onChange={(e) => setNewWh(e.target.value)}
               />
-              <Button className="h-11 gap-1" disabled={saving} onClick={handleAddWarehouse}>
+              <Button className="gap-1" disabled={saving} onClick={handleAddWarehouse}>
                 <Plus className="h-4 w-4" /> Agregar
               </Button>
             </div>
@@ -138,7 +138,7 @@ export function LocationsPanel({ userId, businessId, enabled = true }) {
         </CardHeader>
         <CardContent className="space-y-4">
           <Select value={String(selectedWh || '')} onValueChange={setWarehouseId}>
-            <SelectTrigger className="h-11">
+            <SelectTrigger >
               <SelectValue placeholder="Almacén" />
             </SelectTrigger>
             <SelectContent>
@@ -171,14 +171,14 @@ export function LocationsPanel({ userId, businessId, enabled = true }) {
             <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto]">
               <div className="grid gap-1">
                 <Label className="text-xs">Código</Label>
-                <Input className="h-11" placeholder="A01-01" value={locCode} onChange={(e) => setLocCode(e.target.value)} />
+                <Input  placeholder="A01-01" value={locCode} onChange={(e) => setLocCode(e.target.value)} />
               </div>
               <div className="grid gap-1">
                 <Label className="text-xs">Nombre</Label>
-                <Input className="h-11" placeholder="Pasillo A" value={locName} onChange={(e) => setLocName(e.target.value)} />
+                <Input  placeholder="Pasillo A" value={locName} onChange={(e) => setLocName(e.target.value)} />
               </div>
               <div className="flex items-end">
-                <Button className="h-11 w-full gap-1" disabled={saving || !selectedWh} onClick={handleAddLocation}>
+                <Button className="w-full gap-1" disabled={saving || !selectedWh} onClick={handleAddLocation}>
                   <Plus className="h-4 w-4" /> Ubicación
                 </Button>
               </div>

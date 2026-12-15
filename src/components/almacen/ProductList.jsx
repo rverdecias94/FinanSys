@@ -203,7 +203,7 @@ export function ProductList({
           </div>
           <Button
             variant="outline"
-            className="h-11 shrink-0 gap-1.5 sm:hidden"
+            className="shrink-0 gap-1.5 sm:hidden"
             aria-expanded={filtersOpen}
             aria-controls="almacen-filtros"
             onClick={() => setFiltersOpen((v) => !v)}
@@ -217,7 +217,7 @@ export function ProductList({
           className={`${filtersOpen ? 'grid' : 'hidden'} w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center`}
         >
           <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger className="h-11 w-full sm:w-[180px]" aria-label="Categoría">
+            <SelectTrigger className="w-full sm:w-[180px]" aria-label="Categoría">
               <SelectValue placeholder="Categoría" />
             </SelectTrigger>
             <SelectContent>
@@ -229,7 +229,7 @@ export function ProductList({
           </Select>
           <Button
             variant="outline"
-            className="h-11 w-full justify-center gap-2 sm:w-auto"
+            className="w-full justify-center gap-2 sm:w-auto"
             disabled={labelsLoading || !online}
             onClick={openAllLabels}
           >

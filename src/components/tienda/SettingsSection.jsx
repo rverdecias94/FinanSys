@@ -48,7 +48,7 @@ export function SectionSaveBar({ dirty, saving, blocked = false, onSave, label =
           <><Check className="h-4 w-4 text-success" aria-hidden="true" />Guardado</>
         )}
       </p>
-      <Button className="h-11 w-full sm:w-auto" onClick={onSave} loading={saving} disabled={!dirty || blocked || saving}>
+      <Button className="w-full sm:w-auto" onClick={onSave} loading={saving} disabled={!dirty || blocked || saving}>
         {label}
       </Button>
     </div>

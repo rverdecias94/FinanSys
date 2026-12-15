@@ -490,7 +490,7 @@ export function RecurringModal({
                     </FormLabel>
                     <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
                       <FormControl>
-                        <SelectTrigger className="h-11">
+                        <SelectTrigger >
                           <SelectValue placeholder={payrollPreset ? 'Elige empleado' : 'Opcional'} />
                         </SelectTrigger>
                       </FormControl>
@@ -523,7 +523,7 @@ export function RecurringModal({
                     <FormLabel>Cuenta / caja</FormLabel>
                     <Select value={field.value || ''} onValueChange={field.onChange}>
                       <FormControl>
-                        <SelectTrigger className="h-11">
+                        <SelectTrigger >
                           <SelectValue placeholder="Elige la caja" />
                         </SelectTrigger>
                       </FormControl>

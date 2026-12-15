@@ -125,7 +125,7 @@ export function LegalConsentGate() {
           type="button"
           onClick={handleAccept}
           disabled={!accepted || submitting}
-          className="mt-5 h-11 w-full text-base font-medium"
+          className="mt-5 w-full text-base font-medium"
         >
           {submitting ? (
             <span className="flex items-center gap-2">

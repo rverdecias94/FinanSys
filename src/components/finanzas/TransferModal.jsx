@@ -73,7 +73,7 @@ export function TransferModal({ open, onOpenChange, accounts = [], userId, busin
           <div className="grid gap-1.5">
             <Label htmlFor="from-account">Desde</Label>
             <Select value={fromId} onValueChange={(v) => { setFromId(v); if (v === toId) setToId('') }}>
-              <SelectTrigger id="from-account" className="h-11">
+              <SelectTrigger id="from-account" >
                 <SelectValue placeholder="Cuenta de origen" />
               </SelectTrigger>
               <SelectContent>
@@ -108,7 +108,7 @@ export function TransferModal({ open, onOpenChange, accounts = [], userId, busin
             <div className="grid flex-1 gap-1.5">
               <Label htmlFor="to-account">Hacia</Label>
               <Select value={toId} onValueChange={setToId}>
-                <SelectTrigger id="to-account" className="h-11">
+                <SelectTrigger id="to-account" >
                   <SelectValue placeholder="Cuenta de destino" />
                 </SelectTrigger>
                 <SelectContent>

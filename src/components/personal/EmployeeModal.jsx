@@ -95,7 +95,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
             <Label htmlFor="emp-name">Nombre y apellidos</Label>
             <Input
               id="emp-name"
-              className="h-11"
+              
               value={form.name}
               onChange={setField('name')}
               disabled={readOnly}
@@ -110,7 +110,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
               <Label htmlFor="emp-ci">Carné de identidad</Label>
               <Input
                 id="emp-ci"
-                className="h-11"
+                
                 value={form.documentId}
                 onChange={setField('documentId')}
                 disabled={readOnly}
@@ -122,7 +122,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
               <Input
                 id="emp-hire"
                 type="date"
-                className="h-11"
+                
                 value={form.hireDate}
                 onChange={setField('hireDate')}
                 disabled={readOnly}
@@ -136,7 +136,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
               <Label htmlFor="emp-job">Cargo</Label>
               <Input
                 id="emp-job"
-                className="h-11"
+                
                 value={form.jobTitle}
                 onChange={setField('jobTitle')}
                 disabled={readOnly}
@@ -147,7 +147,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
               <Label htmlFor="emp-dept">Área / departamento</Label>
               <Input
                 id="emp-dept"
-                className="h-11"
+                
                 value={form.department}
                 onChange={setField('department')}
                 disabled={readOnly}
@@ -160,7 +160,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
             <Label htmlFor="emp-salary">Salario de referencia (mensual)</Label>
             <Input
               id="emp-salary"
-              className="h-11"
+              
               inputMode="decimal"
               value={form.baseSalary}
               onChange={setField('baseSalary')}
@@ -173,24 +173,24 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="emp-phone">Teléfono</Label>
-              <Input id="emp-phone" className="h-11" value={form.phone} onChange={setField('phone')} disabled={readOnly} />
+              <Input id="emp-phone"  value={form.phone} onChange={setField('phone')} disabled={readOnly} />
               {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="emp-email">Correo</Label>
-              <Input id="emp-email" type="email" className="h-11" value={form.email} onChange={setField('email')} disabled={readOnly} />
+              <Input id="emp-email" type="email"  value={form.email} onChange={setField('email')} disabled={readOnly} />
               {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
             </div>
           </div>
 
           <div className="grid gap-1.5">
             <Label htmlFor="emp-address">Dirección</Label>
-            <Input id="emp-address" className="h-11" value={form.address} onChange={setField('address')} disabled={readOnly} placeholder="Opcional" />
+            <Input id="emp-address"  value={form.address} onChange={setField('address')} disabled={readOnly} placeholder="Opcional" />
           </div>
 
           <div className="grid gap-1.5">
             <Label htmlFor="emp-bank">Cuenta para pago (tarjeta / banco)</Label>
-            <Input id="emp-bank" className="h-11" value={form.bankAccount} onChange={setField('bankAccount')} disabled={readOnly} placeholder="Opcional" />
+            <Input id="emp-bank"  value={form.bankAccount} onChange={setField('bankAccount')} disabled={readOnly} placeholder="Opcional" />
           </div>
 
           <div className="grid gap-1.5">

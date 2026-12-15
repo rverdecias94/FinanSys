@@ -140,7 +140,7 @@ export function AccountsPanel() {
                 <Label htmlFor="acc-name">Nombre</Label>
                 <Input
                   id="acc-name"
-                  className="h-11"
+                  
                   placeholder="Caja tienda"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
@@ -149,7 +149,7 @@ export function AccountsPanel() {
               <div className="grid gap-1.5">
                 <Label>Tipo</Label>
                 <Select value={type} onValueChange={setType}>
-                  <SelectTrigger className="h-11">
+                  <SelectTrigger >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -164,7 +164,7 @@ export function AccountsPanel() {
                   value={currency || defaultCode}
                   onValueChange={setCurrency}
                 >
-                  <SelectTrigger className="h-11">
+                  <SelectTrigger >
                     <SelectValue placeholder="Moneda" />
                   </SelectTrigger>
                   <SelectContent>
@@ -178,7 +178,7 @@ export function AccountsPanel() {
               </div>
             </div>
             <Button
-              className="h-11 w-full sm:w-auto"
+              className="w-full sm:w-auto"
               disabled={!name.trim() || createMutation.isPending || !businessCurrencies.length}
               loading={createMutation.isPending}
               onClick={() => createMutation.mutate()}

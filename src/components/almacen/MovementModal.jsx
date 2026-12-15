@@ -173,7 +173,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
               value={formData.product_id}
               onValueChange={v => setFormData({ ...formData, product_id: v })}
             >
-              <SelectTrigger className="h-11" aria-invalid={!!errors.product_id}>
+              <SelectTrigger  aria-invalid={!!errors.product_id}>
                 <SelectValue placeholder="Selecciona..." />
               </SelectTrigger>
               <SelectContent>
@@ -196,7 +196,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
                 onValueChange={v => setFormData({ ...formData, type: v })}
                 required
               >
-                <SelectTrigger className="h-11">
+                <SelectTrigger >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -231,7 +231,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
                 min="0"
                 step="0.01"
                 placeholder="0.00"
-                className="h-11"
+                
                 value={formData.unit_cost}
                 onChange={e => setFormData({ ...formData, unit_cost: e.target.value })}
                 aria-invalid={!!errors.unit_cost}

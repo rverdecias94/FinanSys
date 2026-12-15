@@ -18,19 +18,19 @@ export function WarehouseActionsBar({ canMove = true, canCreate = false, onWizar
   return (
     <section aria-label="Operaciones de almacén" className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:items-center">
       {canMove && (
-        <Button className="col-span-2 h-11 justify-center gap-2 sm:col-span-1" onClick={onWizard}>
+        <Button className="col-span-2 justify-center gap-2 sm:col-span-1" onClick={onWizard}>
           <ArrowLeftRight className="h-4 w-4" aria-hidden="true" /> Registrar entrada o salida
         </Button>
       )}
       {canCreate && (
-        <Button variant="outline" className="h-11 justify-center gap-1.5" onClick={onCreateProduct}>
+        <Button variant="outline" className="justify-center gap-1.5" onClick={onCreateProduct}>
           <Plus className="h-4 w-4" aria-hidden="true" /> Nuevo producto
         </Button>
       )}
       {canMove && (
         <Popover>
           <PopoverTrigger asChild>
-            <Button variant="outline" className="h-11 justify-center gap-1.5" aria-label="Más operaciones">
+            <Button variant="outline" className="justify-center gap-1.5" aria-label="Más operaciones">
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" /> Más
             </Button>
           </PopoverTrigger>

@@ -13,13 +13,14 @@ import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
 import { useSession } from '@/hooks/useSession'
 import { isSystemAdmin } from '@/services/permissions'
-import { mobileCategoryTabs, pathMatches, NAV_GROUPS, visibleGroupItems } from '@/navigation/navConfig'
+import { ADMIN_NAV_ITEM, mobileCategoryTabs, pathMatches, NAV_GROUPS, visibleGroupItems } from '@/navigation/navConfig'
 import { MobileCategorySheet } from '@/components/navigation/MobileCategorySheet'
 import { cn } from '@/lib/utils'
 
-const MAX_PRIMARY = 4
+/** Inicio + Dinero + Almacén + Tienda + Cuenta: caben todas, así que «Más» casi nunca aparece. */
+const MAX_PRIMARY = 5
 
-/** Solo para el superadministrador del sistema: gestión de negocios y pagos. */
+/** Superadmin sin pestaña «Cuenta» visible: acceso directo a «Negocios y pagos» (con Cuenta, va dentro de su hoja). */
 const ADMIN_TAB = {
   id: 'admin',
   to: '/admin/planes',
@@ -75,7 +76,7 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
               <button
                 type="button"
                 onClick={() => onOpenChange(false)}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground coarse:h-11 coarse:w-11"
+                className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label="Cerrar"
               >
                 <X className="h-4 w-4" />
@@ -137,7 +138,7 @@ function MoreSheet({ open, onOpenChange, tabs, navCtx, onTabClick }) {
 }
 
 /**
- * Bottom nav móvil: hasta 4 categorías principales + botón "Más" solo si sobran categorías.
+ * Bottom nav móvil: las 5 categorías principales + botón "Más" solo si sobran categorías.
  * Cerrar sesión vive en el header móvil (SidebarLayout), no aquí.
  */
 export function MobileBottomNav() {
@@ -162,15 +163,23 @@ export function MobileBottomNav() {
 
   const isAdmin = adminQuery.data === true
   const tabs = useMemo(() => {
-    const base = mobileCategoryTabs().flatMap((tab) => {
+    // El superadmin entra a «Negocios y pagos» desde la hoja de «Cuenta» (2 toques).
+    const base = mobileCategoryTabs().map((tab) => (
+      tab.id === 'cuenta' && isAdmin
+        ? {
+          ...tab,
+          siblings: [...tab.siblings, ADMIN_NAV_ITEM],
+          match: (p) => tab.match(p) || ADMIN_TAB.match(p),
+        }
+        : tab
+    )).flatMap((tab) => {
       if (!tab.siblings) return filterTabItems([tab], navCtx).length > 0 ? [tab] : []
       const siblings = filterTabItems(tab.siblings, navCtx)
       if (siblings.length === 0) return []
       const to = siblings.some((item) => item.to === tab.to) ? tab.to : siblings[0].to
       return [{ ...tab, to }]
     })
-    // El superadmin entra a «Negocios y pagos» también desde el teléfono (en «Más» si no cabe).
-    return isAdmin ? [...base, ADMIN_TAB] : base
+    return isAdmin && !base.some((t) => t.id === 'cuenta') ? [...base, ADMIN_TAB] : base
   }, [navCtx, isAdmin])
 
   const displayTabs = tabs.slice(0, MAX_PRIMARY)
@@ -190,8 +199,8 @@ export function MobileBottomNav() {
     [sheetGroupId],
   )
   const sheetItems = useMemo(
-    () => filterTabItems(sheetGroup?.items, navCtx),
-    [sheetGroup, navCtx],
+    () => filterTabItems(tabs.find((t) => t.id === sheetGroupId)?.siblings, navCtx),
+    [tabs, sheetGroupId, navCtx],
   )
 
   const activeIndex = useMemo(() => {
@@ -294,7 +303,7 @@ export function MobileBottomNav() {
                           </span>
                           <span
                             className={cn(
-                              'max-w-full truncate text-[9px] font-semibold tracking-wide',
+                              'max-w-full truncate text-[11px] font-semibold leading-none',
                               active ? 'text-primary' : 'text-muted-foreground/70',
                             )}
                           >
@@ -327,7 +336,7 @@ export function MobileBottomNav() {
                           </span>
                           <span
                             className={cn(
-                              'max-w-full truncate text-[9px] font-semibold tracking-wide',
+                              'max-w-full truncate text-[11px] font-semibold leading-none',
                               active ? 'text-primary' : 'text-muted-foreground/70',
                             )}
                           >
@@ -367,7 +376,7 @@ export function MobileBottomNav() {
                       </span>
                       <span
                         className={cn(
-                          'max-w-full truncate text-[9px] font-semibold tracking-wide',
+                          'max-w-full truncate text-[11px] font-semibold leading-none',
                           moreActive ? 'text-primary' : 'text-muted-foreground/70',
                         )}
                       >

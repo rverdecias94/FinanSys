@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3,
+  Sparkles, ShieldAlert, ShieldCheck, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3,
 } from 'lucide-react'
 import { NOTIFICATION_PERMISSIONS } from '@/utils/notificationTypes'
 
@@ -21,47 +21,26 @@ export const NAV_GROUPS = [
     mobileTo: '/finanzas',
     mobileLabel: 'Dinero',
     mobileIcon: Wallet,
-    mobileDescription: 'Finanzas, contactos y cobros',
+    mobileDescription: 'Movimientos, caja, deudas y reportes',
     items: [
-      { to: '/finanzas', label: 'Finanzas', icon: Wallet, permission: 'finanzas.view', hint: 'Ingresos, gastos y saldos' },
+      { to: '/finanzas', label: 'Finanzas', icon: Wallet, permission: 'finanzas.view', hint: 'Movimientos, caja y saldos' },
+      { to: '/cuentas', label: 'Por cobrar / pagar', icon: HandCoins, permission: 'finanzas.view', hint: 'Deudas con clientes y proveedores' },
       { to: '/contactos', label: 'Contactos', icon: Users, permission: 'finanzas.view', hint: 'Clientes y proveedores' },
-      { to: '/cuentas', label: 'Por cobrar / pagar', icon: HandCoins, permission: 'finanzas.view', hint: 'Deudas y cobros pendientes' },
+      { to: '/reportes', label: 'Reportes', icon: FileText, permission: 'reports.view', hint: 'Resúmenes del negocio' },
+      { to: '/herramientas', label: 'Copiloto', icon: Sparkles, permission: 'finanzas.view', hint: 'Ayuda inteligente' },
+      { to: '/cuenta/personal', label: 'Plantilla y Nómina', icon: Briefcase, permission: 'config.view', hint: 'Empleados y sueldos (no es acceso al sistema)' },
     ],
   },
   {
-    id: 'existencias',
-    label: 'Existencias',
+    id: 'almacen',
+    label: 'Almacén',
     mobileTo: '/almacen',
-    mobileLabel: 'Existencias',
+    mobileLabel: 'Almacén',
     mobileIcon: Warehouse,
-    mobileDescription: 'Almacén e inventario',
+    mobileDescription: 'Existencias e inventario',
     items: [
       { to: '/almacen', label: 'Almacén', icon: Warehouse, permission: 'warehouse.view', hint: 'Productos que compras y vendes' },
       { to: '/inventario', label: 'Inventario', icon: Layers, permission: 'inventory.view', hint: 'Áreas, equipos y listas personalizadas' },
-    ],
-  },
-  {
-    id: 'analisis',
-    label: 'Análisis',
-    mobileTo: '/reportes',
-    mobileLabel: 'Análisis',
-    mobileIcon: FileText,
-    mobileDescription: 'Reportes y copiloto',
-    items: [
-      { to: '/reportes', label: 'Reportes', icon: FileText, permission: 'reports.view', hint: 'Resúmenes del negocio' },
-      { to: '/herramientas', label: 'Copiloto', icon: Sparkles, permission: 'finanzas.view', hint: 'Ayuda inteligente' },
-    ],
-  },
-  {
-    id: 'acceso',
-    label: 'Acceso',
-    mobileTo: '/cuenta/equipo',
-    mobileLabel: 'Acceso',
-    mobileIcon: ShieldAlert,
-    mobileDescription: 'Usuarios, permisos y actividad',
-    items: [
-      { to: '/cuenta/equipo', label: 'Roles y acceso', icon: Users, permission: 'team.manage', hint: 'Invitar usuarios y asignar permisos' },
-      { to: '/logs', label: 'Actividad', icon: ShieldAlert, permission: 'logs.view', hint: 'Quién hizo qué en el negocio' },
     ],
   },
   {
@@ -70,7 +49,7 @@ export const NAV_GROUPS = [
     mobileTo: '/sitio-web',
     mobileLabel: 'Tienda',
     mobileIcon: Store,
-    mobileDescription: 'Sitio web y punto de venta Élite',
+    mobileDescription: 'Sitio web, mostrador y estadísticas',
     items: [
       { to: '/sitio-web', label: 'Sitio Web', icon: Store, ownerOnly: true, hint: 'Tienda online con pedidos por WhatsApp' },
       { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
@@ -79,13 +58,19 @@ export const NAV_GROUPS = [
     ],
   },
   {
-    id: 'notificaciones',
-    label: 'Notificaciones',
-    mobileTo: '/notificaciones',
-    mobileLabel: 'Avisos',
-    mobileIcon: Bell,
-    mobileDescription: 'Avisos del negocio y preferencias',
+    id: 'cuenta',
+    label: 'Cuenta',
+    mobileTo: '/cuenta/negocio',
+    mobileLabel: 'Cuenta',
+    mobileIcon: Building2,
+    mobileDescription: 'Negocio, equipo, plan y avisos',
     items: [
+      { to: '/cuenta/negocio', label: 'Perfil de la Empresa', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
+      { to: '/cuenta/equipo', label: 'Equipo y roles', icon: Users, permission: 'team.manage', hint: 'Invitar usuarios y asignar permisos' },
+      { to: '/cuenta/plan', label: 'Mi plan', icon: Crown, permission: 'config.view', ownerOnly: true, hint: 'Suscripción y límites' },
+      { to: '/cuenta/monedas', label: 'Monedas', icon: Coins, permission: 'config.view', hint: 'Tasas y monedas activas' },
+      { to: '/cuenta/apariencia', label: 'Apariencia', icon: Palette, permission: 'config.view', hint: 'Tema y formato' },
+      { to: '/logs', label: 'Actividad', icon: ShieldAlert, permission: 'logs.view', hint: 'Quién hizo qué en el negocio' },
       {
         to: '/notificaciones',
         label: 'Notificaciones',
@@ -99,22 +84,15 @@ export const NAV_GROUPS = [
       },
     ],
   },
-  {
-    id: 'cuenta',
-    label: 'Cuenta',
-    mobileTo: '/cuenta/negocio',
-    mobileLabel: 'Cuenta',
-    mobileIcon: Building2,
-    mobileDescription: 'Plan, negocio y preferencias',
-    items: [
-      { to: '/cuenta/plan', label: 'Mi plan', icon: Crown, permission: 'config.view', ownerOnly: true, hint: 'Suscripción y límites' },
-      { to: '/cuenta/negocio', label: 'Perfil de la Empresa', icon: Building2, permission: 'config.view', hint: 'Datos y cierre de período' },
-      { to: '/cuenta/monedas', label: 'Monedas', icon: Coins, permission: 'config.view', hint: 'Tasas y monedas activas' },
-      { to: '/cuenta/apariencia', label: 'Apariencia', icon: Palette, permission: 'config.view', hint: 'Tema y formato' },
-      { to: '/cuenta/personal', label: 'Plantilla y Nómina', icon: Briefcase, permission: 'config.view', hint: 'Empleados y sueldos (no es acceso al sistema)' },
-    ],
-  },
 ]
+
+/** Ítem del superadmin (solo móvil lo inyecta en «Cuenta»; en desktop vive en el bloque de admin). */
+export const ADMIN_NAV_ITEM = {
+  to: '/admin/planes',
+  label: 'Negocios y pagos',
+  icon: ShieldCheck,
+  hint: 'Administración del sistema: negocios, planes y pagos',
+}
 
 export function pathMatches(pathname, to) {
   if (to === '/') return pathname === '/'

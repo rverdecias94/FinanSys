@@ -58,7 +58,7 @@ export default function StoreSettingsTab({ sf, publish, storeUrl }) {
                 {storeUrl}
               </a>
               <div className="flex shrink-0 gap-2">
-                <Button variant="outline" className="h-11" onClick={copyStoreUrl}>
+                <Button variant="outline"  onClick={copyStoreUrl}>
                   <Copy className="mr-2 h-4 w-4" aria-hidden="true" />Copiar
                 </Button>
                 <Button variant="outline" size="icon" className="h-11 w-11" asChild aria-label="Abrir tienda pública">

@@ -435,12 +435,12 @@ export const RecurringPanel = forwardRef(function RecurringPanel({
                   <Button
                     type="button"
                     variant="outline"
-                    className="h-11 w-full shrink-0 sm:w-auto"
+                    className="w-full shrink-0 sm:w-auto"
                     onClick={() => openCreate(true)}
                   >
                     Sueldo de empleado
                   </Button>
-                  <Button type="button" variant="outline" className="h-11 w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
+                  <Button type="button" variant="outline" className="w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
                     <Plus className="mr-2 h-4 w-4" />
                     Nueva repetición
                   </Button>

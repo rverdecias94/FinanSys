@@ -209,7 +209,7 @@ export function ReplacementMarginPanel({ onApplied }) {
               inputMode="decimal"
               min="0"
               step="any"
-              className="h-11"
+              
               placeholder={String(currentRateLive || '')}
               value={scenarioRate}
               onChange={(e) => setScenarioRate(e.target.value)}
@@ -286,14 +286,14 @@ export function ReplacementMarginPanel({ onApplied }) {
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
             <Button
               variant="outline"
-              className="h-11"
+              
               disabled={applyMutation.isPending}
               onClick={() => setSelected(new Set(rows.map((r) => String(r.product.id))))}
             >
               Seleccionar todos
             </Button>
             <Button
-              className="h-11 gap-1.5"
+              className="gap-1.5"
               disabled={applyMutation.isPending || selected.size === 0}
               loading={applyMutation.isPending}
               onClick={() => {

@@ -307,7 +307,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             <Label htmlFor="product-name">Nombre</Label>
             <Input
               id="product-name"
-              className="h-11"
+              
               value={formData.name}
               onChange={e => setFormData({ ...formData, name: e.target.value })}
               aria-invalid={!!errors.name}
@@ -320,7 +320,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               <Label>Código interno</Label>
               <div className="flex h-11 gap-2">
                 <Input
-                  className="h-11 min-w-0"
+                  className="min-w-0"
                   value={formData.sku}
                   onChange={e => setFormData({ ...formData, sku: e.target.value })}
                   placeholder="PRD-0001"
@@ -328,7 +328,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 shrink-0 px-3"
+                  className="shrink-0 px-3"
                   onClick={() => setFormData({ ...formData, sku: generateProductSku(formData.name) })}
                 >
                   Generar
@@ -340,7 +340,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               <div className="flex gap-2">
                 <Input
                   id="product-barcode"
-                  className="h-11 min-w-0 flex-1"
+                  className="min-w-0 flex-1"
                   value={formData.barcode}
                   onChange={e => setFormData({ ...formData, barcode: e.target.value.trim() })}
                   // La pistola lectora termina con Enter: que rellene el campo, no guarde el formulario.
@@ -362,7 +362,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 shrink-0 px-3"
+                  className="shrink-0 px-3"
                   disabled={barcodeBusy}
                   onClick={generateBarcode}
                 >
@@ -381,7 +381,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               value={formData.category}
               onValueChange={v => setFormData({ ...formData, category: v })}
             >
-              <SelectTrigger className="h-11">
+              <SelectTrigger >
                 <SelectValue placeholder="Selecciona una categoría" />
               </SelectTrigger>
               <SelectContent>
@@ -421,7 +421,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                   units_per_box: isPackagedUnit(v) ? formData.units_per_box : '',
                 })}
               >
-                <SelectTrigger id="stock-unit" className="h-11">
+                <SelectTrigger id="stock-unit" >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -445,7 +445,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                   inputMode="numeric"
                   min="1"
                   step="1"
-                  className="h-11"
+                  
                   placeholder="Ej. 24"
                   value={formData.units_per_box}
                   onChange={(e) => setFormData({ ...formData, units_per_box: e.target.value })}
@@ -465,7 +465,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               <Input
                 type="number"
                 step="0.01"
-                className="h-11"
+                
                 value={formData.unit_price}
                 onChange={e => setFormData({ ...formData, unit_price: e.target.value })}
                 aria-invalid={!!errors.unit_price}
@@ -484,7 +484,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 value={formData.currency}
                 onValueChange={v => setFormData({ ...formData, currency: v })}
               >
-                <SelectTrigger className="h-11">
+                <SelectTrigger >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -502,7 +502,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               <Label className="min-h-5">{`Stock (${countPlural})`}</Label>
               <Input
                 type="number"
-                className="h-11"
+                
                 value={formData.stock}
                 disabled
                 readOnly
@@ -535,7 +535,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 <Input
                   id="min-stock"
                   type="number"
-                  className="h-11"
+                  
                   step={measure ? 'any' : undefined}
                   inputMode={measure ? 'decimal' : undefined}
                   value={formData.min_stock}
@@ -555,7 +555,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                     inputMode="decimal"
                     min="0"
                     step="any"
-                    className="h-11"
+                    
                     placeholder="Todo el stock"
                     value={formData.sale_quota}
                     onChange={(e) => setFormData({ ...formData, sale_quota: e.target.value })}
@@ -574,7 +574,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                   <Input
                     type="number"
                     min="0"
-                    className="h-11"
+                    
                     value={formData.max_stock}
                     onChange={e => setFormData({ ...formData, max_stock: e.target.value })}
                   />
@@ -585,7 +585,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                     value={formData.issue_strategy}
                     onValueChange={v => setFormData({ ...formData, issue_strategy: v })}
                   >
-                    <SelectTrigger className="h-11">
+                    <SelectTrigger >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>

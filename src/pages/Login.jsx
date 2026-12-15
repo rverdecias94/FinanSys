@@ -398,7 +398,7 @@ export default function Login() {
           <Button
             type="submit"
             disabled={loading || !online}
-            className="mt-0.5 h-11 w-full text-sm font-semibold shadow-md shadow-primary/25 sm:text-base"
+            className="mt-0.5 w-full text-sm font-semibold shadow-md shadow-primary/25 sm:text-base"
           >
             {loading ? (
               <span className="flex items-center gap-2">

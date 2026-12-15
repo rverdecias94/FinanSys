@@ -60,7 +60,7 @@ export function LabelPrintDialog({ open, onClose, products, title = 'Imprimir et
           <Label htmlFor="label-copies">Copias por producto</Label>
           <Input
             id="label-copies"
-            className="h-11"
+            
             inputMode="numeric"
             value={copies}
             onChange={(e) => setCopies(e.target.value.replace(/\D/g, '').slice(0, 3))}
@@ -86,10 +86,10 @@ export function LabelPrintDialog({ open, onClose, products, title = 'Imprimir et
         </div>
 
         <div className="grid grid-cols-2 gap-2">
-          <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={onClose}>
+          <Button type="button" variant="outline"  disabled={busy} onClick={onClose}>
             Cancelar
           </Button>
-          <Button type="button" className="h-11 gap-2" disabled={busy || withCode.length === 0} onClick={print}>
+          <Button type="button" className="gap-2" disabled={busy || withCode.length === 0} onClick={print}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Printer className="h-4 w-4" aria-hidden="true" />}
             {busy ? 'Generando…' : 'Descargar PDF'}
           </Button>

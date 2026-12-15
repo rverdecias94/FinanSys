@@ -25,7 +25,7 @@ export function BasicFields({ sf }) {
       <div className="space-y-1.5">
         <Label htmlFor="store-name">Nombre de la tienda</Label>
         <Input
-          id="store-name" className="h-11" placeholder="Ej: El Impacto" maxLength={80}
+          id="store-name"  placeholder="Ej: El Impacto" maxLength={80}
           value={form.storeName} onChange={(e) => set('storeName', e.target.value)}
         />
         <p className="text-xs text-muted-foreground">
@@ -44,7 +44,7 @@ export function BasicFields({ sf }) {
             id="store-slug" value={form.slug} maxLength={50}
             autoCapitalize="none" autoCorrect="off" spellCheck={false}
             placeholder="nombre-de-tu-tienda"
-            className="h-11 min-w-0 border-0 focus-visible:ring-0"
+            className="min-w-0 border-0 focus-visible:ring-0"
             onChange={(e) => set('slug', e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
             aria-invalid={slugInvalid}
           />
@@ -61,7 +61,7 @@ export function BasicFields({ sf }) {
         <div className="flex items-center gap-2">
           <MessageCircle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
           <Input
-            id="store-whatsapp" className="h-11" type="tel" placeholder="+53 55555555" maxLength={20}
+            id="store-whatsapp"  type="tel" placeholder="+53 55555555" maxLength={20}
             value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)}
           />
         </div>
@@ -81,7 +81,7 @@ export function DatosFields({ sf }) {
       <div className="space-y-1.5">
         <Label htmlFor="store-tagline">Eslogan</Label>
         <Input
-          id="store-tagline" className="h-11" placeholder="El mejor producto de la ciudad" maxLength={120}
+          id="store-tagline"  placeholder="El mejor producto de la ciudad" maxLength={120}
           value={form.tagline} onChange={(e) => set('tagline', e.target.value)}
         />
       </div>
@@ -96,17 +96,17 @@ export function DatosFields({ sf }) {
         <div className="grid gap-4 sm:grid-cols-2">
           <div className="space-y-1.5 sm:col-span-2">
             <Label htmlFor="store-address">Dirección</Label>
-            <Input id="store-address" className="h-11" maxLength={200} placeholder="Calle, número, municipio"
+            <Input id="store-address"  maxLength={200} placeholder="Calle, número, municipio"
               value={form.address} onChange={(e) => set('address', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-phone">Teléfono</Label>
-            <Input id="store-phone" className="h-11" type="tel" maxLength={30} placeholder="+53 5555 5555"
+            <Input id="store-phone"  type="tel" maxLength={30} placeholder="+53 5555 5555"
               value={form.phone} onChange={(e) => set('phone', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-email">Correo</Label>
-            <Input id="store-email" className="h-11" type="email" maxLength={120} placeholder="tienda@correo.com"
+            <Input id="store-email"  type="email" maxLength={120} placeholder="tienda@correo.com"
               value={form.email} onChange={(e) => set('email', e.target.value)} />
           </div>
           <div className="space-y-1.5 sm:col-span-2">
@@ -116,12 +116,12 @@ export function DatosFields({ sf }) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-instagram">Instagram</Label>
-            <Input id="store-instagram" className="h-11" maxLength={120} placeholder="@tutienda"
+            <Input id="store-instagram"  maxLength={120} placeholder="@tutienda"
               value={form.instagram} onChange={(e) => set('instagram', e.target.value)} />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-facebook">Facebook</Label>
-            <Input id="store-facebook" className="h-11" maxLength={120} placeholder="tutienda"
+            <Input id="store-facebook"  maxLength={120} placeholder="tutienda"
               value={form.facebook} onChange={(e) => set('facebook', e.target.value)} />
           </div>
         </div>
@@ -272,7 +272,7 @@ export function AvanzadoFields({ sf }) {
           ref={bannerRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden"
           onChange={(e) => handleBannerUpload(e.target.files?.[0])}
         />
-        <Button variant="outline" className="h-11" onClick={() => bannerRef.current?.click()} disabled={bannerUploading}>
+        <Button variant="outline"  onClick={() => bannerRef.current?.click()} disabled={bannerUploading}>
           {bannerUploading
             ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />Subiendo…</>
             : <><Upload className="mr-2 h-4 w-4" aria-hidden="true" />{settings.store_banner_url ? 'Cambiar banner' : 'Subir banner'}</>}
@@ -297,7 +297,7 @@ export function AvanzadoFields({ sf }) {
         <div className="space-y-1.5">
           <Label htmlFor="store-coords">Coordenadas de la tienda</Label>
           <Input
-            id="store-coords" className="h-11" placeholder="23.1234, -82.3456"
+            id="store-coords"  placeholder="23.1234, -82.3456"
             value={form.locationInput} onChange={(e) => set('locationInput', e.target.value)}
             autoComplete="off" spellCheck={false}
           />

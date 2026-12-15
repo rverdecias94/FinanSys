@@ -186,7 +186,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
           <div className="grid gap-2">
             <Label>Producto</Label>
             <Select value={form.product_id} onValueChange={(v) => setForm({ ...form, product_id: v })}>
-              <SelectTrigger className="h-11">
+              <SelectTrigger >
                 <SelectValue placeholder="Selecciona..." />
               </SelectTrigger>
               <SelectContent>
@@ -212,7 +212,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                 type="number"
                 min="0"
                 inputMode="decimal"
-                className="h-11"
+                
                 value={form.counted_qty}
                 onChange={(e) => setForm({ ...form, counted_qty: e.target.value })}
               />
@@ -224,7 +224,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                 <Input
                   type="number"
                   min="1"
-                  className="h-11"
+                  
                   value={form.qty}
                   onChange={(e) => setForm({ ...form, qty: e.target.value })}
                 />
@@ -236,7 +236,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                     type="number"
                     min="0"
                     step="0.01"
-                    className="h-11"
+                    
                     value={form.unit_cost}
                     onChange={(e) => setForm({ ...form, unit_cost: e.target.value })}
                   />
@@ -249,7 +249,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                     value={form.adjustment_sign}
                     onValueChange={(v) => setForm({ ...form, adjustment_sign: v })}
                   >
-                    <SelectTrigger className="h-11">
+                    <SelectTrigger >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -266,7 +266,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
             <div className="grid gap-2">
               <Label>Proveedor / origen</Label>
               <Input
-                className="h-11"
+                
                 value={form.partner_name}
                 onChange={(e) => setForm({ ...form, partner_name: e.target.value })}
               />
@@ -277,7 +277,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
             <div className="grid gap-2">
               <Label>Motivo</Label>
               <Select value={form.reason_code} onValueChange={(v) => setForm({ ...form, reason_code: v })}>
-                <SelectTrigger className="h-11">
+                <SelectTrigger >
                   <SelectValue placeholder="Selecciona motivo" />
                 </SelectTrigger>
                 <SelectContent>
@@ -293,7 +293,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
             <div className="grid gap-2">
               <Label>Lote (nota opcional)</Label>
               <Input
-                className="h-11"
+                
                 value={form.lot_text}
                 onChange={(e) => setForm({ ...form, lot_text: e.target.value })}
               />
@@ -301,7 +301,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
             <div className="grid gap-2">
               <Label>Serie (nota opcional)</Label>
               <Input
-                className="h-11"
+                
                 value={form.serial_text}
                 onChange={(e) => setForm({ ...form, serial_text: e.target.value })}
               />
@@ -311,7 +311,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
           <div className="grid gap-2">
             <Label>Notas</Label>
             <Input
-              className="h-11"
+              
               value={form.notes}
               onChange={(e) => setForm({ ...form, notes: e.target.value })}
             />

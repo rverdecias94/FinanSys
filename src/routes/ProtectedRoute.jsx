@@ -1,10 +1,22 @@
+import { useEffect } from 'react'
 import { Navigate, Outlet } from 'react-router-dom'
+import { toast } from 'sonner'
 import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/hooks/useSession'
 import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
 import { isSystemAdmin } from '@/services/permissions'
 import { FullPageSkeleton, PageContentSkeleton } from '@/components/common/pageSkeletons'
+
+export const NO_ACCESS_MESSAGE = 'No tienes acceso a esa sección'
+
+/** Avisa una sola vez (id fijo: ni StrictMode ni rebotes seguidos apilan toasts) y vuelve al inicio. */
+function DeniedRedirect() {
+  useEffect(() => {
+    toast.error(NO_ACCESS_MESSAGE, { id: 'route-denied' })
+  }, [])
+  return <Navigate to="/" replace />
+}
 
 /**
  * Protected Route with RBAC support
@@ -36,13 +48,13 @@ export default function ProtectedRoute({ requiredPermission, systemAdminOnly }) 
   }
 
   if (systemAdminOnly && !adminQuery.data) {
-    return <Navigate to="/" replace />
+    return <DeniedRedirect />
   }
 
   if (requiredPermission) {
     if (isOwner) return <Outlet />
     if (!hasPermission(requiredPermission)) {
-      return <Navigate to="/" replace />
+      return <DeniedRedirect />
     }
   }
 

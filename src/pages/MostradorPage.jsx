@@ -340,7 +340,7 @@ function TicketPanel({
       <div className="border-t p-4">
         <Button
           type="button"
-          className="h-11 w-full gap-2"
+          className="w-full gap-2"
           disabled={lines.length === 0}
           onClick={onCheckout}
           title="Cobrar (F2 o Ctrl+Enter)"
@@ -386,7 +386,7 @@ function MobileTicketBar({ lines, totals, online, onOpenTicket, onCheckout }) {
             <span className="block truncate text-sm font-bold tabular-nums">{totalText}</span>
           </span>
         </button>
-        <Button type="button" className="h-11 shrink-0 gap-2 px-5" onClick={onCheckout}>
+        <Button type="button" className="shrink-0 gap-2 px-5" onClick={onCheckout}>
           <Banknote className="h-4 w-4" aria-hidden="true" />
           Cobrar
         </Button>
@@ -596,7 +596,7 @@ function CheckoutDialog({
               <Button
                 type="button"
                 variant="outline"
-                className="h-11"
+                
                 disabled={xp.rate === null || xp.totalCup === null}
                 onClick={() => setTenderedText(String(exactTender(xp.totalCup, xp.rate) ?? ''))}
               >
@@ -670,7 +670,7 @@ function CheckoutDialog({
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-11"
+                        
                         onClick={() => setReceived((prev) => ({ ...prev, [c.currency]: String(c.amount) }))}
                       >
                         Exacto
@@ -709,10 +709,10 @@ function CheckoutDialog({
         )}
 
         <div className="grid gap-2 sm:grid-cols-2">
-          <Button type="button" variant="outline" className="h-11" disabled={busy} onClick={onClose}>
+          <Button type="button" variant="outline"  disabled={busy} onClick={onClose}>
             Volver al ticket
           </Button>
-          <Button type="button" className="h-11 gap-2" disabled={busy || !cashOk} onClick={confirm}>
+          <Button type="button" className="gap-2" disabled={busy || !cashOk} onClick={confirm}>
             {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4" aria-hidden="true" />}
             {busy ? 'Cobrando…' : 'Confirmar cobro'}
           </Button>
@@ -824,16 +824,16 @@ function ReceiptDialog({ receipt, onClose }) {
         </div>
 
         <div className="grid gap-2 sm:grid-cols-2">
-          <Button type="button" variant="outline" className="h-11 gap-2" onClick={shareWhatsApp}>
+          <Button type="button" variant="outline" className="gap-2" onClick={shareWhatsApp}>
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             WhatsApp
           </Button>
-          <Button type="button" variant="outline" className="h-11 gap-2" disabled={pdfBusy} onClick={savePdf}>
+          <Button type="button" variant="outline" className="gap-2" disabled={pdfBusy} onClick={savePdf}>
             {pdfBusy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <FileDown className="h-4 w-4" aria-hidden="true" />}
             Imprimir / PDF
           </Button>
         </div>
-        <Button type="button" className="h-11 w-full" onClick={onClose}>Nueva venta</Button>
+        <Button type="button" className="w-full" onClick={onClose}>Nueva venta</Button>
       </DialogContent>
     </Dialog>
   )

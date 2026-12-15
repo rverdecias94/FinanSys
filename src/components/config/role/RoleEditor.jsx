@@ -120,7 +120,7 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
             type="button"
             variant="ghost"
             onClick={requestLeave}
-            className="-ml-2 h-10 gap-1 px-2 text-muted-foreground hover:text-foreground"
+            className="-ml-2 gap-1 px-2 text-muted-foreground hover:text-foreground"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
             Plantillas de rol
@@ -285,15 +285,15 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
 
             <div className="space-y-2 border-t pt-5">
               {readOnly ? (
-                <Button type="button" variant="outline" onClick={onCancel} className="h-11 w-full">
+                <Button type="button" variant="outline" onClick={onCancel} className="w-full">
                   Volver
                 </Button>
               ) : (
                 <>
-                  <Button type="submit" form="role-form" loading={saving} className="h-11 w-full">
+                  <Button type="submit" form="role-form" loading={saving} className="w-full">
                     {saveLabel}
                   </Button>
-                  <Button type="button" variant="outline" onClick={requestLeave} disabled={saving} className="h-11 w-full">
+                  <Button type="button" variant="outline" onClick={requestLeave} disabled={saving} className="w-full">
                     Cancelar
                   </Button>
                 </>
@@ -316,11 +316,11 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
             <Progress value={count} max={total} />
           </div>
           {readOnly ? (
-            <Button type="button" variant="outline" onClick={onCancel} className="h-11 shrink-0 px-5">
+            <Button type="button" variant="outline" onClick={onCancel} className="shrink-0 px-5">
               Volver
             </Button>
           ) : (
-            <Button type="submit" form="role-form" loading={saving} className="h-11 shrink-0 px-5">
+            <Button type="submit" form="role-form" loading={saving} className="shrink-0 px-5">
               {saveLabel}
             </Button>
           )}

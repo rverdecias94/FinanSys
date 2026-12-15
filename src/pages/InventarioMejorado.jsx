@@ -137,7 +137,7 @@ export default function InventarioMejorado() {
         {isOwner && (
           <Button
             onClick={openCreateArea}
-            className="h-11 w-full shrink-0 justify-center gap-2 sm:w-auto"
+            className="w-full shrink-0 justify-center gap-2 sm:w-auto"
             disabled={!canCreateArea}
             title={!canCreateArea ? 'Has alcanzado el límite de áreas de tu plan. Pasa a Negocio o Élite para crear más.' : undefined}
           >

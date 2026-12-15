@@ -146,7 +146,7 @@ export function RenewalRequestDialog({
               <Label htmlFor="renewal-name">Tu nombre</Label>
               <Input
                 id="renewal-name"
-                className="h-10"
+                
                 value={form.contactName}
                 onChange={(e) => set('contactName')(e.target.value)}
                 placeholder="Nombre y apellidos"
@@ -158,7 +158,7 @@ export function RenewalRequestDialog({
               <Label htmlFor="renewal-phone">Teléfono o WhatsApp</Label>
               <Input
                 id="renewal-phone"
-                className="h-10"
+                
                 type="tel"
                 value={form.contactPhone}
                 onChange={(e) => set('contactPhone')(e.target.value)}

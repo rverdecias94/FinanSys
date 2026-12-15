@@ -151,7 +151,7 @@ export function PreparedCounterEditor({ product, businessId, productsKey }) {
           ref={inputRef}
           value={value}
           inputMode="decimal"
-          className="h-11 min-w-0 flex-1"
+          className="min-w-0 flex-1"
           aria-invalid={Boolean(error)}
           onChange={(e) => { setValue(e.target.value); setError(null) }}
           onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); save() } }}
@@ -160,21 +160,21 @@ export function PreparedCounterEditor({ product, businessId, productsKey }) {
       </div>
       {error && <p className="text-xs text-destructive" role="alert">{error}</p>}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" className="h-11 min-w-[7rem] flex-1" onClick={save} disabled={mutation.isPending}>
+        <Button type="button" className="min-w-[7rem] flex-1" onClick={save} disabled={mutation.isPending}>
           {mutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}
           Guardar
         </Button>
         <Button
           type="button"
           variant="outline"
-          className="h-11"
+          
           onClick={() => mutation.mutate(0)}
           disabled={mutation.isPending}
         >
           <Minus className="h-4 w-4" aria-hidden="true" />
           Agotado
         </Button>
-        <Button type="button" variant="ghost" className="h-11" onClick={() => setEditing(false)} disabled={mutation.isPending}>
+        <Button type="button" variant="ghost"  onClick={() => setEditing(false)} disabled={mutation.isPending}>
           Cancelar
         </Button>
       </div>
@@ -313,7 +313,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
               <Label className="min-h-5" htmlFor="prep-name">Nombre</Label>
               <Input
                 id="prep-name"
-                className="h-11"
+                
                 maxLength={80}
                 placeholder="Ej. Café con leche"
                 value={form.name}
@@ -328,7 +328,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                 <Label className="min-h-5" htmlFor="prep-price">Precio</Label>
                 <Input
                   id="prep-price"
-                  className="h-11"
+                  
                   inputMode="decimal"
                   placeholder="0"
                   value={form.price}
@@ -340,7 +340,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
               <div className="grid min-w-0 content-start gap-1.5">
                 <Label className="min-h-5">Moneda</Label>
                 <Select value={form.currency} onValueChange={(v) => set('currency', v)}>
-                  <SelectTrigger className="h-11" aria-label="Moneda">
+                  <SelectTrigger  aria-label="Moneda">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -358,7 +358,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
               <div className="grid min-w-0 content-start gap-1.5">
                 <Label className="min-h-5">Categoría</Label>
                 <Select value={form.category} onValueChange={(v) => set('category', v)}>
-                  <SelectTrigger className="h-11" aria-label="Categoría">
+                  <SelectTrigger  aria-label="Categoría">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -371,7 +371,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
               <div className="grid min-w-0 content-start gap-1.5">
                 <Label className="min-h-5">Se vende por</Label>
                 <Select value={form.stock_unit} onValueChange={(v) => set('stock_unit', v)}>
-                  <SelectTrigger className="h-11" aria-label="Se vende por">
+                  <SelectTrigger  aria-label="Se vende por">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -389,7 +389,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                 <div className="flex items-center gap-2">
                   <Input
                     id="prep-counter"
-                    className="h-11 min-w-0 flex-1"
+                    className="min-w-0 flex-1"
                     inputMode="decimal"
                     placeholder="Ej. 30"
                     value={form.counter}
@@ -466,7 +466,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                     <Label className="min-h-5" htmlFor="prep-min">Avisarme cuando queden</Label>
                     <Input
                       id="prep-min"
-                      className="h-11"
+                      
                       inputMode="decimal"
                       placeholder={String(DEFAULT_PREPARED_LOW_QTY)}
                       value={form.min_stock}
@@ -479,7 +479,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                     <Label className="min-h-5" htmlFor="prep-cost">Costo estimado por {stockUnitShort(form.stock_unit)}</Label>
                     <Input
                       id="prep-cost"
-                      className="h-11"
+                      
                       inputMode="decimal"
                       placeholder="Opcional"
                       value={form.cost}
@@ -516,7 +516,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                 <Button
                   type="button"
                   variant="ghost"
-                  className="h-11 text-destructive hover:text-destructive sm:mr-auto"
+                  className="text-destructive hover:text-destructive sm:mr-auto"
                   onClick={() => setConfirmDelete(true)}
                   disabled={busy}
                 >
@@ -525,11 +525,11 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                 </Button>
               ) : <span />}
               <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                <Button type="button" variant="outline" className="h-11" onClick={() => onOpenChange(false)} disabled={busy}>
+                <Button type="button" variant="outline"  onClick={() => onOpenChange(false)} disabled={busy}>
                   <X className="h-4 w-4" aria-hidden="true" />
                   Cancelar
                 </Button>
-                <Button type="submit" className="h-11" disabled={busy}>
+                <Button type="submit"  disabled={busy}>
                   {saveMutation.isPending
                     ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     : <Check className="h-4 w-4" aria-hidden="true" />}

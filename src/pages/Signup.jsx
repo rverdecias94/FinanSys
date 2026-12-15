@@ -279,7 +279,7 @@ export default function Signup() {
           <Button
             type="submit"
             disabled={loading || !isFormValid}
-            className="h-11 w-full text-base font-semibold shadow-md shadow-primary/20"
+            className="w-full text-base font-semibold shadow-md shadow-primary/20"
           >
             {loading ? (
               <span className="flex items-center gap-2">

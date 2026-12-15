@@ -99,7 +99,7 @@ export default function StoreSetupWizard({ sf, publish, productsSlot }) {
                 <p className="mt-1 text-sm text-muted-foreground">Lo mínimo para tener tu enlace. Lo demás lo ajustas después en «Ajustes».</p>
               </div>
               <BasicFields sf={sf} />
-              <Button className="h-11 w-full sm:w-auto" onClick={saveAndContinue} loading={sf.saving} disabled={blocked || sf.saving}>
+              <Button className="w-full sm:w-auto" onClick={saveAndContinue} loading={sf.saving} disabled={blocked || sf.saving}>
                 Guardar y continuar
               </Button>
             </section>
@@ -113,10 +113,10 @@ export default function StoreSetupWizard({ sf, publish, productsSlot }) {
               </div>
               {productsSlot}
               <div className="flex flex-col-reverse gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <Button variant="ghost" className="h-11 gap-1" onClick={() => setStep(0)}>
+                <Button variant="ghost" className="gap-1" onClick={() => setStep(0)}>
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />Atrás
                 </Button>
-                <Button className="h-11 w-full sm:w-auto" onClick={() => setStep(2)}>Continuar</Button>
+                <Button className="w-full sm:w-auto" onClick={() => setStep(2)}>Continuar</Button>
               </div>
             </section>
           )}
@@ -139,10 +139,10 @@ export default function StoreSetupWizard({ sf, publish, productsSlot }) {
                 )}
               </ul>
               <div className="flex flex-col-reverse gap-3 border-t pt-4 sm:flex-row sm:items-center sm:justify-between">
-                <Button variant="ghost" className="h-11 gap-1" onClick={() => setStep(1)}>
+                <Button variant="ghost" className="gap-1" onClick={() => setStep(1)}>
                   <ChevronLeft className="h-4 w-4" aria-hidden="true" />Atrás
                 </Button>
-                <Button className="h-11 w-full sm:w-auto" onClick={publishNow} loading={publish.pending} disabled={!link || publish.pending}>
+                <Button className="w-full sm:w-auto" onClick={publishNow} loading={publish.pending} disabled={!link || publish.pending}>
                   Publicar tienda
                 </Button>
               </div>

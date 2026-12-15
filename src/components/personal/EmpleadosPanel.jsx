@@ -346,7 +346,7 @@ export function EmpleadosPanel() {
       </div>
       <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
         {canCreate('finanzas') && (
-          <Button type="button" className="h-11 w-full shrink-0 sm:w-auto" onClick={handleCreate}>
+          <Button type="button" className="w-full shrink-0 sm:w-auto" onClick={handleCreate}>
             <Plus className="mr-2 h-4 w-4" />
             Nuevo empleado
           </Button>

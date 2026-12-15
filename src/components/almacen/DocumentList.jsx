@@ -157,7 +157,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
     <div className="space-y-4">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger className="h-11 w-full sm:w-44">
+          <SelectTrigger className="w-full sm:w-44">
             <SelectValue placeholder="Estado" />
           </SelectTrigger>
           <SelectContent>
@@ -169,7 +169,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
           </SelectContent>
         </Select>
         <Select value={docType} onValueChange={setDocType}>
-          <SelectTrigger className="h-11 w-full sm:w-48">
+          <SelectTrigger className="w-full sm:w-48">
             <SelectValue placeholder="Tipo" />
           </SelectTrigger>
           <SelectContent>
@@ -236,7 +236,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
           </div>
           {canDownloadReceptionReport(detail) && (
             <Button
-              className="h-11 w-full gap-2"
+              className="w-full gap-2"
               disabled={busyId === `ir-${detail.id}`}
               onClick={() => downloadIr(detail.id)}
             >

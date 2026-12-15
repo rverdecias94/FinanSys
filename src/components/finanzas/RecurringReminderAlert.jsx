@@ -131,7 +131,7 @@ function ReminderCard({
         <div className="mt-2.5 grid grid-cols-2 gap-2">
           <Button
             type="button"
-            className="col-span-2 h-10 w-full"
+            className="col-span-2 w-full"
             disabled={loading}
             onClick={onRegister}
           >
@@ -140,7 +140,7 @@ function ReminderCard({
           <Button
             type="button"
             variant="outline"
-            className="h-10 w-full px-2"
+            className="w-full px-2"
             disabled={loading}
             aria-label="Aplazar recordatorio"
             onClick={() => setView('snooze')}
@@ -151,7 +151,7 @@ function ReminderCard({
           <Button
             type="button"
             variant="outline"
-            className="h-10 w-full px-2"
+            className="w-full px-2"
             disabled={loading}
             aria-label="Posponer a otro día del mes"
             onClick={() => setView('postpone')}
@@ -182,7 +182,7 @@ function ReminderCard({
               onChange={(e) => setSnoozeTime(e.target.value)}
               className="h-10 min-w-0 flex-1"
             />
-            <Button type="button" className="h-10 shrink-0" disabled={!snoozeTime || loading} onClick={onConfirmSnooze}>
+            <Button type="button" className="shrink-0" disabled={!snoozeTime || loading} onClick={onConfirmSnooze}>
               Aplazar
             </Button>
           </div>
@@ -213,7 +213,7 @@ function ReminderCard({
               onChange={(e) => setPostponeDate(e.target.value)}
               className="h-10 min-w-0 flex-1"
             />
-            <Button type="button" className="h-10 shrink-0" disabled={!postponeDate || loading} onClick={onConfirmPostpone}>
+            <Button type="button" className="shrink-0" disabled={!postponeDate || loading} onClick={onConfirmPostpone}>
               Posponer
             </Button>
           </div>

@@ -350,8 +350,10 @@ function SidebarLayoutContent() {
               className={categoryButtonClass()}
               aria-expanded={isOpen}
             >
-              <span className="text-sm font-normal">
+              <span className="flex min-w-0 items-center gap-2 text-sm font-normal">
                 {group.label}
+                {/* Con el grupo plegado, los avisos sin leer siguen a la vista. */}
+                {!isOpen && visible.some((item) => item.badge === 'unread') && <UnreadBadge count={unreadCount} />}
               </span>
               <ChevronDown
                 className={cn(

@@ -400,7 +400,7 @@ function StoreOrders({ businessId }) {
                     {order.status === 'pending' && (
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <Button
-                          className="h-11 px-5 text-sm sm:flex-1"
+                          className="px-5 text-sm sm:flex-1"
                           loading={isPending && statusMutation.variables?.orderId === order.id && statusMutation.variables?.status === 'accepted'}
                           disabled={isPending}
                           onClick={() => statusMutation.mutate({ orderId: order.id, status: 'accepted' })}
@@ -410,7 +410,7 @@ function StoreOrders({ businessId }) {
                         </Button>
                         <Button
                           variant="outline"
-                          className="h-11 px-5 text-sm sm:flex-1"
+                          className="px-5 text-sm sm:flex-1"
                           loading={isPending && statusMutation.variables?.orderId === order.id && statusMutation.variables?.status === 'rejected'}
                           disabled={isPending}
                           onClick={() => statusMutation.mutate({ orderId: order.id, status: 'rejected' })}
@@ -423,7 +423,7 @@ function StoreOrders({ businessId }) {
                     {/* Contacto: ancho completo en teléfono; en tablet/desktop se ajusta al contenido y va a la derecha. */}
                     {orderWhatsappUrl(order) && (
                       <div className="flex sm:justify-end">
-                        <Button variant="outline" className="h-11 w-full gap-2 px-5 text-sm sm:w-auto sm:px-6" asChild>
+                        <Button variant="outline" className="w-full gap-2 px-5 text-sm sm:w-auto sm:px-6" asChild>
                           <a href={orderWhatsappUrl(order)} target="_blank" rel="noreferrer">
                             <MessageCircle className="h-4 w-4" aria-hidden="true" />
                             Escribir al cliente por WhatsApp
@@ -562,7 +562,7 @@ function StoreProducts({ businessId }) {
   if (productsQuery.isError) return <p className="text-sm text-destructive">Error al cargar productos.</p>
 
   const addButton = preparedSupported ? (
-    <Button type="button" className="h-11 w-full sm:w-auto" onClick={openCreate}>
+    <Button type="button" className="w-full sm:w-auto" onClick={openCreate}>
       <Plus className="h-4 w-4" aria-hidden="true" />
       Producto elaborado
     </Button>
@@ -921,7 +921,7 @@ export default function MiTiendaPage() {
           Sitio Web
         </h1>
         {storeUrl && (
-          <Button variant="outline" className="h-11" asChild>
+          <Button variant="outline"  asChild>
             <a href={storeUrl} target="_blank" rel="noreferrer" className="gap-2">
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               Ver tienda pública

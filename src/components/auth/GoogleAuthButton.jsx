@@ -53,7 +53,7 @@ export function GoogleAuthButton({ mode = 'login', className }) {
       onClick={handleClick}
       disabled={loading}
       loading={loading}
-      className={`h-11 w-full gap-2.5 border-border/50 bg-background/40 text-sm font-medium text-muted-foreground shadow-none hover:bg-accent/50 hover:text-foreground ${className || ''}`}
+      className={`w-full gap-2.5 border-border/50 bg-background/40 text-sm font-medium text-muted-foreground shadow-none hover:bg-accent/50 hover:text-foreground ${className || ''}`}
     >
       {!loading && <GoogleGlyph className="h-5 w-5 shrink-0" />}
       <span>{loading ? 'Conectando con Google…' : label}</span>
