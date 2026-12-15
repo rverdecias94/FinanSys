@@ -89,4 +89,21 @@ describe('ReceiveGoodsModal: presentación y producto nuevo', () => {
     expect(createWarehouseDocument.mock.calls[0][0].lines[0]).toMatchObject({ product_id: 55, qty: 3 })
     expect(await screen.findByText(/Sin precio de venta: Harina/)).toBeInTheDocument()
   })
+
+  it('el producto nuevo usa la moneda más común de tus productos (CUP), no USD', async () => {
+    createProduct.mockResolvedValue({ id: 56, name: 'Sal', stock_unit: 'unit' })
+    const catalog = [
+      { id: 1, name: 'A', stock: 1, stock_unit: 'unit', currency: 'CUP' },
+      { id: 2, name: 'B', stock: 1, stock_unit: 'unit', currency: 'CUP' },
+      { id: 3, name: 'C', stock: 1, stock_unit: 'unit', currency: 'USD' },
+    ]
+    render(<ReceiveGoodsModal open onOpenChange={() => {}} products={catalog} onSuccess={() => {}} />)
+    await userEvent.click(screen.getByRole('button', { name: /Crear producto nuevo/ }))
+    await userEvent.type(screen.getByPlaceholderText(/Nombre, ej/), 'Sal')
+    await userEvent.type(screen.getByLabelText(/Precio de venta por/), '300')
+    await userEvent.type(screen.getByLabelText(/^Recibido/), '2')
+    await userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
+    await waitFor(() => expect(createProduct).toHaveBeenCalled())
+    expect(createProduct.mock.calls[0][0]).toMatchObject({ currency: 'CUP', unit_price: 300, is_for_sale: true })
+  })
 })

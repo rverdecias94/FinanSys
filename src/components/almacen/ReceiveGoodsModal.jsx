@@ -42,6 +42,7 @@ const newLine = () => ({
   new_name: '',
   new_unit: 'unit',
   new_price: '',
+  new_currency: '',
   // «Llegó en otra presentación»: se convierte a la unidad base antes de guardar.
   pack_on: false,
   pack_unit: 'sack',
@@ -89,7 +90,19 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const [result, setResult] = useState(null)
   const [created, setCreated] = useState([])
   const { businessCurrencies } = useCurrency() || {}
-  const defaultCurrency = (businessCurrencies || []).find((c) => c.is_default)?.code || (businessCurrencies || [])[0]?.code || 'USD'
+  const currencyCodes = (businessCurrencies || []).map((c) => c.code).filter(Boolean)
+  // Moneda propuesta para un producto nuevo: la que más usan los productos que ya tienes
+  // (así no queda en USD un negocio que vende en CUP); si no hay, la principal del negocio.
+  const defaultCurrency = useMemo(() => {
+    const counts = new Map()
+    ;(products || []).forEach((p) => { if (p.currency) counts.set(p.currency, (counts.get(p.currency) || 0) + 1) })
+    const common = [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0]
+    return common
+      || (businessCurrencies || []).find((c) => c.is_default)?.code
+      || currencyCodes[0]
+      || 'USD'
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [products, businessCurrencies])
   const lastLineRef = useRef(null)
 
   // Si el producto ya se recibió en sacos/cajas, propone esa presentación (sin pisar lo que se escribió).
@@ -186,7 +199,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
           name: l.new_name,
           stock_unit: l.new_unit,
           unit_price: priced ? Number(l.new_price) : 0,
-          currency: defaultCurrency,
+          currency: l.new_currency || defaultCurrency,
           // Sin precio no se ofrece al cliente (evita vender a 0 en Mostrador o tienda).
           is_for_sale: priced,
           stock: 0,
@@ -422,7 +435,8 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                           </Select>
                         </div>
                         <div className="grid gap-2">
-                          <Label htmlFor={`${l.key}-price`}>{`Precio de venta por ${stockUnitShort(l.new_unit)} (${defaultCurrency})`}</Label>
+                          <Label htmlFor={`${l.key}-price`}>{`Precio de venta por ${stockUnitShort(l.new_unit)}`}</Label>
+                          <div className="flex gap-2">
                           <Input
                             id={`${l.key}-price`}
                             type="number"
@@ -434,6 +448,18 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                             value={l.new_price}
                             onChange={(e) => setLine(l.key, { new_price: e.target.value })}
                           />
+                          <Select
+                            value={l.new_currency || defaultCurrency}
+                            onValueChange={(v) => setLine(l.key, { new_currency: v })}
+                          >
+                            <SelectTrigger className="h-11 w-24 shrink-0" aria-label="Moneda del precio"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              {[...new Set([defaultCurrency, ...currencyCodes])].map((c) => (
+                                <SelectItem key={c} value={c}>{c}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          </div>
                         </div>
                         <p className="text-[11px] leading-snug text-muted-foreground sm:col-span-2">
                           Sin precio, el producto no se ofrece a los clientes hasta que se lo pongas en su ficha.
