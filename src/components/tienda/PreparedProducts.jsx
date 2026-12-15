@@ -133,7 +133,7 @@ export function PreparedCounterEditor({ product, businessId, productsKey }) {
     return (
       <div className="flex flex-wrap items-center gap-2">
         <PreparedStatusPill product={product} />
-        <Button type="button" size="sm" variant="outline" className="h-9" onClick={open}>
+        <Button type="button" size="sm" variant="outline" onClick={open}>
           Actualizar hoy
         </Button>
       </div>

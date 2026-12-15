@@ -219,7 +219,7 @@ export function ReplacementMarginPanel({ onApplied }) {
               costo en esa moneda.
             </p>
             {scenarioRate && (
-              <Button type="button" variant="ghost" size="sm" className="h-9 justify-start px-0" onClick={() => setScenarioRate('')}>
+              <Button type="button" variant="ghost" size="sm" className="justify-start px-0" onClick={() => setScenarioRate('')}>
                 Usar tasa real de hoy
               </Button>
             )}

@@ -202,7 +202,7 @@ export function AdminPushCard() {
                     type="button"
                     size="sm"
                     variant="ghost"
-                    className="h-8 shrink-0 text-destructive hover:text-destructive"
+                    className="shrink-0 text-destructive hover:text-destructive"
                     disabled={busy}
                     aria-label={`Eliminar dispositivo ${label}`}
                     onClick={() => deleteMutation.mutate(row.id)}

@@ -54,7 +54,7 @@ function FailedRow({ sale, online, busy, onRetry, onDiscard }) {
         <Button
           type="button"
           size="sm"
-          className="h-9 gap-1.5"
+          className="gap-1.5"
           disabled={!online || busy}
           loading={busy}
           onClick={() => onRetry(sale)}
@@ -66,7 +66,7 @@ function FailedRow({ sale, online, busy, onRetry, onDiscard }) {
           type="button"
           size="sm"
           variant="outline"
-          className="h-9 gap-1.5 text-destructive hover:text-destructive"
+          className="gap-1.5 text-destructive hover:text-destructive"
           disabled={busy}
           onClick={() => onDiscard(sale)}
         >

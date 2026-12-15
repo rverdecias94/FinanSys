@@ -236,12 +236,12 @@ export default function ZonesEditor({ businessId, currencyCodes }) {
                       {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
                     </select>
                     <div className="flex gap-1.5">
-                      <Button type="button" size="sm" className="h-8"
+                      <Button type="button" size="sm"
                         disabled={saving || !addZona.trim() || addFee === ''}
                         onClick={() => submitAddZone(municipio)}>
                         Añadir
                       </Button>
-                      <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setExpandAdd(null)}>
+                      <Button type="button" size="sm" variant="ghost" onClick={() => setExpandAdd(null)}>
                         Cancelar
                       </Button>
                     </div>

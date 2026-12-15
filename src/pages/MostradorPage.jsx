@@ -242,7 +242,7 @@ function TicketPanel({
           )}
         </CardTitle>
         {lines.length > 0 && (
-          <Button type="button" variant="ghost" size="sm" className="h-8 gap-1.5 text-muted-foreground hover:text-destructive" onClick={onClear}>
+          <Button type="button" variant="ghost" size="sm" className="gap-1.5 text-muted-foreground hover:text-destructive" onClick={onClear}>
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             Vaciar
           </Button>
@@ -1149,7 +1149,7 @@ export default function MostradorPage() {
             type="button"
             variant="outline"
             size="sm"
-            className="h-9 gap-1.5"
+            className="gap-1.5"
             onClick={() => setShiftOpen(true)}
           >
             <ClipboardList className="h-4 w-4" aria-hidden="true" />

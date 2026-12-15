@@ -194,7 +194,7 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
                               type="button"
                               variant="outline"
                               size="sm"
-                              className="h-8 gap-1.5"
+                              className="gap-1.5"
                               onClick={() => setToReverse(t)}
                             >
                               <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />

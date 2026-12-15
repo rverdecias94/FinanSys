@@ -63,7 +63,7 @@ export function AccountBalancesCard({ userId, businessId, enabled = true, canCre
               <Button
                 size="sm"
                 variant="outline"
-                className="h-8 gap-1.5 px-3 text-xs"
+                className="gap-1.5 px-3 text-xs"
                 onClick={() => setTransferOpen(true)}
               >
                 <ArrowLeftRight className="h-3.5 w-3.5" />
