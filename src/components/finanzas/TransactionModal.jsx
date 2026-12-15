@@ -802,7 +802,7 @@ export function TransactionModal({
                       type="button"
                       variant="ghost"
                       size="sm"
-                      className="h-9 px-2 text-muted-foreground"
+                      className="px-2 text-muted-foreground"
                       onClick={() => {
                         setShowTax(true)
                         if (!form.getValues('tax_rate') || form.getValues('tax_rate') === '0') {
@@ -822,7 +822,6 @@ export function TransactionModal({
                           type="button"
                           variant="ghost"
                           size="sm"
-                          className="h-8"
                           onClick={() => {
                             setShowTax(false)
                             form.setValue('tax_rate', '0')

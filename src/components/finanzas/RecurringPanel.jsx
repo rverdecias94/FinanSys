@@ -457,7 +457,6 @@ export const RecurringPanel = forwardRef(function RecurringPanel({
                 type="button"
                 size="sm"
                 variant={!salaryOnly ? 'secondary' : 'ghost'}
-                className="h-9"
                 onClick={() => setSalaryOnly(false)}
               >
                 Todas
@@ -466,7 +465,6 @@ export const RecurringPanel = forwardRef(function RecurringPanel({
                 type="button"
                 size="sm"
                 variant={salaryOnly ? 'secondary' : 'ghost'}
-                className="h-9"
                 onClick={() => setSalaryOnly(true)}
               >
                 Solo salarios

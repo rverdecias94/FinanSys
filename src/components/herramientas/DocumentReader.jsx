@@ -275,7 +275,6 @@ export function DocumentReader({ onQuotaChange }) {
             <Button
               type="button"
               size="lg"
-              className="h-12"
               disabled={busy}
               onClick={() => cameraRef.current?.click()}
             >
@@ -286,7 +285,6 @@ export function DocumentReader({ onQuotaChange }) {
               type="button"
               size="lg"
               variant="secondary"
-              className="h-12"
               disabled={busy}
               onClick={() => galleryRef.current?.click()}
             >

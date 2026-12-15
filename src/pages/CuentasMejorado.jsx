@@ -423,7 +423,7 @@ export default function CuentasMejorado() {
                   <Input
                     value={payTarget?.fx_units_per_base ?? ''}
                     disabled
-                    className="h-9 text-sm tabular-nums bg-muted/40"
+                    className="text-sm tabular-nums bg-muted/40"
                   />
                   <p className="text-[11px] text-muted-foreground">
                     {payTarget?.currency}/1 {baseCurrencyCode}
