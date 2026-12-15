@@ -1,7 +1,19 @@
-// Pestañas de Mi Tienda. `?tab=` permite abrir directamente una (p. ej. desde una
+// Pestañas de Sitio Web. `?tab=` permite abrir directamente una (p. ej. desde una
 // notificación de pedido nuevo → Pedidos).
-export const STORE_TABS = ['config', 'orders', 'products']
+//  - setup: asistente de 3 pasos; solo existe mientras la tienda no esté publicada.
+//  - settings: ajustes (antes «config»; el valor viejo sigue funcionando).
+export const STORE_TABS = ['setup', 'orders', 'products', 'settings']
 
-export function resolveStoreTab(value) {
-  return STORE_TABS.includes(value) ? value : 'config'
+// La tienda necesita asistente mientras no esté publicada o le falte el enlace.
+export function isSetupPending(settings) {
+  return !settings?.store_enabled || !settings?.catalog_slug
+}
+
+// Pestaña activa: la de la URL si es válida; si no, el asistente (tienda sin publicar)
+// o Pedidos (lo que se consulta a diario). `setup` no existe con la tienda ya publicada.
+export function resolveStoreTab(value, { setupPending = false } = {}) {
+  const tab = value === 'config' ? 'settings' : value
+  if (tab === 'setup') return setupPending ? 'setup' : 'orders'
+  if (STORE_TABS.includes(tab)) return tab
+  return setupPending ? 'setup' : 'orders'
 }

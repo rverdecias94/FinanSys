@@ -57,15 +57,23 @@ function renderAt(url) {
 
 describe('MiTiendaPage — pestaña por URL', () => {
   it('?tab=orders abre Pedidos', async () => {
-    renderAt('/mi-tienda?tab=orders')
+    renderAt('/sitio-web?tab=orders')
     const tab = await screen.findByRole('tab', { name: /Pedidos/ })
     await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
-    expect(screen.getByRole('tab', { name: /Configuración/ })).toHaveAttribute('data-state', 'inactive')
   })
 
-  it('sin ?tab= (o inválido) abre Configuración', async () => {
-    renderAt('/mi-tienda?tab=nada')
-    const tab = await screen.findByRole('tab', { name: /Configuración/ })
+  it('tienda sin publicar abre en el asistente de 3 pasos', async () => {
+    renderAt('/sitio-web')
+    const tab = await screen.findByRole('tab', { name: /Asistente/ })
     await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '1')
+    expect(screen.getByRole('button', { name: 'Guardar y continuar' })).toBeDisabled()
+  })
+
+  it('?tab=config (enlace viejo) abre Ajustes', async () => {
+    renderAt('/sitio-web?tab=config')
+    const tab = await screen.findByRole('tab', { name: /Ajustes/ })
+    await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+    expect(screen.getByRole('button', { name: /Datos/ })).toHaveAttribute('aria-expanded', 'true')
   })
 })

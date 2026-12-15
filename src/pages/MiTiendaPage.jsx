@@ -1,29 +1,21 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSearchParams } from 'react-router-dom'
 import {
-  Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Copy, Crown, ExternalLink, Image, Link2, Loader2, MapPin, MessageCircle,
-  Package, Plus, Search, Settings, ShoppingBag, Store, Trash2, Truck, Upload, Wallet, X,
+  Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, ExternalLink, Image, Loader2, MessageCircle,
+  Package, Plus, Rocket, Search, Settings, ShoppingBag, Store, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Textarea } from '@/components/ui/textarea'
-import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Badge } from '@/components/ui/badge'
 import { useBusiness } from '@/context/BusinessContext'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import {
-  getStoreSettings, listStoreOrders, saveStoreSettings, saveStorePublished,
-  uploadStoreBanner, uploadProductImage,
-  acceptStoreOrder, rejectStoreOrder, listStoreAccounts,
-  listStoreZones, saveStoreZone, deleteStoreZone,
-  deleteStoreZonesByMunicipio, toggleStoreZonesMunicipio, saveStoreLocation,
+  getStoreSettings, listStoreOrders, uploadProductImage, acceptStoreOrder, rejectStoreOrder,
 } from '@/services/store'
-import { formatCatalogPrice, isValidCatalogSlug } from '@/utils/publicCatalog'
+import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { saleQuotaStatus } from '@/utils/saleQuota'
 import { isPrepared, saleChannelLabel } from '@/utils/preparedProducts'
@@ -31,7 +23,10 @@ import { supportsPreparedProducts } from '@/services/preparedProducts'
 import {
   PreparedCounterEditor, PreparedEditButton, PreparedProductDialog,
 } from '@/components/tienda/PreparedProducts'
-import { resolveStoreTab } from '@/utils/storeTabs'
+import { isSetupPending, resolveStoreTab } from '@/utils/storeTabs'
+import { useStoreSettingsForm, usePublishStore } from '@/components/tienda/useStoreSettingsForm'
+import StoreSettingsTab from '@/components/tienda/StoreSettingsTab'
+import StoreSetupWizard from '@/components/tienda/StoreSetupWizard'
 import {
   ARCHIVE_AFTER_DAYS, ORDERS_PAGE_SIZE, countOrdersByFilter, matchesOrderFilter, paginate,
 } from '@/utils/orderArchive'
@@ -41,28 +36,6 @@ import { supabase } from '@/config/supabase'
 import { useNotifications } from '@/context/NotificationsContext'
 
 const supportsNotifications = typeof Notification !== 'undefined'
-
-function parseCoords(input) {
-  if (!input?.trim()) return null
-  const direct = input.match(/(-?\d+\.?\d+)\s*[,\s]\s*(-?\d+\.?\d+)/)
-  if (direct) {
-    const lat = parseFloat(direct[1])
-    const lng = parseFloat(direct[2])
-    if (lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) return { lat, lng }
-  }
-  const urlMatch = input.match(/@(-?\d+\.?\d+),(-?\d+\.?\d+)/)
-  if (urlMatch) return { lat: parseFloat(urlMatch[1]), lng: parseFloat(urlMatch[2]) }
-  return null
-}
-
-function mapEmbedUrl(lat, lng) {
-  const d = 0.01
-  return (
-    `https://www.openstreetmap.org/export/embed.html` +
-    `?bbox=${(lng - d).toFixed(5)},${(lat - d).toFixed(5)},${(lng + d).toFixed(5)},${(lat + d).toFixed(5)}` +
-    `&layer=mapnik&marker=${lat},${lng}`
-  )
-}
 
 const ORDER_STATUS = {
   pending:  { label: 'Pendiente',    variant: 'outline' },
@@ -128,941 +101,6 @@ function EliteUpsell() {
       <Button className="mt-6" asChild>
         <a href="/cuenta/plan">Ver planes</a>
       </Button>
-    </div>
-  )
-}
-
-function ZonesEditor({ businessId, currencyCodes }) {
-  const queryClient = useQueryClient()
-  const zonesKey = ['store-zones', businessId]
-  const zonesQuery = useQuery({
-    queryKey: zonesKey,
-    queryFn: () => listStoreZones(businessId),
-    enabled: Boolean(businessId),
-  })
-  const zones = useMemo(() => zonesQuery.data || [], [zonesQuery.data])
-  const defaultCurrency = currencyCodes[0] || 'CUP'
-
-  // Group flat list by municipio for display
-  const grouped = useMemo(() => {
-    const map = new Map()
-    for (const z of zones) {
-      if (!map.has(z.municipio)) map.set(z.municipio, [])
-      map.get(z.municipio).push(z)
-    }
-    return [...map.entries()].map(([municipio, zoneList]) => ({ municipio, zoneList }))
-  }, [zones])
-
-  const invalidate = () => queryClient.invalidateQueries({ queryKey: zonesKey })
-
-  const saveZoneMutation = useMutation({
-    mutationFn: (vars) => saveStoreZone({ businessId, ...vars }),
-    onSuccess: () => { invalidate(); notify.success('Zona guardada') },
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
-  })
-  const deleteZoneMutation = useMutation({
-    mutationFn: (id) => deleteStoreZone(id),
-    onSuccess: () => { invalidate(); notify.success('Zona eliminada') },
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
-  })
-  const deleteMunicipioMutation = useMutation({
-    mutationFn: (mun) => deleteStoreZonesByMunicipio(businessId, mun),
-    onSuccess: () => { invalidate(); notify.success('Municipio eliminado') },
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
-  })
-  const toggleMunicipioMutation = useMutation({
-    mutationFn: ({ municipio, active }) => toggleStoreZonesMunicipio(businessId, municipio, active),
-    onSuccess: () => invalidate(),
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
-  })
-
-  const saving = saveZoneMutation.isPending
-
-  // Add zone to existing municipio (inline expand)
-  const [expandAdd, setExpandAdd] = useState(null)
-  const [addZona, setAddZona] = useState('')
-  const [addFee, setAddFee] = useState('')
-  const [addCurrency, setAddCurrency] = useState(defaultCurrency)
-  const startAddTo = (mun) => { setExpandAdd(mun); setAddZona(''); setAddFee(''); setAddCurrency(defaultCurrency) }
-  const submitAddZone = async (mun) => {
-    try {
-      await saveZoneMutation.mutateAsync({ municipio: mun, zona: addZona, fee: addFee, currency: addCurrency })
-      setExpandAdd(null)
-    } catch {}
-  }
-
-  // Inline edit zone fee/currency (click on zone chip)
-  const [editId, setEditId] = useState(null)
-  const [editFee, setEditFee] = useState('')
-  const [editCurrency, setEditCurrency] = useState('')
-  const startEdit = (zone) => { setEditId(zone.id); setEditFee(String(zone.fee)); setEditCurrency(zone.currency) }
-  const submitEdit = async (zone) => {
-    try {
-      await saveZoneMutation.mutateAsync({
-        id: zone.id, municipio: zone.municipio, zona: zone.zona,
-        fee: editFee, currency: editCurrency, active: zone.active,
-      })
-      setEditId(null)
-    } catch {}
-  }
-
-  // New municipio form
-  const [newMunicipio, setNewMunicipio] = useState('')
-  const [newMode, setNewMode] = useState('flat') // 'flat' | 'zones'
-  const [newFlatFee, setNewFlatFee] = useState('')
-  const [newFlatCurrency, setNewFlatCurrency] = useState(defaultCurrency)
-  const [newZoneRows, setNewZoneRows] = useState([{ zona: '', fee: '', currency: defaultCurrency }])
-  const addZoneRow = () => setNewZoneRows((r) => [...r, { zona: '', fee: '', currency: defaultCurrency }])
-  const removeZoneRow = (i) => setNewZoneRows((r) => r.filter((_, idx) => idx !== i))
-  const updateZoneRow = (i, patch) => setNewZoneRows((r) => r.map((row, idx) => (idx === i ? { ...row, ...patch } : row)))
-
-  const canAddMunicipio = newMunicipio.trim() && (
-    newMode === 'flat'
-      ? newFlatFee !== ''
-      : newZoneRows.some((r) => r.zona.trim() && r.fee !== '')
-  )
-
-  const submitNewMunicipio = async () => {
-    if (!canAddMunicipio) return
-    try {
-      if (newMode === 'flat') {
-        await saveZoneMutation.mutateAsync({
-          municipio: newMunicipio.trim(), zona: 'General', fee: newFlatFee, currency: newFlatCurrency,
-        })
-      } else {
-        const valid = newZoneRows.filter((r) => r.zona.trim() && r.fee !== '')
-        for (const row of valid) {
-          await saveZoneMutation.mutateAsync({
-            municipio: newMunicipio.trim(), zona: row.zona.trim(), fee: row.fee, currency: row.currency,
-          })
-        }
-      }
-      setNewMunicipio('')
-      setNewFlatFee('')
-      setNewZoneRows([{ zona: '', fee: '', currency: defaultCurrency }])
-    } catch {}
-  }
-
-  if (zonesQuery.isLoading) {
-    return <div className="flex justify-center py-4"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" aria-hidden="true" /></div>
-  }
-
-  return (
-    <div className="space-y-3">
-      {/* Grouped list */}
-      {grouped.length > 0 && (
-        <ul className="divide-y overflow-hidden rounded-xl border">
-          {grouped.map(({ municipio, zoneList }) => {
-            const allActive = zoneList.every((z) => z.active)
-            return (
-              <li key={municipio} className="space-y-2 p-3 sm:p-4">
-                {/* Municipio header */}
-                <div className="flex items-center gap-2">
-                  <p className="min-w-0 flex-1 truncate text-sm font-semibold">{municipio}</p>
-                  <button
-                    type="button"
-                    onClick={() => startAddTo(municipio)}
-                    className="inline-flex items-center gap-1 rounded-full bg-muted px-2.5 py-1 text-[11px] font-medium text-muted-foreground transition-colors hover:bg-muted/70"
-                    aria-label={`Añadir zona a ${municipio}`}
-                  >
-                    <Plus className="h-3 w-3" aria-hidden="true" />Zona
-                  </button>
-                  <Switch
-                    checked={allActive}
-                    onCheckedChange={(v) => toggleMunicipioMutation.mutate({ municipio, active: v })}
-                    aria-label={`${municipio} activo`}
-                  />
-                  <Button
-                    type="button" variant="ghost" size="icon" className="h-7 w-7 shrink-0 text-destructive"
-                    onClick={() => deleteMunicipioMutation.mutate(municipio)}
-                    aria-label={`Eliminar municipio ${municipio}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
-                </div>
-
-                {/* Zone chips */}
-                <div className="flex flex-wrap gap-1.5 pl-0.5">
-                  {zoneList.map((zone) =>
-                    editId === zone.id ? (
-                      /* Editing this zone */
-                      <div key={zone.id} className="flex items-center gap-1.5 rounded-full border bg-background px-2.5 py-1">
-                        <span className="shrink-0 text-[11px] text-muted-foreground">
-                          {zone.zona === 'General' ? 'Tarifa única' : zone.zona}:
-                        </span>
-                        <input
-                          type="number" inputMode="decimal" min="0" step="0.01"
-                          value={editFee}
-                          onChange={(e) => setEditFee(e.target.value)}
-                          className="h-5 w-16 rounded border bg-background px-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                          aria-label="Precio"
-                        />
-                        <select
-                          value={editCurrency}
-                          onChange={(e) => setEditCurrency(e.target.value)}
-                          className="h-5 rounded border bg-background px-1 text-xs focus:outline-none focus:ring-1 focus:ring-ring"
-                        >
-                          {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
-                        </select>
-                        <button type="button" onClick={() => submitEdit(zone)} disabled={saving}
-                          className="text-primary hover:text-primary/80 disabled:opacity-50" aria-label="Guardar">
-                          <Check className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                        <button type="button" onClick={() => setEditId(null)}
-                          className="text-muted-foreground hover:text-foreground" aria-label="Cancelar">
-                          <X className="h-3 w-3" aria-hidden="true" />
-                        </button>
-                      </div>
-                    ) : (
-                      /* Zone chip — click to edit, × to delete */
-                      <button
-                        key={zone.id}
-                        type="button"
-                        onClick={() => startEdit(zone)}
-                        className={`group inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors hover:bg-muted ${!zone.active ? 'opacity-45' : ''}`}
-                        aria-label={`Editar zona ${zone.zona === 'General' ? 'tarifa única' : zone.zona}`}
-                      >
-                        <span className="font-medium">{zone.zona === 'General' ? 'Tarifa única' : zone.zona}</span>
-                        <span className="text-muted-foreground">{formatCatalogPrice(zone.fee, zone.currency)}</span>
-                        <span
-                          role="button"
-                          aria-label={`Eliminar zona ${zone.zona}`}
-                          onClick={(e) => { e.stopPropagation(); deleteZoneMutation.mutate(zone.id) }}
-                          className="cursor-pointer text-muted-foreground/50 transition-colors hover:text-destructive"
-                        >
-                          <X className="h-3 w-3" aria-hidden="true" />
-                        </span>
-                      </button>
-                    )
-                  )}
-                </div>
-
-                {/* Inline add-zone form */}
-                {expandAdd === municipio && (
-                  <div className="flex flex-wrap items-end gap-2 rounded-lg border bg-muted/20 p-2">
-                    <div className="min-w-28 flex-1">
-                      <Input
-                        placeholder="Zona / reparto" value={addZona}
-                        onChange={(e) => setAddZona(e.target.value)}
-                        className="h-8 text-sm" aria-label="Zona"
-                      />
-                    </div>
-                    <Input
-                      type="number" inputMode="decimal" min="0" step="0.01"
-                      placeholder="Precio" value={addFee}
-                      onChange={(e) => setAddFee(e.target.value)}
-                      className="h-8 w-24 text-sm" aria-label="Precio"
-                    />
-                    <select
-                      value={addCurrency} onChange={(e) => setAddCurrency(e.target.value)}
-                      className="h-8 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                    >
-                      {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
-                    </select>
-                    <div className="flex gap-1.5">
-                      <Button type="button" size="sm" className="h-8"
-                        disabled={saving || !addZona.trim() || addFee === ''}
-                        onClick={() => submitAddZone(municipio)}>
-                        Añadir
-                      </Button>
-                      <Button type="button" size="sm" variant="ghost" className="h-8" onClick={() => setExpandAdd(null)}>
-                        Cancelar
-                      </Button>
-                    </div>
-                  </div>
-                )}
-              </li>
-            )
-          })}
-        </ul>
-      )}
-
-      {grouped.length === 0 && (
-        <p className="rounded-lg bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-          Sin zonas. El cliente verá "a consultar" y lo coordinas por WhatsApp.
-        </p>
-      )}
-
-      {/* Add new municipio */}
-      <div className="space-y-3 rounded-xl border border-dashed p-4">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Añadir municipio</p>
-        <Input
-          placeholder="Nombre del municipio" value={newMunicipio}
-          onChange={(e) => setNewMunicipio(e.target.value)}
-          className="h-9" aria-label="Municipio"
-        />
-
-        {/* Mode toggle */}
-        <div className="flex gap-1 rounded-lg bg-muted p-1">
-          {[{ key: 'flat', label: 'Precio único' }, { key: 'zones', label: 'Por zonas' }].map(({ key, label }) => (
-            <button
-              key={key} type="button" onClick={() => setNewMode(key)}
-              className={`flex-1 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                newMode === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
-        {newMode === 'flat' ? (
-          <div className="flex gap-2">
-            <Input
-              type="number" inputMode="decimal" min="0" step="0.01"
-              placeholder="Precio" value={newFlatFee}
-              onChange={(e) => setNewFlatFee(e.target.value)}
-              className="h-9 flex-1" aria-label="Precio único para todo el municipio"
-            />
-            <select
-              value={newFlatCurrency} onChange={(e) => setNewFlatCurrency(e.target.value)}
-              className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-              aria-label="Moneda"
-            >
-              {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
-            </select>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            {newZoneRows.map((row, i) => (
-              <div key={i} className="flex flex-wrap items-center gap-2">
-                <Input
-                  placeholder="Zona / reparto" value={row.zona}
-                  onChange={(e) => updateZoneRow(i, { zona: e.target.value })}
-                  className="h-9 min-w-28 flex-1" aria-label={`Zona ${i + 1}`}
-                />
-                <Input
-                  type="number" inputMode="decimal" min="0" step="0.01"
-                  placeholder="Precio" value={row.fee}
-                  onChange={(e) => updateZoneRow(i, { fee: e.target.value })}
-                  className="h-9 w-24" aria-label={`Precio zona ${i + 1}`}
-                />
-                <select
-                  value={row.currency} onChange={(e) => updateZoneRow(i, { currency: e.target.value })}
-                  className="h-9 rounded-md border bg-background px-2 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                >
-                  {currencyCodes.map((c) => <option key={c} value={c}>{c}</option>)}
-                </select>
-                {newZoneRows.length > 1 && (
-                  <Button type="button" variant="ghost" size="icon" className="h-9 w-9 text-muted-foreground" onClick={() => removeZoneRow(i)}>
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                )}
-              </div>
-            ))}
-            <Button type="button" variant="ghost" size="sm" className="gap-1 text-xs text-muted-foreground" onClick={addZoneRow}>
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />Añadir otra zona
-            </Button>
-          </div>
-        )}
-
-        <div className="flex justify-end">
-          <Button type="button" size="sm" className="gap-1.5" disabled={!canAddMunicipio || saving} onClick={submitNewMunicipio}>
-            <Plus className="h-4 w-4" aria-hidden="true" />Añadir municipio
-          </Button>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function StoreConfig({ businessId, settings, storeUrl, onSaved }) {
-  const [published, setPublished] = useState(settings.store_enabled || false)
-  const [storeName, setStoreName] = useState(settings.store_name || '')
-  const [ticker, setTicker] = useState(settings.store_ticker || '')
-  const [slug, setSlug] = useState(settings.catalog_slug || '')
-  const [whatsapp, setWhatsapp] = useState(settings.store_whatsapp || '')
-  const [color, setColor] = useState(settings.store_color || '#006c4e')
-  const [tagline, setTagline] = useState(settings.store_tagline || '')
-  const [address, setAddress] = useState(settings.store_address || '')
-  const [phone, setPhone] = useState(settings.store_phone || '')
-  const [email, setEmail] = useState(settings.store_email || '')
-  const [hours, setHours] = useState(settings.store_hours || '')
-  const [instagram, setInstagram] = useState(settings.store_instagram || '')
-  const [facebook, setFacebook] = useState(settings.store_facebook || '')
-  const [deliveryPickup, setDeliveryPickup] = useState(settings.delivery_pickup ?? true)
-  const [deliveryShipping, setDeliveryShipping] = useState(settings.delivery_shipping ?? false)
-  const [incomeAccounts, setIncomeAccounts] = useState(settings.store_income_accounts || {})
-  const [bannerUploading, setBannerUploading] = useState(false)
-  const bannerRef = useRef(null)
-
-  const [locationInput, setLocationInput] = useState(() => {
-    if (settings.store_lat != null && settings.store_lng != null) {
-      return `${Number(settings.store_lat).toFixed(6)}, ${Number(settings.store_lng).toFixed(6)}`
-    }
-    return ''
-  })
-  const [parsedCoords, setParsedCoords] = useState(() => {
-    if (settings.store_lat != null && settings.store_lng != null) {
-      return { lat: Number(settings.store_lat), lng: Number(settings.store_lng) }
-    }
-    return null
-  })
-  const handleLocationChange = (value) => {
-    setLocationInput(value)
-    setParsedCoords(parseCoords(value))
-  }
-
-  const saveLocationMutation = useMutation({
-    mutationFn: () => saveStoreLocation({ businessId, lat: parsedCoords?.lat ?? null, lng: parsedCoords?.lng ?? null }),
-    onSuccess: (data) => { onSaved(data); notify.success('Ubicación guardada') },
-    onError: (err) => notify.error(getSupabaseErrorMessage(err)),
-  })
-
-  const accountsQuery = useQuery({
-    queryKey: ['store-accounts', businessId],
-    queryFn: () => listStoreAccounts(businessId),
-    enabled: Boolean(businessId),
-  })
-  const accounts = useMemo(() => accountsQuery.data || [], [accountsQuery.data])
-  const accountCurrencies = useMemo(
-    () => [...new Set(accounts.map((a) => a.currency_code))],
-    [accounts],
-  )
-  const { businessCurrencies } = useCurrency()
-  const currencyCodes = useMemo(() => {
-    const fromBiz = (businessCurrencies || [])
-      .map((c) => c?.code || c?.currency_code || c?.currency?.code)
-      .filter(Boolean)
-    const union = [...new Set([...fromBiz, ...accountCurrencies])]
-    return union.length ? union : ['CUP', 'USD']
-  }, [businessCurrencies, accountCurrencies])
-
-  const slugIsValid = slug === '' || isValidCatalogSlug(slug)
-  const deliveryValid = deliveryPickup || deliveryShipping
-
-  // Normaliza { moneda: id } a solo entradas con caja (números) para comparar/guardar.
-  const normalizeAccounts = (obj) => JSON.stringify(
-    Object.fromEntries(
-      Object.entries(obj || {})
-        .filter(([, id]) => id != null && id !== '')
-        .map(([c, id]) => [c, Number(id)])
-        .sort(([a], [b]) => a.localeCompare(b)),
-    ),
-  )
-
-  const isDirty =
-    published !== settings.store_enabled ||
-    storeName !== (settings.store_name || '') ||
-    ticker !== (settings.store_ticker || '') ||
-    slug !== (settings.catalog_slug || '') ||
-    whatsapp !== (settings.store_whatsapp || '') ||
-    color !== (settings.store_color || '#006c4e') ||
-    tagline !== (settings.store_tagline || '') ||
-    address !== (settings.store_address || '') ||
-    phone !== (settings.store_phone || '') ||
-    email !== (settings.store_email || '') ||
-    hours !== (settings.store_hours || '') ||
-    instagram !== (settings.store_instagram || '') ||
-    facebook !== (settings.store_facebook || '') ||
-    deliveryPickup !== (settings.delivery_pickup ?? true) ||
-    deliveryShipping !== (settings.delivery_shipping ?? false) ||
-    normalizeAccounts(incomeAccounts) !== normalizeAccounts(settings.store_income_accounts)
-
-  const canSave = isDirty && slugIsValid && deliveryValid && !(published && !slug)
-
-  const saveMutation = useMutation({
-    mutationFn: () => saveStoreSettings({
-      businessId, published, slug, storeName, whatsapp, color, tagline,
-      address, phone, email, hours, instagram, facebook,
-      deliveryPickup, deliveryShipping, incomeAccounts, ticker,
-    }),
-    onSuccess: (data) => {
-      onSaved(data)
-      notify.success('Configuración guardada')
-    },
-    onError: (err) => {
-      if (err?.code === '23505') {
-        notify.error('Ese enlace ya está en uso', { description: 'Prueba con otro nombre para tu tienda.' })
-        return
-      }
-      notify.error(getSupabaseErrorMessage(err))
-    },
-  })
-
-  // «Publicar tienda» se guarda solo al mover el interruptor (sin botón «Guardar cambios»).
-  // Solo toca ese dato: lo demás del formulario sigue pendiente hasta que lo guardes.
-  const publishMutation = useMutation({
-    mutationFn: (next) => saveStorePublished({ businessId, published: next }),
-    onSuccess: (data, next) => {
-      onSaved({ ...settings, ...data })
-      notify.success(next ? 'Tienda publicada' : 'Tienda oculta')
-    },
-    onError: (err, next) => {
-      setPublished(!next)
-      notify.error(getSupabaseErrorMessage(err))
-    },
-  })
-
-  const handlePublishedChange = (next) => {
-    if (publishMutation.isPending) return
-    if (next && !settings.catalog_slug) {
-      notify.error('Primero guarda el enlace de tu tienda', {
-        description: 'Escribe el enlace arriba y pulsa «Guardar cambios»; después podrás publicarla.',
-      })
-      return
-    }
-    setPublished(next)
-    publishMutation.mutate(next)
-  }
-
-  const copyStoreUrl = async () => {
-    if (!storeUrl) return
-    try {
-      await navigator.clipboard.writeText(storeUrl)
-      notify.success('Enlace copiado')
-    } catch {
-      notify.error('No se pudo copiar', { description: 'Selecciona y copia la dirección mostrada.' })
-    }
-  }
-
-  const handleBannerUpload = async (file) => {
-    if (!file) return
-    setBannerUploading(true)
-    try {
-      await uploadStoreBanner({ businessId, file })
-      const { data: fresh } = await supabase
-        .from('business_settings')
-        .select('store_banner_url')
-        .eq('user_id', businessId)
-        .single()
-      onSaved({ ...settings, store_banner_url: fresh?.store_banner_url })
-      notify.success('Banner actualizado')
-    } catch (err) {
-      notify.error(getSupabaseErrorMessage(err))
-    } finally {
-      setBannerUploading(false)
-    }
-  }
-
-  return (
-    <div className="space-y-5">
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Settings className="h-4 w-4" aria-hidden="true" />
-            Configuración de la tienda
-          </CardTitle>
-          <CardDescription>
-            Activa la tienda y configura los datos que verán tus clientes.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5">
-          {/* Nombre publico */}
-          <div className="space-y-1.5">
-            <Label htmlFor="store-name">Nombre de la tienda</Label>
-            <Input
-              id="store-name"
-              placeholder="Ej: El Impacto"
-              maxLength={80}
-              value={storeName}
-              onChange={(e) => setStoreName(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Nombre que ven los clientes en la tienda. Si lo dejas en blanco se usa el nombre del negocio en Gestia.
-            </p>
-          </div>
-
-          {/* Enlace de la tienda */}
-          <div className="space-y-2">
-            <Label htmlFor="store-slug">Enlace de tu tienda</Label>
-            <div className="flex items-center overflow-hidden rounded-md border focus-within:ring-1 focus-within:ring-ring">
-              <span className="flex items-center gap-1.5 whitespace-nowrap border-r bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
-                <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                /tienda/
-              </span>
-              <Input
-                id="store-slug"
-                value={slug}
-                maxLength={50}
-                autoCapitalize="none"
-                autoCorrect="off"
-                spellCheck={false}
-                placeholder="nombre-de-tu-tienda"
-                className="border-0 focus-visible:ring-0"
-                onChange={(e) => setSlug(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
-                aria-invalid={!slugIsValid}
-              />
-            </div>
-            {!slugIsValid && (
-              <p className="text-sm text-destructive">
-                Usa minúsculas, números y guiones; sin empezar ni terminar con guion.
-              </p>
-            )}
-          </div>
-
-          {/* Publicar tienda */}
-          <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0 space-y-1">
-              <Label htmlFor="store-published">Publicar tienda</Label>
-              <p className="text-sm text-muted-foreground">
-                Cuando está activa, cualquiera con el enlace puede ver tu tienda y hacer pedidos.
-              Se guarda al instante.
-              </p>
-            </div>
-            <Switch
-              id="store-published"
-              checked={published}
-              onCheckedChange={handlePublishedChange}
-              disabled={publishMutation.isPending}
-            />
-          </div>
-
-          {published && !slug && (
-            <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
-              Define un enlace arriba para poder publicar la tienda.
-            </p>
-          )}
-
-          {storeUrl && (
-            <div className="flex min-w-0 flex-col gap-2 rounded-md bg-muted/40 p-3 sm:flex-row sm:items-center sm:justify-between">
-              <a
-                className="min-w-0 break-all text-sm font-medium text-primary underline-offset-4 hover:underline"
-                href={storeUrl}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {storeUrl}
-              </a>
-              <div className="flex shrink-0 gap-2">
-                <Button variant="outline" size="sm" onClick={copyStoreUrl}>
-                  <Copy className="mr-2 h-4 w-4" aria-hidden="true" />
-                  Copiar
-                </Button>
-                <Button variant="outline" size="icon" asChild aria-label="Abrir tienda pública">
-                  <a href={storeUrl} target="_blank" rel="noreferrer">
-                    <ExternalLink className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {/* Entrega */}
-          <div className="space-y-3 border-t pt-5">
-            <div className="flex items-center gap-2">
-              <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <h3 className="text-sm font-semibold">Entrega</h3>
-            </div>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              Elige cómo recibe el cliente su pedido. El costo de mensajería se coordina aparte con el mensajero.
-            </p>
-            <div className="flex items-center justify-between gap-4">
-              <Label htmlFor="delivery-pickup" className="flex items-center gap-2 font-normal">
-                <Store className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                Recogida en tienda
-              </Label>
-              <Switch id="delivery-pickup" checked={deliveryPickup} onCheckedChange={setDeliveryPickup} />
-            </div>
-            <div className="flex items-center justify-between gap-4">
-              <Label htmlFor="delivery-shipping" className="flex items-center gap-2 font-normal">
-                <Truck className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                Entrega por mensajería
-              </Label>
-              <Switch id="delivery-shipping" checked={deliveryShipping} onCheckedChange={setDeliveryShipping} />
-            </div>
-            {!deliveryValid && (
-              <p className="rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300">
-                Activa al menos una forma de entrega.
-              </p>
-            )}
-          </div>
-
-          {/* Zonas de entrega (solo si hay mensajería) */}
-          {deliveryShipping && (
-            <div className="space-y-3 border-t pt-5">
-              <div className="flex items-center gap-2">
-                <MapPin className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                <h3 className="text-sm font-semibold">Zonas de entrega y costo</h3>
-              </div>
-              <p className="-mt-2 text-xs text-muted-foreground">
-                Define el costo de mensajería por municipio y zona. El cliente elige su zona al comprar y ve el costo al instante.
-              </p>
-              <ZonesEditor businessId={businessId} currencyCodes={currencyCodes} />
-            </div>
-          )}
-
-          {/* Caja de ingresos */}
-          <div className="space-y-3 border-t pt-5">
-            <div className="flex items-center gap-2">
-              <Wallet className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <h3 className="text-sm font-semibold">Caja de ingresos de la tienda</h3>
-            </div>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              Al aceptar un pedido, la venta se registra como ingreso en esta caja según la moneda.
-            </p>
-            {accountCurrencies.length === 0 ? (
-              <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-                Aún no tienes cajas. Se usará <strong>Efectivo</strong> por moneda cuando exista.
-              </p>
-            ) : (
-              <div className="space-y-2">
-                {accountCurrencies.map((cur) => (
-                  <div key={cur} className="grid grid-cols-[4rem_1fr] items-center gap-3">
-                    <Label htmlFor={`income-acc-${cur}`} className="font-normal">{cur}</Label>
-                    <select
-                      id={`income-acc-${cur}`}
-                      className="h-10 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                      value={String(incomeAccounts[cur] ?? '')}
-                      onChange={(e) => setIncomeAccounts((prev) => ({ ...prev, [cur]: e.target.value }))}
-                    >
-                      <option value="">Automática (Efectivo {cur})</option>
-                      {accounts.filter((a) => a.currency_code === cur).map((a) => (
-                        <option key={a.id} value={a.id}>{a.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* WhatsApp */}
-          <div className="space-y-1.5">
-            <Label htmlFor="store-whatsapp">Número de WhatsApp</Label>
-            <div className="flex items-center gap-2">
-              <MessageCircle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <Input
-                id="store-whatsapp"
-                type="tel"
-                placeholder="+53 55555555"
-                maxLength={20}
-                value={whatsapp}
-                onChange={(e) => setWhatsapp(e.target.value)}
-              />
-            </div>
-            <p className="text-xs text-muted-foreground">
-              Incluye el código de país. Los clientes podrán escribirte directamente.
-            </p>
-          </div>
-
-          {/* Tagline */}
-          <div className="space-y-1.5">
-            <Label htmlFor="store-tagline">Eslogan</Label>
-            <Input
-              id="store-tagline"
-              placeholder="El mejor producto de la ciudad"
-              maxLength={120}
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-            />
-          </div>
-
-          {/* Cinta publicitaria */}
-          <div className="space-y-1.5">
-            <Label htmlFor="store-ticker">Cinta publicitaria</Label>
-            <textarea
-              id="store-ticker"
-              rows={3}
-              maxLength={800}
-              placeholder={"Envios gratis los sabados\nNuevos productos cada semana\nPregunta por ofertas"}
-              className="w-full resize-none rounded-md border bg-background px-3 py-2 text-sm ring-offset-background placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={ticker}
-              onChange={(e) => setTicker(e.target.value)}
-            />
-            <p className="text-xs text-muted-foreground">
-              Cada linea es un anuncio que desfila en la tienda de derecha a izquierda. Deja en blanco para no mostrar cinta.
-            </p>
-          </div>
-
-          {/* Color */}
-          <div className="space-y-1.5">
-            <Label htmlFor="store-color">Color principal</Label>
-            <div className="flex items-center gap-3">
-              <input
-                id="store-color"
-                type="color"
-                value={color}
-                onChange={(e) => setColor(e.target.value)}
-                className="h-10 w-10 cursor-pointer rounded border p-0.5"
-              />
-              <span className="font-mono text-sm text-muted-foreground">{color}</span>
-              <span className="text-xs text-muted-foreground">Define los botones y acentos de tu tienda.</span>
-            </div>
-          </div>
-
-          {/* Información de contacto */}
-          <div className="space-y-4 border-t pt-5">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <h3 className="text-sm font-semibold">Información de contacto</h3>
-            </div>
-            <p className="-mt-2 text-xs text-muted-foreground">
-              Aparece en el pie de tu tienda. Deja en blanco lo que no quieras mostrar.
-            </p>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="store-address">Dirección</Label>
-                <Input id="store-address" maxLength={200} placeholder="Calle, número, municipio"
-                  value={address} onChange={(e) => setAddress(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="store-phone">Teléfono</Label>
-                <Input id="store-phone" type="tel" maxLength={30} placeholder="+53 5555 5555"
-                  value={phone} onChange={(e) => setPhone(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="store-email">Correo</Label>
-                <Input id="store-email" type="email" maxLength={120} placeholder="tienda@correo.com"
-                  value={email} onChange={(e) => setEmail(e.target.value)} />
-              </div>
-              <div className="space-y-1.5 sm:col-span-2">
-                <Label htmlFor="store-hours">Horario</Label>
-                <Textarea id="store-hours" rows={2} maxLength={200} placeholder="Lun–Sáb 9:00–18:00"
-                  value={hours} onChange={(e) => setHours(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="store-instagram">Instagram</Label>
-                <Input id="store-instagram" maxLength={120} placeholder="@tutienda"
-                  value={instagram} onChange={(e) => setInstagram(e.target.value)} />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="store-facebook">Facebook</Label>
-                <Input id="store-facebook" maxLength={120} placeholder="tutienda"
-                  value={facebook} onChange={(e) => setFacebook(e.target.value)} />
-              </div>
-            </div>
-          </div>
-
-          <Button
-            onClick={() => saveMutation.mutate()}
-            loading={saveMutation.isPending}
-            disabled={!canSave || saveMutation.isPending}
-          >
-            Guardar cambios
-          </Button>
-        </CardContent>
-      </Card>
-
-      {/* Banner */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <Image className="h-4 w-4" aria-hidden="true" />
-            Banner de portada
-          </CardTitle>
-          <CardDescription>
-            Imagen que aparece en la parte superior de tu tienda. Recomendado: 1200×400 px.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {settings.store_banner_url && (
-            <div className="overflow-hidden rounded-lg border">
-              <img
-                src={settings.store_banner_url}
-                alt="Banner de la tienda"
-                className="h-44 w-full object-cover sm:h-64"
-              />
-            </div>
-          )}
-          <input
-            ref={bannerRef}
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => handleBannerUpload(e.target.files?.[0])}
-          />
-          <Button
-            variant="outline"
-            onClick={() => bannerRef.current?.click()}
-            disabled={bannerUploading}
-          >
-            {bannerUploading
-              ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />Subiendo…</>
-              : <><Upload className="mr-2 h-4 w-4" aria-hidden="true" />{settings.store_banner_url ? 'Cambiar banner' : 'Subir banner'}</>
-            }
-          </Button>
-        </CardContent>
-      </Card>
-
-      {/* Ubicación de la tienda */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <MapPin className="h-4 w-4" aria-hidden="true" />
-            Ubicación en el mapa
-          </CardTitle>
-          <CardDescription>
-            Muestra dónde está tu tienda con un mapa interactivo.
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="rounded-lg border bg-muted/30 px-4 py-3 space-y-2">
-            <p className="text-sm font-medium">¿Cómo obtener las coordenadas?</p>
-            <ol className="list-decimal list-inside space-y-1 text-xs text-muted-foreground">
-              <li>Abre <strong>Google Maps</strong> (maps.google.com) en tu celular o computadora.</li>
-              <li>Busca o ubica la dirección de tu tienda.</li>
-              <li>Mantén presionado ese punto en el mapa (toca prolongado en móvil, clic derecho en computadora).</li>
-              <li>Aparecen dos números separados por coma, como <strong>23.1234, -82.3456</strong>. Toca esos números para copiarlos.</li>
-              <li>Pega los números en el campo de abajo y pulsa <strong>Guardar ubicación</strong>.</li>
-            </ol>
-          </div>
-
-          <div className="space-y-1.5">
-            <Label htmlFor="store-coords">Coordenadas de la tienda</Label>
-            <Input
-              id="store-coords"
-              placeholder="23.1234, -82.3456"
-              value={locationInput}
-              onChange={(e) => handleLocationChange(e.target.value)}
-              autoComplete="off"
-              spellCheck={false}
-            />
-            {locationInput.trim() && !parsedCoords && (
-              <p className="text-sm text-destructive">
-                Formato no reconocido. Las URLs cortas (maps.app.goo.gl) no funcionan — copia los números directamente desde Google Maps (ej: 23.1234, -82.3456).
-              </p>
-            )}
-          </div>
-
-          {parsedCoords && (
-            <div className="overflow-hidden rounded-xl border">
-              <iframe
-                key={`${parsedCoords.lat},${parsedCoords.lng}`}
-                src={mapEmbedUrl(parsedCoords.lat, parsedCoords.lng)}
-                width="100%"
-                height="340"
-                style={{ border: 0, display: 'block' }}
-                loading="lazy"
-                title="Mapa de la tienda"
-                aria-label="Mapa de ubicación de la tienda"
-              />
-            </div>
-          )}
-
-          <Button
-            variant="outline"
-            disabled={!parsedCoords || saveLocationMutation.isPending}
-            loading={saveLocationMutation.isPending}
-            onClick={() => saveLocationMutation.mutate()}
-          >
-            <MapPin className="mr-2 h-4 w-4" aria-hidden="true" />
-            Guardar ubicación
-          </Button>
-        </CardContent>
-      </Card>
-
-      {/* Enlace */}
-      {storeUrl && (
-        <Card>
-          <CardContent className="flex items-center justify-between gap-3 py-4">
-            <a
-              href={storeUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="min-w-0 break-all text-sm font-medium text-primary underline-offset-4 hover:underline"
-            >
-              {storeUrl}
-            </a>
-            <Button variant="outline" size="icon" asChild aria-label="Abrir tienda pública">
-              <a href={storeUrl} target="_blank" rel="noreferrer">
-                <ExternalLink className="h-4 w-4" aria-hidden="true" />
-              </a>
-            </Button>
-          </CardContent>
-        </Card>
-      )}
     </div>
   )
 }
@@ -1778,23 +816,72 @@ function DescriptionInline({ productId, initial, onSave, saving }) {
   )
 }
 
+// Pestañas de Sitio Web. El formulario vive aquí (una sola vez) para que lo escrito en el
+// asistente o en Ajustes no se pierda al cambiar de pestaña.
+function StoreWorkspace({ businessId, settings, storeUrl, onSaved }) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const setupPending = isSetupPending(settings)
+  const activeTab = resolveStoreTab(searchParams.get('tab'), { setupPending })
+  const changeTab = useCallback((tab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', resolveStoreTab(tab, { setupPending }))
+      return next
+    }, { replace: true })
+  }, [setSearchParams, setupPending])
+
+  const sf = useStoreSettingsForm({ businessId, settings, onSaved })
+  const publish = usePublishStore({ businessId, settings, onSaved })
+
+  return (
+    <Tabs value={activeTab} onValueChange={changeTab} className="space-y-5">
+      <TabsList className="h-auto w-full flex-wrap sm:w-auto">
+        {setupPending && (
+          <TabsTrigger value="setup" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+            <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
+            Asistente
+          </TabsTrigger>
+        )}
+        <TabsTrigger value="orders" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+          <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+          Pedidos
+        </TabsTrigger>
+        <TabsTrigger value="products" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+          <Package className="h-3.5 w-3.5" aria-hidden="true" />
+          Catálogo
+        </TabsTrigger>
+        <TabsTrigger value="settings" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+          <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+          Ajustes
+        </TabsTrigger>
+      </TabsList>
+
+      {setupPending && (
+        <TabsContent value="setup">
+          <StoreSetupWizard sf={sf} publish={publish} productsSlot={<StoreProducts businessId={businessId} />} />
+        </TabsContent>
+      )}
+
+      <TabsContent value="orders">
+        <StoreOrders businessId={businessId} />
+      </TabsContent>
+
+      <TabsContent value="products">
+        <StoreProducts businessId={businessId} />
+      </TabsContent>
+
+      <TabsContent value="settings">
+        <StoreSettingsTab sf={sf} publish={publish} storeUrl={storeUrl} />
+      </TabsContent>
+    </Tabs>
+  )
+}
+
 export default function MiTiendaPage() {
   const { businessId, isOwner } = useBusiness()
   const { subscription } = useSubscription()
   const queryClient = useQueryClient()
   const settingsKey = ['store-settings', businessId]
-
-  // Pestaña activa en la URL (?tab=orders|config|products): los enlaces de las
-  // notificaciones abren directamente Pedidos.
-  const [searchParams, setSearchParams] = useSearchParams()
-  const activeTab = resolveStoreTab(searchParams.get('tab'))
-  const changeTab = useCallback((tab) => {
-    setSearchParams((prev) => {
-      const next = new URLSearchParams(prev)
-      next.set('tab', resolveStoreTab(tab))
-      return next
-    }, { replace: true })
-  }, [setSearchParams])
 
   const isElite = subscription?.plan_id === 'ultra'
 
@@ -1833,8 +920,8 @@ export default function MiTiendaPage() {
           </div>
           Sitio Web
         </h1>
-        {settings?.store_enabled && storeUrl && (
-          <Button variant="outline" asChild>
+        {storeUrl && (
+          <Button variant="outline" className="h-11" asChild>
             <a href={storeUrl} target="_blank" rel="noreferrer" className="gap-2">
               <ExternalLink className="h-4 w-4" aria-hidden="true" />
               Ver tienda pública
@@ -1847,43 +934,12 @@ export default function MiTiendaPage() {
         <div className="flex h-40 items-center justify-center">
           <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
         </div>
+      ) : settings ? (
+        <StoreWorkspace businessId={businessId} settings={settings} storeUrl={storeUrl} onSaved={handleSettingsSaved} />
       ) : (
-        <Tabs value={activeTab} onValueChange={changeTab} className="space-y-5">
-          <TabsList className="w-full sm:w-auto">
-            <TabsTrigger value="config" className="flex-1 gap-1.5 sm:flex-none">
-              <Settings className="h-3.5 w-3.5" aria-hidden="true" />
-              Configuración
-            </TabsTrigger>
-            <TabsTrigger value="orders" className="flex-1 gap-1.5 sm:flex-none">
-              <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
-              Pedidos
-            </TabsTrigger>
-            <TabsTrigger value="products" className="flex-1 gap-1.5 sm:flex-none">
-              <Package className="h-3.5 w-3.5" aria-hidden="true" />
-              Catálogo
-            </TabsTrigger>
-          </TabsList>
-
-          <TabsContent value="config">
-            {settings && (
-              <StoreConfig
-                businessId={businessId}
-                settings={settings}
-                storeUrl={storeUrl}
-                onSaved={handleSettingsSaved}
-              />
-            )}
-          </TabsContent>
-
-          <TabsContent value="orders">
-            <StoreOrders businessId={businessId} />
-          </TabsContent>
-
-          <TabsContent value="products">
-            <StoreProducts businessId={businessId} />
-          </TabsContent>
-
-        </Tabs>
+        <p className="rounded-md bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
+          No se pudo cargar la configuración de la tienda. Recarga la página para intentarlo de nuevo.
+        </p>
       )}
     </div>
   )

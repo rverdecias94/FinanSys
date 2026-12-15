@@ -53,7 +53,7 @@ function renderPage() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/mi-tienda']}>
+      <MemoryRouter initialEntries={['/sitio-web?tab=settings']}>
         <MiTiendaPage />
       </MemoryRouter>
     </QueryClientProvider>,
