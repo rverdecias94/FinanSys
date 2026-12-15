@@ -1,9 +1,9 @@
 /* eslint-disable react/prop-types */
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Pencil, AlertTriangle, CheckCircle2, Search, Package, CloudOff, Printer } from 'lucide-react'
+import { Pencil, AlertTriangle, CheckCircle2, Search, Package, CloudOff, Printer, SlidersHorizontal } from 'lucide-react'
 import { LabelPrintDialog } from './LabelPrintDialog'
 import { ProductModal } from './ProductModal'
 import { Input } from '@/components/ui/input'
@@ -28,7 +28,10 @@ export function ProductList({
   onProductCreated,
   categories = [],
   online = true,
+  createRequested = false,
+  onCreateHandled,
 }) {
+  const [filtersOpen, setFiltersOpen] = useState(false)
   const [editingProduct, setEditingProduct] = useState(null)
   const [modalOpen, setModalOpen] = useState(false)
   const [search, setSearch] = useState('')
@@ -173,22 +176,48 @@ export function ProductList({
     )
   }
 
+  // «Nuevo producto» vive en la cabecera de Almacén: aquí solo se abre el modal cuando lo piden.
+  useEffect(() => {
+    if (!createRequested) return
+    if (hasPermission('warehouse.create')) handleCreate()
+    onCreateHandled?.()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [createRequested])
+
+  const activeFilters = (category !== 'all' ? 1 : 0)
+
   return (
     <div className="space-y-4">
-      {/* Filtros */}
-      <div className="flex w-full flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
-          <div className="relative w-full sm:w-60">
-            <Search className="absolute left-2 top-2.5 h-4 w-4 text-muted-foreground" />
+      {/* Filtros: en móvil solo el buscador; categoría y etiquetas se pliegan */}
+      <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex w-full gap-2 sm:w-auto">
+          <div className="relative min-w-0 flex-1 sm:w-60 sm:flex-none">
+            <Search className="absolute left-2 top-3.5 h-4 w-4 text-muted-foreground" aria-hidden="true" />
             <Input
               placeholder="Buscar producto..."
+              aria-label="Buscar producto"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="pl-8"
+              className="h-11 pl-8"
             />
           </div>
+          <Button
+            variant="outline"
+            className="h-11 shrink-0 gap-1.5 sm:hidden"
+            aria-expanded={filtersOpen}
+            aria-controls="almacen-filtros"
+            onClick={() => setFiltersOpen((v) => !v)}
+          >
+            <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
+            Filtros{activeFilters > 0 ? ` (${activeFilters})` : ''}
+          </Button>
+        </div>
+        <div
+          id="almacen-filtros"
+          className={`${filtersOpen ? 'grid' : 'hidden'} w-full grid-cols-1 gap-2 sm:flex sm:w-auto sm:flex-row sm:items-center`}
+        >
           <Select value={category} onValueChange={setCategory}>
-            <SelectTrigger className="w-full sm:w-[180px]">
+            <SelectTrigger className="h-11 w-full sm:w-[180px]" aria-label="Categoría">
               <SelectValue placeholder="Categoría" />
             </SelectTrigger>
             <SelectContent>
@@ -198,8 +227,6 @@ export function ProductList({
               ))}
             </SelectContent>
           </Select>
-        </div>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
           <Button
             variant="outline"
             className="h-11 w-full justify-center gap-2 sm:w-auto"
@@ -209,11 +236,6 @@ export function ProductList({
             <Printer className="h-4 w-4" aria-hidden="true" />
             Etiquetas
           </Button>
-          {hasPermission('warehouse.create') && (
-            <Button onClick={handleCreate} className="h-11 w-full justify-center sm:w-auto">
-              + Nuevo Producto
-            </Button>
-          )}
         </div>
       </div>
 

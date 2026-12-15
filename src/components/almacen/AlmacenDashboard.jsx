@@ -1,7 +1,9 @@
 /* eslint-disable react/prop-types */
+import { useState } from 'react'
+import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Package, AlertTriangle, Activity } from 'lucide-react'
+import { Package, AlertTriangle, Activity, ChevronDown } from 'lucide-react'
 import {
   PieChart, Pie, Cell, ResponsiveContainer, Legend, Tooltip,
   LineChart, Line, XAxis, YAxis, CartesianGrid,
@@ -15,6 +17,7 @@ export function AlmacenDashboard({ stats, loading }) {
   // El hook va antes de los early-return para no romper las reglas de hooks.
   const chartAnim = useChartAnimation()
   const isMobile = useIsMobile(640)
+  const [showMore, setShowMore] = useState(false)
   if (loading) {
     return (
       <div className="mb-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4" role="status" aria-label="Cargando dashboard">
@@ -123,6 +126,8 @@ export function AlmacenDashboard({ stats, loading }) {
         </CardContent>
       </Card>
 
+      {(!isMobile || showMore) && (
+        <>
       <Card className="col-span-2">
         <CardHeader>
           <CardTitle className="text-sm font-medium">Tendencia de Movimientos (30 días)</CardTitle>
@@ -192,6 +197,19 @@ export function AlmacenDashboard({ stats, loading }) {
           </ResponsiveContainer>
         </CardContent>
       </Card>
+        </>
+      )}
+      {isMobile && (
+        <Button
+          variant="outline"
+          className="col-span-2 h-11 justify-center gap-1.5"
+          aria-expanded={showMore}
+          onClick={() => setShowMore((v) => !v)}
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${showMore ? 'rotate-180' : ''}`} aria-hidden="true" />
+          {showMore ? 'Ocultar gráficas' : 'Ver más gráficas'}
+        </Button>
+      )}
     </div>
   )
 }

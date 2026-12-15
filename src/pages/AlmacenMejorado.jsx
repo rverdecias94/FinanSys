@@ -14,13 +14,18 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Tabs, TabsContent } from '@/components/ui/tabs'
 import { SectionSwitcher } from '@/components/navigation/SectionSwitcher'
 
+// P0-002/008: ubicaciones/FEFO no cableados → ocultos hasta tener stock_balances.
+// Comprobantes y Alertas son avanzadas: solo quien puede mover stock (warehouse.move).
 const ALMACEN_SECTIONS = [
   { value: 'products', label: 'Productos', icon: Boxes },
   { value: 'movements', label: 'Movimientos', icon: History },
-  { value: 'documents', label: 'Comprobantes', icon: FileText },
-  // P0-002/008: ubicaciones/FEFO no cableados → ocultos hasta tener stock_balances.
-  { value: 'insights', label: 'Alertas', icon: Bell },
+  { value: 'documents', label: 'Comprobantes', icon: FileText, requiresMove: true },
+  { value: 'insights', label: 'Alertas', icon: Bell, requiresMove: true },
 ]
+
+export function visibleAlmacenSections(canMove) {
+  return ALMACEN_SECTIONS.filter((s) => !s.requiresMove || canMove)
+}
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { PermissionGuard, usePermissionCheck } from '@/components/common/PermissionGuard'
@@ -34,6 +39,7 @@ import { WarehouseInsightsPanel } from '@/components/almacen/WarehouseInsightsPa
 import { WarehouseOperationModal } from '@/components/almacen/WarehouseOperationModal'
 import { ReceiveGoodsModal } from '@/components/almacen/ReceiveGoodsModal'
 import { MovementModal } from '@/components/almacen/MovementModal'
+import { RegisterOperationWizard } from '@/components/almacen/RegisterOperationWizard'
 import { WarehouseActionsBar } from '@/components/almacen/WarehouseActionsBar'
 import { ReplacementMarginPanel } from '@/components/almacen/ReplacementMarginPanel'
 import { notify } from '@/services/notifications'
@@ -54,6 +60,8 @@ export default function AlmacenMejorado() {
 
   const [tab, setTab] = useState('products')
   const [opMode, setOpMode] = useState(null)
+  const [wizardOpen, setWizardOpen] = useState(false)
+  const [createRequested, setCreateRequested] = useState(false)
   // Producto recién creado que se quiere recibir de inmediato (viene del aviso «Recibir ahora»).
   const [receiveProductId, setReceiveProductId] = useState(null)
 
@@ -122,6 +130,9 @@ export default function AlmacenMejorado() {
   const categories = categoriesData ?? []
   const productsForSelection = productsSelectionData ?? []
   const canMove = hasPermission('warehouse.move')
+  const canCreate = hasPermission('warehouse.create')
+  const sections = visibleAlmacenSections(canMove)
+  const activeTab = sections.some((s) => s.value === tab) ? tab : 'products'
 
   if (!canView('warehouse')) {
     return (
@@ -170,15 +181,23 @@ export default function AlmacenMejorado() {
 
       <ReplacementMarginPanel onApplied={refreshWarehouse} />
 
-      {canMove && <WarehouseActionsBar onAction={(mode) => { setReceiveProductId(null); setOpMode(mode) }} />}
+      {(canMove || canCreate) && (
+        <WarehouseActionsBar
+          canMove={canMove}
+          canCreate={canCreate}
+          onWizard={() => setWizardOpen(true)}
+          onAction={(mode) => { setReceiveProductId(null); setOpMode(mode) }}
+          onCreateProduct={() => { setTab('products'); setCreateRequested(true) }}
+        />
+      )}
 
       <AlmacenDashboard stats={statsData} loading={isRestoring || isLoadingStats} />
 
-      <Tabs value={tab} onValueChange={setTab} className="space-y-4">
+      <Tabs value={activeTab} onValueChange={setTab} className="space-y-4">
         <SectionSwitcher
-          value={tab}
+          value={activeTab}
           onValueChange={setTab}
-          options={ALMACEN_SECTIONS}
+          options={sections}
           label="Vista"
         />
 
@@ -192,6 +211,8 @@ export default function AlmacenMejorado() {
               onProductCreated={handleProductCreated}
               categories={categories}
               online={online}
+              createRequested={createRequested}
+              onCreateHandled={() => setCreateRequested(false)}
             />
           )}
         </TabsContent>
@@ -209,6 +230,7 @@ export default function AlmacenMejorado() {
           )}
         </TabsContent>
 
+        {canMove && (
         <TabsContent value="documents">
           <DocumentList
             userId={userId}
@@ -217,7 +239,9 @@ export default function AlmacenMejorado() {
             onRefresh={refreshWarehouse}
           />
         </TabsContent>
+        )}
 
+        {canMove && (
         <TabsContent value="insights">
           <WarehouseInsightsPanel
             userId={userId}
@@ -226,7 +250,15 @@ export default function AlmacenMejorado() {
             enabled={canView('warehouse')}
           />
         </TabsContent>
+        )}
       </Tabs>
+
+      <RegisterOperationWizard
+        open={wizardOpen}
+        onOpenChange={setWizardOpen}
+        online={online}
+        onChoose={(mode) => { setWizardOpen(false); setReceiveProductId(null); setOpMode(mode) }}
+      />
 
       <ReceiveGoodsModal
         open={opMode === 'receipt'}
