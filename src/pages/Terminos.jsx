@@ -20,10 +20,10 @@ export default function Terminos() {
 
       <h2>2. Descripción del Servicio</h2>
       <p>
-        {LEGAL.producto} es un software como servicio (SaaS) de <strong>gestión financiera y contable
-        para pequeñas y medianas empresas (PYMES)</strong>, accesible desde un navegador web. Su
-        finalidad es ofrecer una herramienta sencilla, sin necesidad de conocimientos técnicos, para
-        organizar la operación de un negocio.
+        {LEGAL.producto} es un software como servicio (SaaS) de <strong>gestión financiera y de
+        inventario para pequeñas y medianas empresas (PYMES)</strong>, accesible desde un navegador
+        web. Su finalidad es ofrecer una herramienta sencilla, sin necesidad de conocimientos
+        técnicos, para organizar la operación de un negocio.
       </p>
       <p>El Servicio incluye, entre otras, las siguientes funcionalidades:</p>
       <ul>
@@ -49,17 +49,28 @@ export default function Terminos() {
         </li>
         <li>
           <strong>Auditoría:</strong> registro de las acciones realizadas en la cuenta (qué se hizo,
-          quién y cuándo). El acceso es una función del Plan Premium (y superiores).
+          quién y cuándo). El acceso es una función de los planes Negocio y Élite.
         </li>
         <li>
-          <strong>Copiloto (Plan Ultra):</strong> asistente sobre un resumen de tus datos del
-          negocio, importación de comprobantes (OCR en tu dispositivo) y escenarios de cálculo. Al
-          usarlo, aceptas que parte del contenido de esa acción se envíe a un proveedor de IA
+          <strong>Copiloto (planes Negocio y Élite, con cupos mensuales distintos):</strong> asistente
+          sobre un resumen de tus datos del negocio, importación de comprobantes (OCR en tu
+          dispositivo) y escenarios de cálculo. Al usarlo, aceptas que parte del contenido de esa acción se envíe a un proveedor de IA
           externo, según la{' '}
           <Link to="/privacidad" className="underline underline-offset-2">
             Política de Privacidad
           </Link>
           .
+        </li>
+        <li>
+          <strong>Sitio Web (plan Élite):</strong> tienda pública con enlace propio donde tus
+          clientes ven tu catálogo y envían pedidos; el titular los revisa, los acepta o los rechaza.
+          Cuando aceptas un pedido se registra como una venta en tu negocio (descuenta existencias y
+          crea el ingreso). El cobro y la entrega los acuerdas tú directamente con el comprador;
+          {LEGAL.producto} no procesa pagos de compradores ni gestiona envíos.
+        </li>
+        <li>
+          <strong>Mostrador (plan Élite):</strong> punto de venta para cobrar al cliente en tu local,
+          con comprobante, y que puede registrar ventas aun sin conexión y sincronizarlas después.
         </li>
         <li>
           <strong>Planes Inicial, Negocio y Élite</strong> con distintos límites y funciones.
@@ -75,7 +86,9 @@ export default function Terminos() {
         3.1. Para usar el Servicio debes crear una cuenta proporcionando un <strong>correo
         electrónico</strong> válido y una <strong>contraseña</strong>. El registro requiere{' '}
         <strong>confirmar tu correo</strong> mediante un enlace que te enviamos; el enlace de
-        confirmación tiene una validez limitada (aproximadamente 1 hora).
+        confirmación tiene una validez limitada (aproximadamente 1 hora). También puedes crear tu
+        cuenta o entrar con tu cuenta de Google; en ese caso el acceso se vincula al correo que Google
+        nos comunica (ver la Política de Privacidad).
       </p>
       <p>
         3.2. La contraseña debe cumplir requisitos mínimos de seguridad (al menos 8 caracteres e
@@ -90,7 +103,7 @@ export default function Terminos() {
       <p>3.4. Te comprometes a proporcionar información veraz y a mantenerla actualizada.</p>
       <p>
         3.5. <strong>Equipo de trabajo:</strong> el titular de una cuenta (el “Propietario”) puede
-        invitar a otras personas como miembros de su equipo (función disponible en el plan Premium).
+        invitar a otras personas como miembros de su equipo (función disponible en los planes Negocio y Élite, con distinto número de miembros).
         Las invitaciones se vinculan al correo de la persona invitada. El Propietario es responsable
         del uso que su equipo haga del Servicio.
       </p>
@@ -123,7 +136,7 @@ export default function Terminos() {
         <strong>{LEGAL.producto} no procesa pagos en línea ni almacena datos de tarjetas.</strong>
       </p>
       <p>
-        5.1. <strong>Activación manual.</strong> El Plan Premium se activa <strong>únicamente</strong>{' '}
+        5.1. <strong>Activación manual.</strong> Los planes de pago (Negocio y Élite) se activan <strong>únicamente</strong>{' '}
         tras: (a) tu solicitud desde <strong>Configuración › Planes</strong>, indicando el ciclo
         deseado y el medio de pago, y (b) la <strong>aprobación manual</strong> por parte del
         Responsable. No existe cobro automático ni pasarela de pago integrada.
@@ -136,17 +149,17 @@ export default function Terminos() {
         pago.</strong>
       </p>
       <p>
-        5.3. <strong>Sin renovación automática.</strong> El Plan Premium tiene una fecha de
-        vencimiento. <strong>No se renueva automáticamente</strong> ni se generan cobros recurrentes.
-        Para continuar con Premium debes solicitar de nuevo la activación y obtener una nueva
+        5.3. <strong>Sin renovación automática.</strong> Los planes de pago tienen una fecha de
+        vencimiento. <strong>No se renuevan automáticamente</strong> ni se generan cobros recurrentes.
+        Para continuar con tu plan debes solicitar de nuevo la activación y obtener una nueva
         aprobación.
       </p>
       <p>
         5.4. <strong>Avisos y periodo de gracia.</strong> Antes del vencimiento te mostraremos un
         aviso dentro de la aplicación (de forma orientativa, varios días antes). Tras el vencimiento
         existe un breve <strong>periodo de gracia</strong> durante el cual conservas el acceso
-        Premium. Si finalizado ese periodo no se ha regularizado el pago, las funciones Premium quedan{' '}
-        <strong>bloqueadas</strong>; podrás seguir usando el Plan Gratuito conservando tu información
+        a tu plan. Si finalizado ese periodo no se ha regularizado el pago, las funciones de pago quedan{' '}
+        <strong>bloqueadas</strong>; podrás seguir usando el Plan Inicial conservando tu información
         (ver sección 7).
       </p>
       <p>
@@ -159,16 +172,16 @@ export default function Terminos() {
 
       <h2>6. Política de reembolsos</h2>
       <p>
-        <strong>No ofrecemos reembolsos por periodos ya pagados.</strong> Dado que el Plan Premium no
-        se cobra de forma automática y se activa solo a petición tuya, si decides no renovar
-        simplemente dejarás de tener acceso a las funciones Premium al finalizar el periodo
-        contratado, conservando tu información en el Plan Gratuito.
+        <strong>No ofrecemos reembolsos por periodos ya pagados.</strong> Dado que los planes de pago no
+        se cobran de forma automática y se activa solo a petición tuya, si decides no renovar
+        simplemente dejarás de tener acceso a las funciones de pago al finalizar el periodo
+        contratado, conservando tu información en el Plan Inicial.
       </p>
 
-      <h2>7. Cancelación y cambio a Plan Gratuito</h2>
+      <h2>7. Cancelación y cambio a Plan Inicial</h2>
       <p>7.1. Puedes dejar de usar el Servicio en cualquier momento.</p>
       <p>
-        7.2. Puedes cambiar de Premium a <strong>Plan Gratuito</strong> desde la propia aplicación,
+        7.2. Puedes cambiar de un plan de pago al <strong>Plan Inicial</strong> desde la propia aplicación,
         mediante un asistente. Al hacerlo:
       </p>
       <ul>
@@ -226,13 +239,14 @@ export default function Terminos() {
         9.2. <strong>Licencia limitada.</strong> Nos otorgas una licencia limitada para alojar,
         almacenar y procesar tu información con el <strong>único fin de operar y prestarte el
         Servicio</strong> (incluido mostrarla, generar reportes, realizar copias de seguridad
-        técnicas y, si usas Copiloto Ultra, enviar a un proveedor de IA el contenido puntual de
+        técnicas y, si usas el Copiloto, enviar a un proveedor de IA el contenido puntual de
         esa acción junto con un resumen acotado necesario para responderte, según la Política de
         Privacidad).
       </p>
       <p>
         9.3. <strong>Datos de terceros.</strong> Si introduces datos personales de terceros (por
-        ejemplo, el nombre, teléfono o correo de tus clientes o proveedores), <strong>tú eres el
+        ejemplo, el nombre, teléfono o correo de tus clientes o proveedores, o los datos de contacto y
+        entrega de quienes te hacen pedidos desde tu Sitio Web), <strong>tú eres el
         responsable</strong> de dichos datos y de contar con la legitimación para tratarlos.{' '}
         {LEGAL.producto} actúa únicamente como proveedor que los procesa por tu cuenta y según tus
         instrucciones. Consulta la <Link to="/privacidad">Política de Privacidad</Link> para más
@@ -240,9 +254,9 @@ export default function Terminos() {
       </p>
       <p>
         9.4. <strong>Exportación.</strong> Puedes exportar tu información desde el módulo de Reportes.
-        La exportación en <strong>PDF</strong> está disponible en todos los planes (en el Plan Gratuito
+        La exportación en <strong>PDF</strong> está disponible en todos los planes (en el Plan Inicial
         el documento puede incluir una marca de agua identificativa); la exportación en{' '}
-        <strong>Excel y Word</strong> es una función del Plan Premium.
+        <strong>Excel y Word</strong> es una función de los planes Negocio y Élite.
       </p>
       <p>
         9.5. <strong>Respaldo.</strong> Aunque la infraestructura realiza copias de seguridad a nivel
@@ -262,7 +276,7 @@ export default function Terminos() {
       </p>
       <p>
         9.7. <strong>Sin modificaciones salvo solicitud del negocio.</strong>{' '}
-        {LEGAL.producto} <strong>no crea, modifica, corrige ni elimina el contenido de tu contabilidad
+        {LEGAL.producto} <strong>no crea, modifica, corrige ni elimina el contenido de tu información de gestión
         (transacciones, productos, existencias, contactos, saldos y demás información que
         introduces) salvo que el propio negocio lo solicite</strong>, a través del Propietario o de
         quien este haya autorizado, desde el correo registrado u otro medio que permita verificar su
@@ -284,7 +298,7 @@ export default function Terminos() {
         9.9. <strong>Métricas de uso.</strong> Podemos generar y analizar métricas de uso de las
         cuentas (por ejemplo, plan, número de registros, módulos usados y fechas de actividad) para
         mejorar el Servicio, planificar su capacidad y ofrecerte, si procede, ofertas o bonificaciones.
-        Estas métricas no incluyen el detalle del contenido de tu contabilidad y no se venden ni se
+        Estas métricas no incluyen el detalle del contenido de tu información de gestión y no se venden ni se
         ceden a terceros con fines publicitarios.
       </p>
       <p>
@@ -329,7 +343,7 @@ export default function Terminos() {
         <li>
           Nuestra responsabilidad total acumulada, por cualquier concepto relacionado con el Servicio,
           se limita al <strong>importe que hayas pagado por el Servicio durante los 3 (tres) meses
-          anteriores</strong> al hecho que origine la reclamación. Si usas el Plan Gratuito, dicho
+          anteriores</strong> al hecho que origine la reclamación. Si usas el Plan Inicial, dicho
           importe es cero.
         </li>
       </ul>

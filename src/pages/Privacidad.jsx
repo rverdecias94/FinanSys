@@ -9,11 +9,11 @@ const resumen = [
   { ok: true, text: 'Tus contraseñas se guardan cifradas por nuestro proveedor de autenticación; nunca las vemos ni se almacenan en texto legible.' },
   { ok: true, text: 'Cada negocio está aislado del resto mediante seguridad a nivel de base de datos.' },
   { ok: true, text: 'Personal autorizado de GESTIA puede acceder técnicamente a la información de los negocios, solo para operar, dar soporte, proteger y administrar el Servicio (sección 7).' },
-  { ok: false, text: 'No modificamos tu información contable (transacciones, productos, contactos, saldos) salvo que tú nos lo pidas, con las únicas excepciones legales y de seguridad de la sección 7.' },
+  { ok: false, text: 'No modificamos tu información de gestión (transacciones, productos, contactos, saldos) salvo que tú nos lo pidas, con las únicas excepciones legales y de seguridad de la sección 7.' },
   { ok: false, text: 'No vendemos tus datos.' },
   { ok: false, text: 'No mostramos publicidad ni usamos rastreadores publicitarios de terceros.' },
   { ok: false, text: 'No usamos herramientas de analítica de terceros (como Google Analytics).' },
-  { ok: true, text: 'En el plan Ultra, solo cuando usas Copiloto enviamos a un proveedor de IA la pregunta o el texto del comprobante que tú eliges, junto con un resumen acotado de tu negocio (saldos, totales, stock bajo, etc.). El OCR de fotos se hace en tu dispositivo; no enviamos la imagen.' },
+  { ok: true, text: 'En los planes Negocio y Élite, solo cuando usas Copiloto enviamos a un proveedor de IA la pregunta o el texto del comprobante que tú eliges, junto con un resumen acotado de tu negocio (saldos, totales, stock bajo, etc.). El OCR de fotos se hace en tu dispositivo; no enviamos la imagen.' },
   { ok: false, text: 'No recogemos ni almacenamos datos de tarjetas de crédito o débito.' },
 ]
 
@@ -35,8 +35,18 @@ const subprocesadores = [
   },
   {
     nombre: 'OpenRouter (OpenRouter, Inc.)',
-    uso: 'Solo plan Ultra y solo bajo tu acción: enruta la pregunta o el texto del comprobante (más un resumen acotado del negocio) a un modelo de lenguaje. No enviamos fotos ni archivos completos; el OCR corre en tu navegador. No usamos esos datos para publicidad.',
+    uso: 'Solo planes Negocio y Élite y solo bajo tu acción: enruta la pregunta o el texto del comprobante (más un resumen acotado del negocio) a un modelo de lenguaje. No enviamos fotos ni archivos completos; el OCR corre en tu navegador. No usamos esos datos para publicidad.',
     lugar: 'EE. UU. / según el modelo que atienda la petición',
+  },
+  {
+    nombre: 'Google (Google LLC)',
+    uso: 'Solo si eliges «Continuar con Google»: Google verifica tu identidad y nos entrega tu correo (y el nombre de tu cuenta de Google, si lo comparte) para crear o abrir tu cuenta. No accedemos a tus contactos, correos ni archivos de Google.',
+    lugar: 'EE. UU.',
+  },
+  {
+    nombre: 'Servicio de notificaciones push de tu navegador',
+    uso: 'Solo si activas las notificaciones push en un dispositivo: el aviso viaja por el servicio push del fabricante de tu navegador (por ejemplo Google, Apple o Mozilla) hasta ese dispositivo.',
+    lugar: 'Según tu navegador',
   },
 ]
 
@@ -48,8 +58,8 @@ export default function Privacidad() {
       <h2>1. Quiénes somos</h2>
       <p>
         {LEGAL.responsable} (el “Responsable”, “nosotros”) es el titular y operador de{' '}
-        <strong>{LEGAL.producto}</strong>, una plataforma de gestión financiera y contable para
-        pequeñas y medianas empresas.
+        <strong>{LEGAL.producto}</strong>, una plataforma de gestión financiera y de inventario
+        para pequeñas y medianas empresas.
       </p>
       <p>
         Esta Política explica qué datos recogemos, con qué finalidad, con quién los compartimos, cuánto
@@ -135,7 +145,7 @@ export default function Privacidad() {
         <li>
           <strong>Métricas de uso de tu cuenta:</strong> contadores y fechas de actividad (por
           ejemplo, cuántos registros has creado, qué módulos usas, tu plan y la fecha de tu última
-          actividad). Son datos de uso, <strong>no el contenido</strong> de tu contabilidad: no
+          actividad). Son datos de uso, <strong>no el contenido</strong> de tu información de gestión: no
           incluyen el detalle de tus importes, clientes ni descripciones. Las generamos nosotros,
           dentro de la propia Plataforma, sin herramientas de analítica de terceros.
         </li>
@@ -151,18 +161,52 @@ export default function Privacidad() {
 
       <h3>3.5. Datos de suscripción y pagos</h3>
       <ul>
-        <li>Tu plan (Gratuito/Premium/Ultra), ciclo, estado y fechas.</li>
+        <li>Tu plan (Inicial/Negocio/Élite), ciclo, estado y fechas.</li>
         <li>
-          En las solicitudes de Premium u Ultra: el ciclo deseado, el medio de pago que declares, un teléfono y
+          En las solicitudes de plan Negocio o Élite: el ciclo deseado, el medio de pago que declares, un teléfono y
           correo de contacto, notas y una referencia de pago en texto.
         </li>
-        <li>En Ultra: contadores de uso mensual de Copiloto (páginas de importación y consultas al asistente).</li>
+        <li>En Negocio y Élite: contadores de uso mensual de Copiloto (páginas de importación y consultas al asistente).</li>
         <li>Historial de pagos: importe, ciclo, periodo, fecha, método y referencia.</li>
         <li>
           <strong>No recogemos ni almacenamos números de tarjeta, CVV ni credenciales bancarias.</strong>{' '}
           El pago se realiza por transferencia u otro medio acordado, fuera de la Plataforma.
         </li>
       </ul>
+
+      <h3>3.6. Inicio de sesión con Google (opcional)</h3>
+      <p>
+        Puedes crear tu cuenta o entrar con tu cuenta de Google en lugar de una contraseña. En ese
+        caso recibimos de Google tu <strong>correo electrónico</strong> y, si tu cuenta lo comparte,
+        tu nombre, y los usamos como identificador de acceso. No guardamos tu contraseña de Google ni
+        accedemos a tus contactos, correos o archivos de Google. El tratamiento que Google haga de tus
+        datos se rige por su propia política de privacidad.
+      </p>
+
+      <h3>3.7. Notificaciones push (opcional)</h3>
+      <p>
+        Si activas las notificaciones push en un dispositivo, tu navegador te pide permiso y,
+        solo si lo concedes, guardamos en tu cuenta los datos técnicos de esa suscripción (el
+        identificador que asigna tu navegador y las claves necesarias para enviarte avisos) para
+        poder notificarte, por ejemplo, de pedidos o recordatorios de tu negocio. Puedes desactivarlas
+        en cualquier momento desde la aplicación o desde los permisos de tu navegador, y se elimina la
+        suscripción de ese dispositivo.
+      </p>
+
+      <h3>3.8. Compradores de la tienda pública (Sitio Web)</h3>
+      <p>
+        Si un negocio con plan Élite publica su tienda, quien compra <strong>no necesita crear
+        cuenta</strong>. Al enviar un pedido, el formulario recoge: <strong>nombre</strong>, un{' '}
+        <strong>dato de contacto</strong> (teléfono o WhatsApp), la <strong>dirección de
+        entrega</strong> (solo si eliges entrega por mensajería), una nota opcional y los productos
+        pedidos. Esos datos se guardan en el pedido del negocio al que se lo envías y solo los ve ese
+        negocio (el titular de la cuenta); el negocio puede escribirte por WhatsApp para coordinar
+        pago y entrega. {LEGAL.producto} no procesa el pago ni la entrega. Sobre esos datos, el
+        responsable es el negocio al que compras (ver sección 6); {LEGAL.producto} los aloja y
+        procesa por su cuenta.
+        {/* TODO-abogado: plazo de conservación de pedidos y canal para que un comprador
+            ejerza derechos frente a GESTIA (hoy: el correo de contacto de esta Política). */}
+      </p>
 
       <h2>4. Para qué usamos tus datos</h2>
       <ul>
@@ -174,7 +218,7 @@ export default function Privacidad() {
           <strong>Gestionar tu suscripción:</strong> procesar solicitudes de plan y registrar pagos.
         </li>
         <li>
-          <strong>Copiloto Ultra (si contratas Ultra):</strong> responder preguntas sobre tus datos
+          <strong>Copiloto (planes Negocio y Élite):</strong> responder preguntas sobre tus datos
           (finanzas, almacén, CxC, auditoría) con un resumen acotado generado en el momento, y extraer
           filas de un comprobante (foto con OCR local o texto pegado) enviando solo ese contenido al
           proveedor de IA. Las conversaciones del Asistente se guardan en tu cuenta para que puedas
@@ -210,8 +254,9 @@ export default function Privacidad() {
 
       <h2>6. Datos de terceros que tú introduces</h2>
       <p>
-        Cuando registras a tus clientes o proveedores (nombre, teléfono, correo, etc.), <strong>tú eres
-        el responsable</strong> de esos datos personales y de contar con la base legal para tratarlos.{' '}
+        Cuando registras a tus clientes o proveedores (nombre, teléfono, correo, etc.), o recibes
+        pedidos de compradores a través de tu Sitio Web (nombre, contacto, dirección de entrega),{' '}
+        <strong>tú eres el responsable</strong> de esos datos personales y de contar con la base legal para tratarlos.{' '}
         {LEGAL.producto} actúa como <strong>proveedor que procesa esa información por tu cuenta</strong>,
         únicamente para prestarte el Servicio y según tus instrucciones. Eres tú quien debe atender los
         derechos que esas personas ejerzan sobre sus datos.
@@ -254,8 +299,8 @@ export default function Privacidad() {
 
       <h3>7.3. No modificamos tu información sin que lo pidas</h3>
       <p>
-        <strong>{LEGAL.producto} no crea, modifica, corrige ni elimina el contenido de tu contabilidad
-        (transacciones, productos, existencias, contactos, saldos, documentos y demás información que
+        <strong>{LEGAL.producto} no crea, modifica, corrige ni elimina el contenido de tu información de
+        gestión (transacciones, productos, existencias, contactos, saldos, documentos y demás información que
         introduces) salvo que el propio negocio nos lo solicite</strong>, a través del titular de la
         cuenta o de una persona a la que el titular haya dado autorización, desde el correo registrado
         o por otro medio que nos permita verificar su identidad. Una vez atendida la solicitud, el
@@ -323,13 +368,13 @@ export default function Privacidad() {
       <ul>
         <li>Conservamos tu información <strong>mientras tu cuenta esté activa</strong>.</li>
         <li>
-          Si cambias de Premium a <strong>Plan Gratuito</strong>, tu información histórica{' '}
+          Si cambias de un plan de pago al <strong>Plan Inicial</strong>, tu información histórica{' '}
           <strong>se conserva</strong> (solo se restringen algunas funciones).
         </li>
         <li>
           Los <strong>registros de auditoría</strong> se conservan durante la vida de tu negocio en la
           Plataforma; <strong>no se borran automáticamente</strong> (sirven para garantizar la
-          integridad y trazabilidad de tu contabilidad).
+          integridad y trazabilidad de tu información).
         </li>
         <li><strong>No</strong> realizamos borrados automáticos por inactividad.</li>
         <li>
@@ -442,7 +487,7 @@ export default function Privacidad() {
         <li>
           <strong>Portabilidad:</strong> puedes exportar tu información desde el módulo de Reportes. La
           exportación en <strong>PDF</strong> está disponible en todos los planes; la exportación en{' '}
-          <strong>Excel y Word</strong> es una función del Plan Premium. En cualquier caso, si necesitas
+          <strong>Excel y Word</strong> es una función de los planes Negocio y Élite. En cualquier caso, si necesitas
           una copia completa de tus datos puedes solicitárnosla en <a href={mailto}>{LEGAL.email}</a>.
         </li>
       </ul>

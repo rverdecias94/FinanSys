@@ -699,7 +699,7 @@ export default function Tienda() {
       {/* Barra superior */}
       <div className="tienda-accent-bg flex items-center justify-center gap-2 px-4 py-1.5 text-center text-[13px] font-medium">
         <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
-        Pedidos por WhatsApp · coordinás pago y entrega
+        Pedidos por WhatsApp · coordinas pago y entrega
       </div>
 
       {/* Header sticky */}
@@ -1187,7 +1187,7 @@ function CartBody({
                 <p className="tienda-display text-3xl font-extrabold" style={{ color: 'var(--store-accent)' }}>
                   #{orderResult.order_number}
                 </p>
-                <p className="tienda-muted mt-0.5 text-xs">Guárdalo para dar seguimiento.</p>
+                <p className="tienda-muted mt-0.5 text-xs">Menciónalo si hablas con el negocio sobre tu pedido.</p>
               </div>
             )}
             {orderResult.snapshot?.delivery && (
@@ -1303,7 +1303,7 @@ function CartBody({
 
             {/* Entrega */}
             <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
-              <p className="tienda-ink text-sm font-medium">¿Cómo querés recibir el pedido?</p>
+              <p className="tienda-ink text-sm font-medium">¿Cómo quieres recibir el pedido?</p>
               {bothDelivery ? (
                 <div className="grid grid-cols-2 gap-2">
                   <DeliveryOption active={deliveryMethod === 'pickup'} icon={Store} label="Recogida" onClick={() => setDeliveryMethod('pickup')} />

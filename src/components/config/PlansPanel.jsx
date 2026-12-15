@@ -154,6 +154,8 @@ export function PlansPanel() {
           { text: 'Aplicar precios de reposición en lote y escenarios de tasa' },
           { text: 'Proyección de caja a 30, 60 y 90 días' },
           { text: 'Reportes avanzados e historial de cambios' },
+          { text: 'Sitio Web: tienda pública con pedidos online' },
+          { text: 'Mostrador: punto de venta, también sin conexión' },
         ],
       },
     ]
@@ -229,7 +231,7 @@ export function PlansPanel() {
       <div>
         <h3 className="text-lg font-medium">Planes</h3>
         <p className="text-sm text-muted-foreground">
-          Compara Inicial, Negocio y Élite. Precios en {billingCurrency}; el pago se confirma fuera de la app.
+          Compara Inicial, Negocio y Élite. Sitio Web y Mostrador solo vienen en Élite. Precios en {billingCurrency}; el pago se confirma fuera de la app.
         </p>
       </div>
 
