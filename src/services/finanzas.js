@@ -1,3 +1,4 @@
+import { calendarStartIso, calendarMonthIndex } from '@/utils/dateBounds'
 import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
@@ -733,8 +734,8 @@ export async function fetchSettledCashSources({ from, to, userId, businessId, ex
 export async function getMonthlySummary(userId, businessId, year, month) {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
-  const startDate = new Date(year, month - 1, 1).toISOString()
-  const endDate = new Date(year, month, 1).toISOString()
+  const startDate = calendarStartIso(new Date(year, month - 1, 1))
+  const endDate = calendarStartIso(new Date(year, month, 1))
 
   const { data, error } = await supabase
     .from('transactions')
@@ -772,8 +773,8 @@ export async function getMonthlySummary(userId, businessId, year, month) {
 export async function getYearlySummary(userId, businessId, year, currency = 'all') {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
-  const startDate = new Date(year, 0, 1).toISOString()
-  const endDate = new Date(year + 1, 0, 1).toISOString()
+  const startDate = calendarStartIso(new Date(year, 0, 1))
+  const endDate = calendarStartIso(new Date(year + 1, 0, 1))
 
   let query = supabase
     .from('transactions')
@@ -803,8 +804,7 @@ export async function getYearlySummary(userId, businessId, year, currency = 'all
   }
 
   data?.forEach(transaction => {
-    const date = new Date(transaction.date)
-    const month = date.getMonth() + 1
+    const month = calendarMonthIndex(transaction.date) + 1
     const { type, currency, amount } = transaction
 
     if (monthlyData[month]) {
@@ -912,11 +912,11 @@ export async function getDashboardStats(userId, businessId) {
   const currentYear = now.getFullYear()
   const currentMonth = now.getMonth() // 0-indexed
 
-  const startCurrentMonth = new Date(currentYear, currentMonth, 1).toISOString()
-  const endCurrentMonth = new Date(currentYear, currentMonth + 1, 1).toISOString()
+  const startCurrentMonth = calendarStartIso(new Date(currentYear, currentMonth, 1))
+  const endCurrentMonth = calendarStartIso(new Date(currentYear, currentMonth + 1, 1))
 
-  const startPrevMonth = new Date(currentYear, currentMonth - 1, 1).toISOString()
-  const endPrevMonth = new Date(currentYear, currentMonth, 1).toISOString()
+  const startPrevMonth = calendarStartIso(new Date(currentYear, currentMonth - 1, 1))
+  const endPrevMonth = calendarStartIso(new Date(currentYear, currentMonth, 1))
 
   // Fetch balance
   const balanceConfig = await getBalanceConfig(userId, businessId)
@@ -1033,8 +1033,8 @@ export async function getFinancialDistribution(userId, businessId, type = 'all',
   } else {
     [fromMonth, toMonth] = { Q1: [0, 3], Q2: [3, 6], Q3: [6, 9], Q4: [9, 12] }[period] || [0, 12]
   }
-  const startDate = new Date(year, fromMonth, 1).toISOString()
-  const endDate = new Date(year, toMonth, 1).toISOString()
+  const startDate = calendarStartIso(new Date(year, fromMonth, 1))
+  const endDate = calendarStartIso(new Date(year, toMonth, 1))
 
   let query = supabase
     .from('transactions')

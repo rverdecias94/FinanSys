@@ -30,7 +30,7 @@ export const queryPersister = createAsyncStoragePersister({
 //     (cupo de venta al cliente `sale_quota`; `stock` del Mostrador = stock ofrecido).
 // v9: se purga un `['prepared-support']` = false que quedó guardado antes de aplicar la
 //     migración de elaborados (ese «no» se rehidrataba y ocultaba la función para siempre).
-export const CACHE_BUSTER = 'gestia-rq-v9'
+export const CACHE_BUSTER = 'gestia-rq-v10'
 
 // Queries que se vuelven a consultar siempre al abrir la app (nunca rehidratar su valor).
 const NEVER_PERSIST = new Set(['prepared-support'])

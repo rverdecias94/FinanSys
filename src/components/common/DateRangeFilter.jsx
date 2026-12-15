@@ -1,4 +1,5 @@
 /* eslint-disable no-case-declarations */
+import { calendarStartIso, calendarEndIso } from '@/utils/dateBounds'
 import { useState, useEffect } from 'react'
 import {
   format, startOfDay, endOfDay, startOfMonth, endOfMonth,
@@ -95,8 +96,8 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
 
     if (start && end && onFilterChange) {
       onFilterChange({
-        startDate: start.toISOString(),
-        endDate: end.toISOString(),
+        startDate: calendarStartIso(start),
+        endDate: calendarEndIso(end),
         type: filterType,
         label
       })
