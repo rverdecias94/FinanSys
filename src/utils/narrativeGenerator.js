@@ -95,7 +95,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
 
   sections.push({
     title: "1. Metodología",
-    content: "Documento de gestión sobre registros operacionales de GESTIA. No constituye un estado financiero preparado mediante contabilidad de partida doble ni certificación contable. Los importes reflejan transacciones registradas en el período (cualquier estado de cobro/pago) y no equivalen a caja cobrada ni a un estado de resultados formal. El método de pago asignado en la ficha no demuestra liquidación: la caja cobrada/pagada se analiza en el panel «Liquidado» (abonos por paid_at)."
+    content: "Documento de gestión sobre registros operacionales de GESTIA. No constituye un estado financiero preparado mediante contabilidad de partida doble ni certificación contable. Los importes reflejan movimientos registrados en el período (cualquier estado de cobro/pago) y no equivalen a caja cobrada ni a un estado de resultados formal. El método de pago asignado en la ficha no demuestra liquidación: la caja cobrada/pagada se analiza en el panel «Liquidado» (abonos por paid_at)."
   });
 
   // 3. Sección 1: Resumen ejecutivo (redacción basada en los indicadores calculados)
@@ -103,8 +103,8 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
   const totalIncomeCount = transactions.filter(t => t.type === 'income').length;
   const totalExpenseCount = transactions.filter(t => t.type === 'expense').length;
 
-  const txWord = totalTx === 1 ? 'transacción' : 'transacciones';
-  let summaryText = `El presente informe consolida ${totalTx} ${txWord} registradas durante ${periodLabel} (${totalIncomeCount} de ingreso y ${totalExpenseCount} de egreso). `;
+  const txWord = totalTx === 1 ? 'movimiento' : 'movimientos';
+  let summaryText = `El presente informe consolida ${totalTx} ${txWord} registrados durante ${periodLabel} (${totalIncomeCount} de ingreso y ${totalExpenseCount} de egreso). `;
 
   currencies.forEach((curr) => {
     const d = dataByCurrency[curr];
@@ -186,7 +186,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       type: "table",
       headers: ["Moneda", "Estado", "Nº txs", "Importe registrado"],
       rows: statusRows,
-      notes: "Estado en la ficha de la transacción (paid/partial/pending…). No sustituye el detalle de abonos del ledger."
+      notes: "Estado en la ficha del movimiento (paid/partial/pending…). No sustituye el detalle de abonos del ledger."
     })
   }
 
@@ -262,10 +262,10 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       kpis.push([`Razón entradas/salidas registradas${tag}`, `${(d.incomeTotal / d.expenseTotal).toFixed(2)}x`]);
     }
     if (d.incomeCount > 0) {
-      kpis.push([`Importe promedio por transacción registrada (ingreso)${tag}`, fmt(d.incomeTotal / d.incomeCount, curr)]);
+      kpis.push([`Importe promedio por movimiento registrado (ingreso)${tag}`, fmt(d.incomeTotal / d.incomeCount, curr)]);
     }
     if (d.expenseCount > 0) {
-      kpis.push([`Importe promedio por transacción registrada (egreso)${tag}`, fmt(d.expenseTotal / d.expenseCount, curr)]);
+      kpis.push([`Importe promedio por movimiento registrado (egreso)${tag}`, fmt(d.expenseTotal / d.expenseCount, curr)]);
     }
     if (d.incomeTotal > 0) {
       const incCats = sumByCategory(d.incomeTxs);
@@ -285,7 +285,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     type: "table",
     headers: ["Indicador", "Valor"],
     rows: kpis,
-    notes: `Indicadores sobre movimientos registrados (no caja liquidada). El «importe promedio por transacción registrada» no es ticket de venta POS ni liquidación. «Método efectivo» usa el método asignado en la ficha, no abonos del ledger.`
+    notes: `Indicadores sobre movimientos registrados (no caja liquidada). El «importe promedio por movimiento registrado» no es ticket de venta POS ni liquidación. «Método efectivo» usa el método asignado en la ficha, no abonos del ledger.`
   });
 
   if (prevByCurrency) {
@@ -413,7 +413,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
 
   const pendingCount = (transactions || []).filter((t) => t.status === 'pending' || t.status === 'partial').length
   if (pendingCount) {
-    risks.push(`Hay ${pendingCount} transacción(es) pending/partial: el flujo registrado no es caja cobrada.`)
+    risks.push(`Hay ${pendingCount} movimiento(s) pending/partial: el flujo registrado no es caja cobrada.`)
     recommendations.push('Cruzar este informe con el panel Liquidado y el detalle de cuentas abiertas.')
   }
   if (!recommendations.length && findings.length) {

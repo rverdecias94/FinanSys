@@ -12,7 +12,7 @@ export const CASH_BASIS_LABELS = {
   recorded: {
     title: 'Flujo registrado',
     short: 'Registrado',
-    description: 'Suma de transacciones del período por fecha de registro (cualquier estado de cobro/pago). No equivale a caja cobrada.',
+    description: 'Suma de movimientos del período por fecha de registro (cualquier estado de cobro/pago). No equivale a caja cobrada.',
     inflow: 'Entradas registradas',
     outflow: 'Salidas registradas',
     net: 'Flujo neto registrado',

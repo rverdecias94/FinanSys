@@ -55,7 +55,7 @@ export function buildGlobalDocument({
 
   const crossAlerts = []
   if (pending.length) {
-    crossAlerts.push(`Finanzas: ${pending.length} transacción(es) pending/partial (flujo ≠ caja).`)
+    crossAlerts.push(`Finanzas: ${pending.length} movimiento(s) pending/partial (flujo ≠ caja).`)
   }
   if (quality.negative) {
     crossAlerts.push(`Almacén: ${quality.negative} producto(s) con saldo reconstruido negativo.`)
@@ -86,7 +86,7 @@ export function buildGlobalDocument({
     },
     {
       title: '2. Resumen ejecutivo consolidado',
-      content: `Período ${periodLabel}. ${(transactions || []).length} transacción(es), ${(movements || []).length} movimiento(s) de almacén, ${areaCount} área(s) de inventario con ${itemCards} ficha(s).`,
+      content: `Período ${periodLabel}. ${(transactions || []).length} movimiento(s) financiero(s), ${(movements || []).length} movimiento(s) de almacén, ${areaCount} área(s) de inventario con ${itemCards} ficha(s).`,
       type: 'table',
       headers: ['Moneda', 'Entradas reg.', 'Salidas reg.', 'Flujo neto', `Neto ${prevLabel}`],
       rows: flowRows,

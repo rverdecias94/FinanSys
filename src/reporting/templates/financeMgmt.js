@@ -41,7 +41,7 @@ export function buildFinanceMgmtDocument({
   )
   if (hasPending) {
     warnings.push(
-      'El período incluye cuentas pendientes o parciales: el flujo registrado no equivale a caja cobrada. Usa el panel «Liquidado» para abonos.'
+      'El período incluye movimientos pendientes o parciales: el flujo registrado no equivale a caja cobrada. Usa el panel «Liquidado» para abonos.'
     )
   }
 

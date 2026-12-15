@@ -20,7 +20,7 @@ export const DEFAULT_DISCLAIMER =
   'Documento de gestión sobre registros operacionales de GESTIA. No constituye un estado financiero preparado mediante contabilidad de partida doble ni certificación contable.'
 
 export const DEFAULT_METHODOLOGY = [
-  'Base registrada: suma de transacciones income/expense del período por fecha de registro (cualquier estado de cobro/pago).',
+  'Base registrada: suma de movimientos income/expense del período por fecha de registro (cualquier estado de cobro/pago).',
   'Base liquidada (si se muestra en paneles): abonos por paid_at + altas al contado sin ledger; paid_amount es caché, no segunda fuente.',
   'Monedas: totales siempre por moneda nativa; no se suman USD y CUP.',
   'Almacén: cantidades por producto; no se agregan unidades de medida distintas.',

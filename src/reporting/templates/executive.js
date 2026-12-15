@@ -78,14 +78,14 @@ export function buildExecutiveDocument({
   const operationalAlerts = []
   if (pendingTx.length) {
     operationalAlerts.push(
-      `${pendingTx.length} transacción(es) pendientes o parciales: el flujo registrado no es caja cobrada.`
+      `${pendingTx.length} movimiento(s) pendientes o parciales: el flujo registrado no es caja cobrada.`
     )
   }
   if (openReceivableCount != null && openReceivableCount > 0) {
-    operationalAlerts.push(`Cuentas por cobrar abiertas (foto actual): ${openReceivableCount}.`)
+    operationalAlerts.push(`Por cobrar abierto (foto actual): ${openReceivableCount}.`)
   }
   if (openPayableCount != null && openPayableCount > 0) {
-    operationalAlerts.push(`Cuentas por pagar abiertas (foto actual): ${openPayableCount}.`)
+    operationalAlerts.push(`Por pagar abierto (foto actual): ${openPayableCount}.`)
   }
   if (productCount > 1) {
     operationalAlerts.push(
@@ -113,7 +113,7 @@ export function buildExecutiveDocument({
   const recommendations = []
   if (pendingTx.length) {
     recommendations.push(
-      'Revisar el panel Liquidado y cuentas abiertas: hay operaciones no cobradas/pagadas del todo.'
+      'Revisar el panel Liquidado y cuentas abiertas: hay movimientos no cobrados/pagados del todo.'
     )
   }
   if (stockQuality.negative) {
@@ -138,7 +138,7 @@ export function buildExecutiveDocument({
   }
 
   const warnings = []
-  if (pendingTx.length) warnings.push('Incluye operaciones no liquidadas en el flujo registrado.')
+  if (pendingTx.length) warnings.push('Incluye movimientos no liquidados en el flujo registrado.')
   if (periodContext?.warnings?.length) warnings.push(...periodContext.warnings)
 
   const sections = [

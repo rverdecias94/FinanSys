@@ -145,7 +145,7 @@ describe('regresión cinco DOCX — año 2026', () => {
     expect(flatten(executive)).toMatch(/Entradas|Salidas|Flujo neto/i)
     expect(flatten(executive)).toMatch(/Metodología|Recomendaciones|Alertas/i)
     expect(flatten(finanzas)).not.toMatch(/Ticket promedio/i)
-    expect(flatten(finanzas)).toMatch(/Importe promedio por transacción registrada/i)
+    expect(flatten(finanzas)).toMatch(/Importe promedio por movimiento registrado/i)
     expect(flatten(finanzas)).toMatch(/Hallazgos|Riesgos|Recomendaciones/i)
     expect(flatten(global)).toMatch(/Resumen ejecutivo consolidado|síntesis/i)
     expect(flatten(global)).not.toMatch(/I\. MÓDULO FINANCIERO/)

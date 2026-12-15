@@ -72,7 +72,7 @@ describe('templates E3', () => {
     expect(report.title).toMatch(/ejecutivo/i)
     expect(report.sections.some((s) => /Flujo registrado por moneda/i.test(s.title))).toBe(true)
     expect(JSON.stringify(report)).toMatch(/partida doble|registros operacionales/i)
-    expect(JSON.stringify(report)).toMatch(/Por cobrar abiertas/i)
+    expect(JSON.stringify(report)).toMatch(/Por cobrar abierto/i)
     expect(JSON.stringify(report)).toMatch(/Recomendaciones/i)
   })
 

@@ -85,7 +85,7 @@ describe('E1 / comportamiento esperado', () => {
       expect(text).toMatch(/CUP/)
       expect(text).not.toMatch(FORBIDDEN_FINANCE)
       expect(flattenReport(report)).not.toMatch(/Ticket promedio/i)
-      expect(flattenReport(report)).toMatch(/Importe promedio por transacción registrada/i)
+      expect(flattenReport(report)).toMatch(/Importe promedio por movimiento registrado/i)
     })
 
     it('Top gastos se presenta por moneda (no ranking global cruzado)', () => {
