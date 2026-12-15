@@ -16,3 +16,13 @@ export function calendarEndIso(d) {
 export function calendarMonthIndex(value) {
   return new Date(value).getUTCMonth()
 }
+
+/** 'YYYY-MM-DD' -> inicio del día de calendario a 00:00Z (mismo criterio que calendarStartIso). */
+export function dayStartIso(ymd) {
+  return `${String(ymd).slice(0, 10)}T00:00:00.000Z`
+}
+
+/** 'YYYY-MM-DD' -> fin del día de calendario a 23:59:59.999Z (incluye medianoche local, 05:00Z). */
+export function dayEndIso(ymd) {
+  return `${String(ymd).slice(0, 10)}T23:59:59.999Z`
+}

@@ -1,5 +1,6 @@
 import { supabase } from '@/config/supabase'
 import { getEffectiveUserId } from '@/services/team'
+import { dayStartIso, dayEndIso } from '@/utils/dateBounds'
 import { buildCategoryBudgetStatus, getMonthBounds } from '@/utils/categoryBudgets'
 
 export function currentMonthDate(date = new Date()) {
@@ -74,8 +75,8 @@ export async function getCategoryBudgetStatus({ month, userId, businessId } = {}
     .eq('user_id', effectiveUserId)
     .eq('type', 'expense')
     .neq('status', 'void')
-    .gte('date', bounds.start)
-    .lte('date', bounds.end)
+    .gte('date', dayStartIso(bounds.start))
+    .lte('date', dayEndIso(bounds.end))
 
   if (error) throw error
   return buildCategoryBudgetStatus(activeBudgets, data || [])

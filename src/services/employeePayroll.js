@@ -5,6 +5,7 @@ import { filterNominaTransactions, sumPaidInRange } from '@/utils/employeePayrol
 import { isNominaCategory } from '@/utils/payrollCategory'
 import { monthlySalaryProjection } from '@/utils/salaryProjection'
 import { convertToBase, getExchangeRates } from '@/services/exchangeRates'
+import { dayStartIso, dayEndIso } from '@/utils/dateBounds'
 import { format, startOfMonth, endOfMonth, startOfYear, endOfYear } from 'date-fns'
 
 export async function getEmployeePayrollSummary({ contactId, userId, businessId }) {
@@ -24,8 +25,8 @@ export async function getEmployeePayrollSummary({ contactId, userId, businessId 
       .eq('user_id', effectiveUserId)
       .eq('contact_id', contactId)
       .eq('type', 'expense')
-      .gte('date', fromYear)
-      .lte('date', toYear)
+      .gte('date', dayStartIso(fromYear))
+      .lte('date', dayEndIso(toYear))
       .order('date', { ascending: false })
       .order('id', { ascending: false })
       .limit(120),
@@ -63,8 +64,8 @@ export async function getPayrollMonthSnapshot({ userId, businessId, currency } =
       .select('amount, currency, category, type')
       .eq('user_id', effectiveUserId)
       .eq('type', 'expense')
-      .gte('date', fromMonth)
-      .lte('date', toMonth),
+      .gte('date', dayStartIso(fromMonth))
+      .lte('date', dayEndIso(toMonth)),
     supabase
       .from('contacts')
       .select('id', { count: 'exact', head: true })
