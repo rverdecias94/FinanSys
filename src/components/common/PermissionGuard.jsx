@@ -108,15 +108,18 @@ export function ActionButtons({ children, module }) {
 
     const { action } = child.props
 
+    // `action` es solo una marca de permiso: no debe llegar al DOM del hijo.
+    const clean = action === undefined ? child : React.cloneElement(child, { action: undefined })
+
     switch (action) {
       case 'create':
-        return canCreate(module) ? child : null
+        return canCreate(module) ? clean : null
       case 'edit':
-        return canEdit(module) ? child : null
+        return canEdit(module) ? clean : null
       case 'delete':
-        return canDelete(module) ? child : null
+        return canDelete(module) ? clean : null
       default:
-        return child
+        return clean
     }
   })
 
