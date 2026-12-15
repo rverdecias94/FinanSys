@@ -191,7 +191,7 @@ export function BusinessMetricsPanel() {
       </Section>
 
       {/* 3. Activación */}
-      <Section icon={Rocket} title="Activación" hint="Cuentas que ya cargaron algo (operaciones, productos, ventas o pedidos).">
+      <Section icon={Rocket} title="Activación" hint="Cuentas que ya cargaron algo (movimientos, productos, ventas o pedidos).">
         <KpiCard label="Negocios activados" value={`${activation.activatedPct} %`} hint="Del total de negocios" icon={Rocket} />
         <div className="grid gap-5 sm:grid-cols-2">
           <div>

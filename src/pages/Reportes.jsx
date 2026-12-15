@@ -225,7 +225,7 @@ const Reportes = () => {
     const rows = openAccountsToExportRows(
       direction === 'payable' ? openPayableRows : openReceivableRows
     )
-    const title = direction === 'payable' ? 'Cuentas por pagar (detalle)' : 'Cuentas por cobrar (detalle)'
+    const title = direction === 'payable' ? 'Por pagar (detalle)' : 'Por cobrar (detalle)'
     const fname = direction === 'payable' ? 'cxp_detalle' : 'cxc_detalle'
     if (type === 'pdf') {
       const headers = rows[0] ? Object.keys(rows[0]) : ['Moneda', 'Contacto', 'Saldo abierto']
@@ -895,8 +895,8 @@ const Reportes = () => {
                       enabled={listingsEnabled}
                       onMeta={({ count }) => setFinanceCount(count)}
                       getItemKey={(t) => t.id}
-                      emptyMessage="No hay transacciones en este periodo."
-                      loadingMessage="Cargando transacciones..."
+                      emptyMessage="No hay movimientos en este periodo."
+                      loadingMessage="Cargando movimientos..."
                       renderItem={(t) => (
                         <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
                           <div className="flex min-w-0 items-start gap-3 sm:items-center">
@@ -1079,7 +1079,7 @@ const Reportes = () => {
                         <Layers className="h-5 w-5 text-primary" aria-hidden />
                         Antigüedad de saldos
                       </CardTitle>
-                      <CardDescription>Cuentas pendientes por vencimiento (foto a hoy, no usa el período).</CardDescription>
+                      <CardDescription>Pendientes por cobrar y por pagar, por vencimiento (foto a hoy, no usa el período).</CardDescription>
                     </CardHeader>
                     <CardContent>
                       <Tabs value={agingTab} onValueChange={setAgingTab}>
@@ -1111,7 +1111,7 @@ const Reportes = () => {
                           </PermissionGuard>
                         </div>
                         <TabsContent value="receivable" className="mt-4">
-                          <AgingPanel rows={aging} loading={agingLoading} formatCurrency={formatCurrency} income emptyMessage="No hay cuentas por cobrar pendientes." />
+                          <AgingPanel rows={aging} loading={agingLoading} formatCurrency={formatCurrency} income emptyMessage="No hay nada por cobrar." />
                           {openReceivableRows.length > 0 && (
                             <p className="mt-2 text-xs text-muted-foreground">
                               {openReceivableRows.length} cuenta{openReceivableRows.length === 1 ? '' : 's'} abierta{openReceivableRows.length === 1 ? '' : 's'} (exporta «Detalle» para contacto y saldo).
@@ -1119,7 +1119,7 @@ const Reportes = () => {
                           )}
                         </TabsContent>
                         <TabsContent value="payable" className="mt-4">
-                          <AgingPanel rows={aging} loading={agingLoading} formatCurrency={formatCurrency} income={false} emptyMessage="No hay cuentas por pagar pendientes." />
+                          <AgingPanel rows={aging} loading={agingLoading} formatCurrency={formatCurrency} income={false} emptyMessage="No hay nada por pagar." />
                           {openPayableRows.length > 0 && (
                             <p className="mt-2 text-xs text-muted-foreground">
                               {openPayableRows.length} cuenta{openPayableRows.length === 1 ? '' : 's'} abierta{openPayableRows.length === 1 ? '' : 's'} (exporta «Detalle» para contacto y saldo).

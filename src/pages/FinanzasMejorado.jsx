@@ -346,7 +346,7 @@ export default function FinanzasMejorado() {
       // Cerrar YA: no dejar el modal en loading mientras el DNS hace timeout.
       setModalOpen(false)
       setSelectedTransaction(null)
-      if (offline) notifyOfflineQueued('Transacción')
+      if (offline) notifyOfflineQueued('Movimiento')
       return { clientUuid, offline, saleRollback }
     },
     onSuccess: (data, vars, ctx) => {
@@ -366,7 +366,7 @@ export default function FinanzasMejorado() {
       if (data?.idempotent) {
         notify.info(vars?.payload?.isSale
           ? 'Esta venta ya estaba registrada; no se duplicó.'
-          : 'Esta transacción ya estaba registrada; no se duplicó.')
+          : 'Este movimiento ya estaba registrado; no se duplicó.')
       } else {
         // También tras sync de creates hechos offline (ctx.offline sigue true).
         recordUsage('monthly_transactions')
@@ -378,7 +378,7 @@ export default function FinanzasMejorado() {
       // Marcamos offline, conservamos la fila y reencolamos (queda paused).
       if (isNetworkError(error)) {
         markOffline()
-        notifyOfflineQueued('Transacción')
+        notifyOfflineQueued('Movimiento')
         if (uuid && !requeueGuardRef.current.has(uuid)) {
           requeueGuardRef.current.add(uuid)
           queueMicrotask(() => createMutation.mutate(vars))
@@ -424,7 +424,7 @@ export default function FinanzasMejorado() {
       const offline = !onlineManager.isOnline()
       setModalOpen(false)
       setSelectedTransaction(null)
-      if (offline) notifyOfflineQueued('Transacción')
+      if (offline) notifyOfflineQueued('Movimiento')
       return { offline, id, previous }
     },
     onSuccess: (_data, vars, ctx) => {
@@ -444,7 +444,7 @@ export default function FinanzasMejorado() {
       const key = `upd-${id}`
       if (isNetworkError(error)) {
         markOffline()
-        notifyOfflineQueued('Transacción')
+        notifyOfflineQueued('Movimiento')
         // Conserva el parche optimista (_pending) y reencola.
         if (id != null && !requeueGuardRef.current.has(key)) {
           requeueGuardRef.current.add(key)
@@ -508,7 +508,7 @@ export default function FinanzasMejorado() {
 
   const handleEdit = (transaction) => {
     if (transaction?._pending) {
-      notify.info('Esta operación aún no se ha subido. Espera a que se sincronice para editarla.')
+      notify.info('Este movimiento aún no se ha subido. Espera a que se sincronice para editarlo.')
       return
     }
     // Una venta de producto (S7) está ligada a Almacén (sale_items + COGS sellado):
@@ -659,7 +659,7 @@ export default function FinanzasMejorado() {
           </div>
           <div>
             Finanzas
-            <PlanLimitFeedback metric="monthly_transactions" label="Transacciones" className="mt-1" />
+            <PlanLimitFeedback metric="monthly_transactions" label="Movimientos" className="mt-1" />
           </div>
         </h1>
 
@@ -949,7 +949,7 @@ export default function FinanzasMejorado() {
             emptyMessage={online
               ? 'Aún no hay movimientos. Registra tu primer ingreso o gasto con «Nuevo movimiento».'
               : 'Sin copia local de este período. Entra con conexión una vez (mismo mes/filtros) para guardarlo aquí.'}
-            loadingMessage="Cargando transacciones..."
+            loadingMessage="Cargando movimientos..."
             renderItem={(transaction) => (
               <PendingSyncRow pending={Boolean(transaction._pending)}>
                 {/* Icono + descripción + fecha (ancho completo en móvil) */}

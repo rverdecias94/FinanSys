@@ -107,18 +107,18 @@ export function buildDowngradeImpact({
     })
   }
 
-  // Transacciones del mes
+  // Movimientos del mes
   if (monthlyTx >= txLimit) {
     items.push({
       id: 'monthly_transactions',
-      title: 'Transacciones del mes',
+      title: 'Movimientos del mes',
       severity: 'restrict',
       detail: `Ya llevas ${monthlyTx} este mes (tope Inicial: ${txLimit}). No podrás registrar nuevas hasta el próximo periodo o mejorar el plan.`,
     })
   } else {
     items.push({
       id: 'monthly_transactions',
-      title: 'Transacciones del mes',
+      title: 'Movimientos del mes',
       severity: 'ok',
       detail: `Uso actual ${monthlyTx} / ${txLimit} en Inicial.`,
     })

@@ -65,7 +65,7 @@ export default function EquipoPage() {
             Roles y acceso
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Usuarios que entran a Gestia con su correo (no confundir con Personal › nómina).
+            Usuarios que entran a Gestia con su correo (no confundir con Plantilla y Nómina).
           </p>
         </div>
       </div>

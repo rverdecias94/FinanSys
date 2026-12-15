@@ -55,7 +55,7 @@ function getActionBadgeVariant(action) {
 // Etiquetas amigables (español) para las claves de `details`, para no mostrar
 // JSON crudo ni identificadores técnicos en el modal de detalle.
 const DETAIL_LABELS = {
-  transaction_id: 'ID de transacción',
+  transaction_id: 'ID de movimiento',
   type: 'Tipo',
   category: 'Categoría',
   currency: 'Moneda',

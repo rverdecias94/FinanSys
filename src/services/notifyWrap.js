@@ -5,7 +5,7 @@ import { isNetworkError } from '@/offline/isNetworkError'
 export const CRUD_ENTITIES = {
   products: { singular: 'Producto', gender: 'm' },
   movements: { singular: 'Movimiento', gender: 'm' },
-  transactions: { singular: 'Transacción', gender: 'f' },
+  transactions: { singular: 'Movimiento', gender: 'm' },
   recurring_transactions: { singular: 'Repetición', gender: 'f' },
   inventory_items: { singular: 'Producto', gender: 'm' },
   configuracion_balance: { singular: 'Configuración', gender: 'f' },

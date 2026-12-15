@@ -172,7 +172,7 @@ export default function Contactos() {
   const handleCreate = () => { setSelected(null); setModalOpen(true) }
   const handleEdit = (contact) => {
     if (contact?.kind === 'empleado') {
-      notify.info('Los empleados se gestionan en Cuenta → Personal.')
+      notify.info('Los empleados se gestionan en Cuenta → Plantilla y Nómina.')
       return
     }
     if (contact?._pending) {
@@ -255,7 +255,7 @@ export default function Contactos() {
             Quien cobra sueldo va en <strong className="font-medium text-foreground">Plantilla y Nómina</strong>, no aquí.
           </span>
           <Link to="/cuenta/personal" className="font-medium text-primary underline-offset-2 hover:underline">
-            Abrir Personal
+            Abrir Plantilla y Nómina
           </Link>
         </CardContent>
       </Card>

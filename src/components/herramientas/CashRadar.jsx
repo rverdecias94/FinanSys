@@ -107,7 +107,7 @@ export function CashRadar({ isElite = false }) {
               </CardTitle>
               <CardDescription className="space-y-1">
                 <span className="block">
-                  Proyección con tu saldo, recurrentes y cuentas por cobrar/pagar.
+                  Proyección con tu saldo, recurrentes y lo que tienes por cobrar y por pagar.
                   Sin costos externos: solo los datos de tu negocio.
                 </span>
                 {radar?.convertedCurrencies?.length > 0 && (
@@ -127,7 +127,7 @@ export function CashRadar({ isElite = false }) {
                     </span>
                     .{' '}
                     <Link to="/cuenta/personal" className="text-primary underline-offset-2 hover:underline">
-                      Personal
+                      Plantilla y Nómina
                     </Link>
                   </span>
                 ) : null}

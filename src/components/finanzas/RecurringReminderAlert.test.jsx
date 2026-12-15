@@ -42,7 +42,7 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     const onOpenCenter = vi.fn()
     setup({ queue: [1, 2, 3, 4, 5].map(mk), onOpenCenter })
     const region = screen.getByRole('region', { name: 'Recordatorios de pago' })
-    expect(within(region).getAllByRole('button', { name: /Registrar operación/ })).toHaveLength(3)
+    expect(within(region).getAllByRole('button', { name: /Registrar movimiento/ })).toHaveLength(3)
     expect(screen.queryByText('Pago 4')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /\+2 más/ }))
     expect(onOpenCenter).toHaveBeenCalledTimes(1)
@@ -52,7 +52,7 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     const user = userEvent.setup()
     const { handleRegister, handleSnooze, handlePostpone } = setup()
 
-    await user.click(screen.getByRole('button', { name: 'Registrar operación' }))
+    await user.click(screen.getByRole('button', { name: 'Registrar movimiento' }))
     expect(handleRegister).toHaveBeenCalledWith('r1', 't1')
 
     await user.click(screen.getByRole('button', { name: 'Aplazar recordatorio' }))

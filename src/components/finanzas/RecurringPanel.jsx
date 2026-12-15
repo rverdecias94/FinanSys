@@ -159,7 +159,7 @@ export const RecurringPanel = forwardRef(function RecurringPanel({
           invalidateFinance()
         }
         if (res?.limit_hit) {
-          notify.warning('Se alcanzó el límite de transacciones del plan. Algunas repeticiones quedaron pendientes.')
+          notify.warning('Se alcanzó el límite de movimientos del plan. Algunas repeticiones quedaron pendientes.')
         }
       })
       .catch(() => {

@@ -503,7 +503,7 @@ export default function Dashboard() {
             <div className="flex items-center justify-between rounded-lg border bg-card p-3 text-sm transition-colors hover:bg-accent/40">
               <span className="flex items-center gap-2 text-muted-foreground">
                 <Activity className="h-4 w-4" />
-                <span><span className="font-semibold text-foreground">{recentActivityCount}</span> operaciones registradas este mes</span>
+                <span><span className="font-semibold text-foreground">{recentActivityCount}</span> movimientos registrados este mes</span>
               </span>
               <ArrowRight className="h-4 w-4 text-muted-foreground" />
             </div>

@@ -334,9 +334,9 @@ export function TotalDrilldownDialog({
               </section>
             )}
 
-            <section className="space-y-3" aria-label="Transacciones">
+            <section className="space-y-3" aria-label="Movimientos">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <h3 className="text-sm font-semibold">Transacciones</h3>
+                <h3 className="text-sm font-semibold">Movimientos</h3>
                 <Tabs value={status} onValueChange={setStatus}>
                   <TabsList className="grid h-9 w-full grid-cols-3 sm:w-auto">
                     <TabsTrigger value="all" className="px-2 text-xs sm:px-3">Todas</TabsTrigger>

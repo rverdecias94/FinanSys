@@ -5,7 +5,7 @@ export function DowngradeCurrencyStep({ activeCurrencies, keepCurrencyId, setKee
   return (
     <div className="space-y-4">
       <p className="text-sm text-muted-foreground">
-        El Plan Inicial permite una sola moneda activa. Elige la moneda que seguirá como principal para tus balances y nuevas operaciones.
+        El Plan Inicial permite una sola moneda activa. Elige la moneda que seguirá como principal para tus balances y nuevos movimientos.
       </p>
 
       <div className="space-y-2">
@@ -28,7 +28,7 @@ export function DowngradeCurrencyStep({ activeCurrencies, keepCurrencyId, setKee
       </div>
 
       <div className="rounded-md border bg-muted/20 p-3 text-sm">
-        Las transacciones históricas en otras monedas se conservan. Las nuevas operaciones usarán la moneda seleccionada.
+        Los movimientos históricos en otras monedas se conservan. Los nuevos movimientos usarán la moneda seleccionada.
       </div>
     </div>
   )

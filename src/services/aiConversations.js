@@ -112,6 +112,6 @@ export function welcomeMessage() {
   return {
     id: 'welcome',
     role: 'assistant',
-    text: 'Pregúntame por tus saldos, gastos del mes, stock bajo, cuentas por cobrar o la auditoría. Respondo con los números de tu negocio.',
+    text: 'Pregúntame por tus saldos, gastos del mes, stock bajo, lo que tienes por cobrar o la auditoría. Respondo con los números de tu negocio.',
   }
 }

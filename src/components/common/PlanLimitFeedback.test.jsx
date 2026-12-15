@@ -21,8 +21,8 @@ describe('PlanLimitFeedback', () => {
       PLAN_LIMITS,
       usage: { monthly_transactions: 85 },
     })
-    render(<PlanLimitFeedback metric="monthly_transactions" label="Transacciones" />)
-    expect(screen.getByText('Transacciones: 85 / 150')).toBeInTheDocument()
+    render(<PlanLimitFeedback metric="monthly_transactions" label="Movimientos" />)
+    expect(screen.getByText('Movimientos: 85 / 150')).toBeInTheDocument()
   })
 
   it('usa currentCount cuando se provee', () => {

@@ -18,7 +18,7 @@ describe('ConfirmDeleteUserDialog', () => {
   it('muestra el impacto del borrado (conteos y total)', () => {
     render(<ConfirmDeleteUserDialog open target={target} preview={preview} loadingPreview={false} submitting={false} onConfirm={vi.fn()} />)
     expect(screen.getByText('7 registro(s)')).toBeInTheDocument()
-    expect(screen.getByText('Transacciones')).toBeInTheDocument()
+    expect(screen.getByText('Movimientos')).toBeInTheDocument()
     // Las tablas con 0 filas no se listan.
     expect(screen.queryByText('Productos')).not.toBeInTheDocument()
   })

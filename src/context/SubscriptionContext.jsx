@@ -334,7 +334,7 @@ export const SubscriptionProvider = ({ children }) => {
     if (limit === Infinity) return true
 
     const metricLabels = {
-      monthly_transactions: 'transacciones',
+      monthly_transactions: 'movimientos',
       products: 'productos',
       areas: 'áreas de inventario',
       partners: 'usuarios con acceso',

@@ -32,7 +32,7 @@ export function PayrollMonthCard({ userId, businessId, currency }) {
         <CardDescription className="text-xs sm:text-sm">
           Proyección según repetición activa vs pagado en Finanzas.{' '}
           <Link to="/cuenta/personal" className="font-medium text-primary underline-offset-2 hover:underline">
-            Personal
+            Plantilla y Nómina
           </Link>
         </CardDescription>
       </CardHeader>

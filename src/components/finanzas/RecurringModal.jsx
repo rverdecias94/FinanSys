@@ -505,7 +505,7 @@ export function RecurringModal({
                     </Select>
                     {payrollPreset && contactOptions.length === 0 && (
                       <FormDescription>
-                        No se encontró el empleado. Vuelve a Personal y recarga la lista.
+                        No se encontró el empleado. Vuelve a Plantilla y Nómina y recarga la lista.
                       </FormDescription>
                     )}
                     <FormMessage />

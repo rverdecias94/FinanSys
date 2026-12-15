@@ -106,7 +106,7 @@ export function buildAdminMetrics(data, now = new Date()) {
     .filter((x) => (x.tx ?? 0) >= 0.8 || (x.pr ?? 0) >= 0.8)
     .map((x) => lite(x.b, {
       detail: [
-        (x.tx ?? 0) >= 0.8 ? `${Math.round(x.tx * 100)} % de sus operaciones del mes` : null,
+        (x.tx ?? 0) >= 0.8 ? `${Math.round(x.tx * 100)} % de sus movimientos del mes` : null,
         (x.pr ?? 0) >= 0.8 ? `${Math.round(x.pr * 100)} % de sus productos` : null,
       ].filter(Boolean).join(' · '),
     }))
@@ -125,7 +125,7 @@ export function buildAdminMetrics(data, now = new Date()) {
   const n = list.length
   const mod = (id, label, count) => ({ id, label, count, pct: pct(count, n) })
   const modules = [
-    mod('finance', 'Finanzas (operaciones en 30 días)', list.filter((b) => b.tx_30d > 0).length),
+    mod('finance', 'Finanzas (movimientos en 30 días)', list.filter((b) => b.tx_30d > 0).length),
     mod('warehouse', 'Almacén (movimientos en 30 días)', list.filter((b) => b.movements_30d > 0).length),
     mod('sales', 'Ventas y Mostrador (30 días)', list.filter((b) => b.sales_30d > 0).length),
     mod('store', 'Tienda publicada', list.filter((b) => b.store_enabled).length),
@@ -193,7 +193,7 @@ export function buildRecommendations({ health, conversion, activation, opportuni
   if (activation.stalled.length) {
     add({ id: 'stalled', tone: 'action',
       title: `${activation.stalled.length} cuenta${activation.stalled.length > 1 ? 's' : ''} sin arrancar tras 3 días o más`,
-      detail: `Se registraron pero no cargaron nada. Un mensaje ofreciendo ayuda con el primer producto o la primera operación suele bastar: ${names(activation.stalled)}.` })
+      detail: `Se registraron pero no cargaron nada. Un mensaje ofreciendo ayuda con el primer producto o el primer movimiento suele bastar: ${names(activation.stalled)}.` })
   }
   if (store.published > 0 && store.noOrders.length) {
     add({ id: 'storeNoOrders', tone: 'opportunity',

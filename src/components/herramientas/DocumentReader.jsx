@@ -190,7 +190,7 @@ export function DocumentReader({ onQuotaChange }) {
       queryClient.invalidateQueries({ queryKey: ['transactions'] })
       queryClient.invalidateQueries({ queryKey: ['products'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
-      toast.success(`Importado: ${txCount} transacción(es)${productCount ? `, ${productCount} producto(s)` : ''}`)
+      toast.success(`Importado: ${txCount} movimiento(s)${productCount ? `, ${productCount} producto(s)` : ''}`)
       setRows([])
       setSourceLabel('')
       setPasteText('')

@@ -135,7 +135,7 @@ function ReminderCard({
             disabled={loading}
             onClick={onRegister}
           >
-            Registrar operación
+            Registrar movimiento
           </Button>
           <Button
             type="button"

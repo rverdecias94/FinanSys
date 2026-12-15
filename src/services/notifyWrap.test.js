@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest'
 import { buildCrudSuccessMessage } from '@/services/notifyWrap'
 
 describe('buildCrudSuccessMessage — género', () => {
-  it('femenino: Transacción / Repetición actualizada', () => {
-    expect(buildCrudSuccessMessage('update', 'transactions')).toBe('Transacción actualizada correctamente')
+  it('Movimiento (m) / Repetición (f) actualizada', () => {
+    expect(buildCrudSuccessMessage('update', 'transactions')).toBe('Movimiento actualizado correctamente')
     expect(buildCrudSuccessMessage('update', 'recurring_transactions')).toBe('Repetición actualizada correctamente')
     expect(buildCrudSuccessMessage('update', 'accounts')).toBe('Cuenta actualizada correctamente')
   })

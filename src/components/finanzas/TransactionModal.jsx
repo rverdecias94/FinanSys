@@ -312,7 +312,7 @@ export function TransactionModal({
 
   const handleFileChange = (e) => {
     if (!online) {
-      notify.info('Sin conexión no se pueden adjuntar archivos. Guarda la operación y añade el comprobante cuando vuelvas a estar en línea.')
+      notify.info('Sin conexión no se pueden adjuntar archivos. Guarda el movimiento y añade el comprobante cuando vuelvas a estar en línea.')
       e.target.value = ''
       return
     }
@@ -334,7 +334,7 @@ export function TransactionModal({
     }
     // Adjuntos offline: bloquear File/Blob (decisión Capa C #4). Solo URLs string.
     if (!online && files.length > 0) {
-      notify.info('Sin conexión no se pueden adjuntar archivos. Se guardará la operación sin comprobantes nuevos.')
+      notify.info('Sin conexión no se pueden adjuntar archivos. Se guardará el movimiento sin comprobantes nuevos.')
       setFiles([])
     }
     const mergedAttachments = online
@@ -957,7 +957,7 @@ export function TransactionModal({
                   <FormLabel>Adjuntar Comprobantes (Opcional)</FormLabel>
                   {!online ? (
                     <div className="rounded-md border border-dashed border-warning/40 bg-warning/5 p-4 text-sm text-muted-foreground">
-                      Sin conexión no se pueden adjuntar comprobantes. Guarda la operación y añade la foto cuando vuelvas a estar en línea.
+                      Sin conexión no se pueden adjuntar comprobantes. Guarda el movimiento y añade la foto cuando vuelvas a estar en línea.
                     </div>
                   ) : files.length === 0 && existingAttachments.length === 0 ? (
                     <div className="border-2 border-dashed rounded-md p-6 flex flex-col items-center justify-center text-muted-foreground hover:bg-accent/50 transition-colors cursor-pointer relative overflow-hidden">

@@ -64,7 +64,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
         <DialogHeader className="px-5 pb-3 pt-5 pr-12 sm:px-6 sm:pt-6">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
-            Clientes y proveedores. Para sueldos usa la sección Personal en tu cuenta.
+            Clientes y proveedores. Para sueldos usa la sección Plantilla y Nómina en tu cuenta.
           </DialogDescription>
         </DialogHeader>
 

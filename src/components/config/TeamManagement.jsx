@@ -220,7 +220,7 @@ export function TeamManagement() {
       <CardHeader>
         <CardTitle>Usuarios con acceso</CardTitle>
         <CardDescription>
-          Invita por correo a quien debe entrar a Gestia. Les asignas un rol; no sustituye a Personal (empleados de nómina).
+          Invita por correo a quien debe entrar a Gestia. Les asignas un rol; no sustituye a Plantilla y Nómina (empleados de nómina).
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-6">

@@ -54,10 +54,10 @@ function AccountsList({ direction, userId, businessId, enabled, formatCurrency, 
       queryFn={({ page, pageSize }) => listOpenAccounts({ direction, page, pageSize, userId, businessId })}
       enabled={enabled}
       getItemKey={(t) => t.id}
-      loadingMessage="Cargando cuentas..."
+      loadingMessage="Cargando pendientes..."
       emptyMessage={online
-        ? (income ? 'No tienes cuentas por cobrar pendientes.' : 'No tienes cuentas por pagar pendientes.')
-        : 'Sin copia local de cuentas. Entra con conexión una vez para guardarla aquí.'}
+        ? (income ? 'No tienes nada por cobrar.' : 'No tienes nada por pagar.')
+        : 'Sin copia local de lo pendiente. Entra con conexión una vez para guardarla aquí.'}
       renderItem={(t) => {
         const total = Number(t.amount)
         const paid = Number(t.paid_amount || 0)
@@ -290,7 +290,7 @@ export default function CuentasMejorado() {
           <CardContent>
             <Wallet className="w-12 h-12 text-muted-foreground mx-auto mb-4" />
             <h3 className="text-lg font-semibold mb-2">Acceso Restringido</h3>
-            <p className="text-muted-foreground">No tienes permisos para acceder a Cuentas.</p>
+            <p className="text-muted-foreground">No tienes permisos para acceder a Por cobrar / pagar.</p>
           </CardContent>
         </Card>
       </div>
@@ -312,7 +312,7 @@ export default function CuentasMejorado() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Cuentas pendientes</CardTitle>
+          <CardTitle>Pendientes</CardTitle>
         </CardHeader>
         <CardContent>
           <Tabs value={tab} onValueChange={setTab}>
@@ -336,7 +336,7 @@ export default function CuentasMejorado() {
                   formatCurrency={formatCurrency}
                   income={isIncome}
                   emptyMessage={online
-                    ? (isIncome ? 'No hay cuentas por cobrar pendientes.' : 'No hay cuentas por pagar pendientes.')
+                    ? (isIncome ? 'No hay nada por cobrar.' : 'No hay nada por pagar.')
                     : 'Sin copia local de antigüedad. Entra con conexión una vez para guardarla.'}
                 />
               )}

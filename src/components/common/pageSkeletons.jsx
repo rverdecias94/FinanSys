@@ -192,7 +192,7 @@ function FinanzasShell() {
         title="Finanzas"
         action={(
           <Button disabled>
-            Nueva Transacción
+            Nuevo movimiento
           </Button>
         )}
       />
@@ -204,7 +204,7 @@ function FinanzasShell() {
       <KpiValuesSkeleton cards={4} />
       <Card>
         <CardHeader>
-          <CardTitle>Transacciones</CardTitle>
+          <CardTitle>Movimientos</CardTitle>
         </CardHeader>
         <CardContent>
           <ListingRowsSkeleton rows={5} />
@@ -240,7 +240,7 @@ function CuentasShell() {
       <PageChrome icon={HandCoins} title="Por cobrar / Por pagar" />
       <Card>
         <CardHeader>
-          <CardTitle>Cuentas pendientes</CardTitle>
+          <CardTitle>Pendientes</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <TabStrip tabs={['Por cobrar', 'Por pagar']} />

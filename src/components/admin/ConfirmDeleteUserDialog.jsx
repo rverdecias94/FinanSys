@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label'
 
 // Etiquetas legibles para los conteos del impacto (admin_preview_user_deletion).
 const COUNT_LABELS = {
-  transactions: 'Transacciones',
+  transactions: 'Movimientos',
   products: 'Productos',
   movements: 'Movimientos',
   inventory_areas: 'Áreas de inventario',

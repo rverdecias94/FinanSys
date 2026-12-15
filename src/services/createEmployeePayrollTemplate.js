@@ -23,7 +23,7 @@ export async function createEmployeePayrollTemplate(contact, { userId, businessI
       next_run: todayLocalIso(),
       contact_id: contact.id,
       status: 'paid',
-      notes: 'Plantilla creada desde Personal',
+      notes: 'Plantilla creada desde Nómina',
       client_uuid: genClientUuid(),
       is_active: true,
     },
