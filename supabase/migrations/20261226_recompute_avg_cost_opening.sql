@@ -22,6 +22,11 @@ declare
   v_net numeric;
   v_avg numeric;
   v_qty numeric;
+  v_open numeric;
+  v_all_in_qty numeric;
+  v_all_in_cost numeric;
+  v_reversed_in int;
+  v_c0 numeric;
   r record;
 begin
   if v_business is null then
@@ -46,9 +51,33 @@ begin
     and m.user_id = v_business
     and (m.document_id is null or d.status is distinct from 'reversed');
 
+  -- Si no se revirtió ninguna entrada, avg_cost ya es correcto (una salida no lo cambia).
+  select count(*) into v_reversed_in
+  from public.movements m
+  join public.warehouse_documents d on d.id = m.document_id
+  where m.product_id = p_product_id and m.user_id = v_business
+    and m.type = 'in' and d.status = 'reversed';
+  if v_reversed_in = 0 then
+    return v_avg_now;
+  end if;
+
   -- Capa de apertura: unidades en stock que ningún movimiento vigente explica.
-  v_qty := greatest(coalesce(v_stock, 0) - v_net, 0);
-  v_avg := v_avg_now;
+  v_open := greatest(coalesce(v_stock, 0) - v_net, 0);
+  v_qty := v_open;
+
+  -- avg_now ya mezcla TODAS las entradas con costo (también la revertida): se despeja
+  -- el costo de la apertura para no volver a mezclarlas encima. Aproximación válida
+  -- porque las salidas no cambian el costo medio.
+  select coalesce(sum(m.qty), 0), coalesce(sum(m.qty * m.unit_cost), 0)
+    into v_all_in_qty, v_all_in_cost
+  from public.movements m
+  where m.product_id = p_product_id and m.user_id = v_business
+    and m.type = 'in' and m.unit_cost is not null;
+
+  v_c0 := case when v_open > 0
+    then (v_avg_now * (v_open + v_all_in_qty) - v_all_in_cost) / v_open
+    else null end;
+  v_avg := case when v_c0 is null or v_c0 < 0 then v_avg_now else v_c0 end;
 
   for r in
     select m.qty, m.type, m.unit_cost
