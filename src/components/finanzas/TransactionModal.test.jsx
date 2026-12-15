@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { TransactionModal } from './TransactionModal'
 
 // Cobertura de P1.1 (cableado de la prop `currencies`) y P1.2 (modo solo-lectura).
@@ -122,5 +122,67 @@ describe('TransactionModal — período cerrado', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+})
+
+describe('TransactionModal — modo simple + «Más opciones»', () => {
+  const currencies = [{ code: 'USD', is_default: true }]
+
+  it('en un alta muestra solo lo esencial y oculta método de pago, contacto, estado, notas y adjuntos', () => {
+    render(<TransactionModal {...baseProps} currencies={currencies} contacts={[{ id: 1, name: 'Ana' }]} />)
+
+    expect(screen.getByText('Monto')).toBeInTheDocument()
+    expect(screen.getByText('Categoría')).toBeInTheDocument()
+    expect(screen.getByText('Descripción')).toBeInTheDocument()
+    expect(screen.queryByText('Método de Pago')).not.toBeInTheDocument()
+    expect(screen.queryByText('Contacto (opcional)')).not.toBeInTheDocument()
+    expect(screen.queryByText('Estado')).not.toBeInTheDocument()
+    expect(screen.queryByText('Notas Adicionales')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Más opciones/ })).toHaveAttribute('aria-expanded', 'false')
+  })
+
+  it('«Más opciones» despliega y recoge el resto de campos', () => {
+    render(<TransactionModal {...baseProps} currencies={currencies} />)
+
+    fireEvent.click(screen.getByRole('button', { name: /Más opciones/ }))
+    expect(screen.getByText('Método de Pago')).toBeInTheDocument()
+    expect(screen.getByText('Contacto (opcional)')).toBeInTheDocument()
+    expect(screen.getByText('Estado')).toBeInTheDocument()
+    expect(screen.getByText('Notas Adicionales')).toBeInTheDocument()
+
+    fireEvent.click(screen.getByRole('button', { name: /Menos opciones/ }))
+    expect(screen.queryByText('Método de Pago')).not.toBeInTheDocument()
+  })
+
+  it('al editar muestra todos los campos (nada oculto) y sin botón de plegar', () => {
+    render(
+      <TransactionModal
+        {...baseProps}
+        currencies={currencies}
+        transaction={{
+          id: 7, type: 'expense', date: '2026-12-02', amount: 10, currency: 'USD',
+          category: 'Servicios', description: 'Luz', status: 'paid',
+        }}
+      />
+    )
+    expect(screen.getByText('Método de Pago')).toBeInTheDocument()
+    expect(screen.getByText('Estado')).toBeInTheDocument()
+  })
+
+  it('con impuesto por defecto abre «Más opciones» para que no quede un cálculo oculto', () => {
+    render(
+      <TransactionModal
+        {...baseProps}
+        currencies={currencies}
+        taxSettings={{ taxLabel: 'IVA', defaultTaxRate: 16 }}
+      />
+    )
+    expect(screen.getByText('Tasa %')).toBeInTheDocument()
+  })
+
+  it('en solo lectura muestra todo sin botón «Más opciones»', () => {
+    render(<TransactionModal {...baseProps} currencies={currencies} readonly />)
+    expect(screen.queryByRole('button', { name: /Más opciones/ })).not.toBeInTheDocument()
+    expect(screen.getByText('Método de Pago')).toBeInTheDocument()
   })
 })

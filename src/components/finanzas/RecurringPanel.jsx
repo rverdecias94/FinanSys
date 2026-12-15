@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useRef, useState } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Plus,
@@ -65,7 +65,7 @@ function formatNextRun(value) {
   return format(d, 'PPP', { locale: es })
 }
 
-export function RecurringPanel({
+export const RecurringPanel = forwardRef(function RecurringPanel({
   userId,
   businessId,
   businessLoading,
@@ -79,7 +79,9 @@ export function RecurringPanel({
   /** Abre modal «Sueldo de empleado» con contacto preseleccionado (deep link /cuenta/personal). */
   initialPayrollContactId = null,
   onPayrollDeepLinkHandled = null,
-}) {
+  /** Oculta la tarjeta pero mantiene montados modal, generación de vencidos y mutaciones. */
+  hidden = false,
+}, ref) {
   const queryClient = useQueryClient()
   const { closedThrough } = usePeriodLock()
   const requeueGuardRef = useRef(new Set())
@@ -371,6 +373,9 @@ export function RecurringPanel({
     runNowMutation.mutate(item.id)
   }
 
+  // El menú «Más» de Finanzas abre el alta sin que la tarjeta esté a la vista.
+  useImperativeHandle(ref, () => ({ openCreate }))
+
   const submitting = createMutation.isPending || updateMutation.isPending
 
   const salaryItems = items.filter(
@@ -381,7 +386,7 @@ export function RecurringPanel({
 
   return (
     <>
-      <Card id="repeticiones-finanzas">
+      <Card id="repeticiones-finanzas" className={hidden ? 'hidden' : undefined}>
         <CardHeader className="pb-3">
           <div className="min-w-0">
             {/* CAMBIO B1: barra clickeable de ancho completo (más área) con el
@@ -435,7 +440,7 @@ export function RecurringPanel({
                   >
                     Sueldo de empleado
                   </Button>
-                  <Button type="button" className="h-11 w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
+                  <Button type="button" variant="outline" className="h-11 w-full shrink-0 sm:w-auto" onClick={() => openCreate(false)}>
                     <Plus className="mr-2 h-4 w-4" />
                     Nueva repetición
                   </Button>
@@ -623,4 +628,4 @@ export function RecurringPanel({
       />
     </>
   )
-}
+})

@@ -12,7 +12,7 @@ import { CategoryBudgetCard } from '@/components/finanzas/CategoryBudgetCard'
 import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { getCategoryBudgetStatus, currentMonthDate } from '@/services/categoryBudgets'
 import { Button } from '@/components/ui/button'
-import { Receipt, Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight } from 'lucide-react'
+import { Receipt, Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight, ChevronDown, MoreHorizontal, Repeat, Users, SlidersHorizontal, LayoutList, PieChart } from 'lucide-react'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
@@ -25,6 +25,8 @@ import { canVoidSale } from '@/utils/voidSale'
 import { TransactionModal } from '@/components/finanzas/TransactionModal'
 import { RecurringPanel } from '@/components/finanzas/RecurringPanel'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { SectionSwitcher } from '@/components/navigation/SectionSwitcher'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { Label } from '@/components/ui/label'
@@ -85,6 +87,11 @@ import {
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { ListingRowsSkeleton } from '@/components/common/pageSkeletons'
 
+const FINANZAS_SECTIONS = [
+  { value: 'movimientos', label: 'Movimientos', icon: LayoutList },
+  { value: 'resumen', label: 'Resumen', icon: PieChart },
+]
+
 export default function FinanzasMejorado() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
@@ -113,6 +120,17 @@ export default function FinanzasMejorado() {
   const [dateFilter, setDateFilter] = useState(null)
   const [isExporting, setIsExporting] = useState(false)
   const [voidConfirmOpen, setVoidConfirmOpen] = useState(false)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const [filtersOpen, setFiltersOpen] = useState(false)
+  const recurringRef = useRef(null)
+  // Pestaña en la URL (?vista=resumen), igual que el resto de pantallas con SectionSwitcher.
+  const vista = searchParams.get('vista') === 'resumen' ? 'resumen' : 'movimientos'
+  const setVista = useCallback((next) => {
+    const params = new URLSearchParams(searchParams)
+    if (next === 'resumen') params.set('vista', 'resumen')
+    else params.delete('vista')
+    setSearchParams(params, { replace: true })
+  }, [searchParams, setSearchParams])
   const canReverseSale = canEdit('finanzas') && (isOwner || hasPermission('warehouse.move'))
 
   const userId = session?.user?.id
@@ -605,6 +623,8 @@ export default function FinanzasMejorado() {
     })
   ), [filteredTotals, summaryCurrencies])
 
+  const activeFilterCount = [currencyFilter, categoryFilter, contactFilter].filter((v) => v !== 'all').length
+
   const categoryOptions = useMemo(() => {
     if (!categories) return []
     const income = Array.isArray(categories.income) ? categories.income : []
@@ -643,7 +663,15 @@ export default function FinanzasMejorado() {
           </div>
         </h1>
 
-        <div className="grid w-full grid-cols-1 gap-2 sm:ml-auto sm:flex sm:w-auto sm:flex-wrap">
+        {/* Una sola acción primaria; lo demás es secundario (outline / menú «Más»). */}
+        <div className="flex w-full flex-wrap gap-2 sm:ml-auto sm:w-auto sm:flex-nowrap">
+          <PermissionGuard permission="finanzas.create">
+            <Button onClick={handleCreate} className="order-first h-11 w-full justify-center sm:order-last sm:w-auto">
+              <Plus className="mr-2 h-4 w-4" />
+              Nuevo movimiento
+            </Button>
+          </PermissionGuard>
+
           <PermissionGuard permission="finanzas.export">
             <ExportButton
               format="excel"
@@ -651,21 +679,77 @@ export default function FinanzasMejorado() {
               size="default"
               loading={isExporting}
               onClick={handleExport}
-              className="h-11 w-full justify-center sm:w-auto"
+              className="h-11 min-w-0 flex-1 justify-center sm:flex-none"
             />
           </PermissionGuard>
 
           <PermissionGuard permission="finanzas.create">
-            <Button onClick={handleCreate} className="h-11 w-full justify-center sm:w-auto">
-              <Plus className="mr-2 h-4 w-4" />
-              Nueva Transacción
-            </Button>
+            <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+              <PopoverTrigger asChild>
+                <Button type="button" variant="outline" className="h-11 min-w-0 flex-1 justify-center sm:flex-none" aria-label="Más acciones de finanzas">
+                  <MoreHorizontal className="mr-2 h-4 w-4" aria-hidden="true" />
+                  Más
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-1.5">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 w-full justify-start gap-2"
+                  onClick={() => { setMoreOpen(false); recurringRef.current?.openCreate(false) }}
+                >
+                  <Repeat className="h-4 w-4" aria-hidden="true" />
+                  Nueva repetición
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-11 w-full justify-start gap-2"
+                  onClick={() => { setMoreOpen(false); recurringRef.current?.openCreate(true) }}
+                >
+                  <Users className="h-4 w-4" aria-hidden="true" />
+                  Sueldo de empleado
+                </Button>
+              </PopoverContent>
+            </Popover>
           </PermissionGuard>
         </div>
       </div>
 
+      <SectionSwitcher
+        value={vista}
+        onValueChange={setVista}
+        options={FINANZAS_SECTIONS}
+        label="Vista"
+      />
+
+      {/* Movimientos: KPI compactos + filtros + lista (lo que más se usa). Se oculta
+          (no se desmonta) en «Resumen» para conservar el período y los filtros. */}
+      <div className={vista === 'movimientos' ? 'space-y-6' : 'hidden'} role="tabpanel" aria-label="Movimientos">
+
       {/* Filtros: un único panel alineado (fecha + moneda + categoría) que afecta
           tanto a las tarjetas de totales como a la lista de transacciones. */}
+      <Button
+        type="button"
+        variant="outline"
+        className="h-11 w-full justify-between gap-3 px-3.5 sm:hidden"
+        aria-expanded={filtersOpen}
+        aria-controls="finanzas-filtros"
+        onClick={() => setFiltersOpen((v) => !v)}
+      >
+        <span className="flex min-w-0 items-center gap-2">
+          <SlidersHorizontal className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+          <span className="truncate">
+            Filtros{dateFilter?.label ? <span className="font-normal text-muted-foreground"> · {dateFilter.label}</span> : null}
+          </span>
+          {activeFilterCount > 0 && (
+            <Badge variant="secondary" className="shrink-0">{activeFilterCount}</Badge>
+          )}
+        </span>
+        <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${filtersOpen ? 'rotate-180' : ''}`} />
+      </Button>
+      {/* El filtro sigue montado (solo oculto en móvil) para que el período siga emitiéndose. */}
+      <div id="finanzas-filtros" className={filtersOpen ? 'block' : 'hidden sm:block'}>
       <DateRangeFilter onFilterChange={handleDateSelect} className="sm:w-full">
         <div className="flex w-full flex-col gap-3 sm:flex-row sm:gap-4 sm:items-end">
           <div className="w-full space-y-2 sm:w-auto">
@@ -715,9 +799,10 @@ export default function FinanzasMejorado() {
           </div>
         </div>
       </DateRangeFilter>
+      </div>
 
-      {/* Resumen de totales — skeleton mientras rehidrata IndexedDB (no flash de ceros). */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {/* Resumen de totales (compacto: 2×2 en móvil) — skeleton mientras rehidrata IndexedDB (no flash de ceros). */}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
         <Card {...drilldownCardProps('income', 'Total Ingresos')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Ingresos</CardTitle>
@@ -730,7 +815,7 @@ export default function FinanzasMejorado() {
               <div className="space-y-1">
                 {financeSummary.map(item => (
                   <div key={item.code}>
-                    <div className={`font-bold text-success break-words tabular-nums ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}>
+                    <div className={`font-bold text-success break-words tabular-nums ${financeSummary.length > 1 ? 'text-base sm:text-lg' : 'text-lg sm:text-2xl'}`}>
                       + {formatCurrency(item.income, item.code)}
                     </div>
                     {item.pendingIncome > 0 && (
@@ -761,7 +846,7 @@ export default function FinanzasMejorado() {
               <div className="space-y-1">
                 {financeSummary.map(item => (
                   <div key={item.code}>
-                    <div className={`font-bold text-destructive break-words tabular-nums ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}>
+                    <div className={`font-bold text-destructive break-words tabular-nums ${financeSummary.length > 1 ? 'text-base sm:text-lg' : 'text-lg sm:text-2xl'}`}>
                       − {formatCurrency(item.expense, item.code)}
                     </div>
                     {item.pendingExpense > 0 && (
@@ -793,7 +878,7 @@ export default function FinanzasMejorado() {
                 {financeSummary.map(item => (
                   <div key={item.code}>
                     <div
-                      className={`font-bold break-words tabular-nums ${item.net >= 0 ? 'text-success' : 'text-destructive'} ${financeSummary.length > 1 ? 'text-lg' : 'text-2xl'}`}
+                      className={`font-bold break-words tabular-nums ${item.net >= 0 ? 'text-success' : 'text-destructive'} ${financeSummary.length > 1 ? 'text-base sm:text-lg' : 'text-lg sm:text-2xl'}`}
                     >
                       {formatCurrency(item.net, item.code)}
                     </div>
@@ -815,7 +900,7 @@ export default function FinanzasMejorado() {
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Transacciones</CardTitle>
+            <CardTitle className="text-sm font-medium">Movimientos</CardTitle>
             <div className="flex h-4 w-4 items-center justify-center font-bold text-muted-foreground">#</div>
           </CardHeader>
           <CardContent>
@@ -830,35 +915,10 @@ export default function FinanzasMejorado() {
         </Card>
       </div>
 
-      <CategoryBudgetCard
-        budgets={categoryBudgetsStatus}
-        formatCurrency={formatCurrency}
-      />
-
-      <AccountBalancesCard
-        userId={userId}
-        businessId={businessId}
-        enabled={financeQueriesReady && canView('finanzas')}
-        canCreate={canCreate('finanzas')}
-      />
-
-      <RecurringPanel
-        userId={userId}
-        businessId={businessId}
-        businessLoading={businessLoading}
-        categories={categories}
-        paymentMethods={paymentMethods}
-        currencies={businessCurrencies}
-        contacts={contactsForRecurring}
-        accounts={accounts}
-        formatCurrency={formatCurrency}
-        canCreate={canCreate('finanzas')}
-      />
-
-      {/* Tabla de transacciones */}
+      {/* Lista de movimientos */}
       <Card>
         <CardHeader>
-          <CardTitle>Transacciones</CardTitle>
+          <CardTitle>Movimientos</CardTitle>
         </CardHeader>
         <CardContent>
           {isRestoring || !dateKey ? (
@@ -887,7 +947,7 @@ export default function FinanzasMejorado() {
             getItemKey={(transaction) => transaction.id}
             emptyIcon={Receipt}
             emptyMessage={online
-              ? 'Aún no hay movimientos. Registra tu primer ingreso o gasto con «Nueva Transacción».'
+              ? 'Aún no hay movimientos. Registra tu primer ingreso o gasto con «Nuevo movimiento».'
               : 'Sin copia local de este período. Entra con conexión una vez (mismo mes/filtros) para guardarlo aquí.'}
             loadingMessage="Cargando transacciones..."
             renderItem={(transaction) => (
@@ -964,6 +1024,38 @@ export default function FinanzasMejorado() {
           )}
         </CardContent>
       </Card>
+
+      </div>
+
+      {/* Resumen: presupuestos, cajas y repeticiones (plegable dentro de su tarjeta). */}
+      <div className={vista === 'resumen' ? 'space-y-6' : 'hidden'} role="tabpanel" aria-label="Resumen">
+      <CategoryBudgetCard
+        budgets={categoryBudgetsStatus}
+        formatCurrency={formatCurrency}
+      />
+
+      <AccountBalancesCard
+        userId={userId}
+        businessId={businessId}
+        enabled={financeQueriesReady && canView('finanzas')}
+        canCreate={canCreate('finanzas')}
+      />
+      </div>
+
+      <RecurringPanel
+        ref={recurringRef}
+        hidden={vista !== 'resumen'}
+        userId={userId}
+        businessId={businessId}
+        businessLoading={businessLoading}
+        categories={categories}
+        paymentMethods={paymentMethods}
+        currencies={businessCurrencies}
+        contacts={contactsForRecurring}
+        accounts={accounts}
+        formatCurrency={formatCurrency}
+        canCreate={canCreate('finanzas')}
+      />
 
       <TotalDrilldownDialog
         open={drilldown.open}

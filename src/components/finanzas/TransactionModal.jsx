@@ -7,7 +7,7 @@ import * as z from 'zod'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { parseCalendarDate } from '@/utils/calendarDate'
-import { Upload, Check, X, Eye, FileDown, RotateCcw } from 'lucide-react'
+import { Upload, Check, X, Eye, FileDown, RotateCcw, ChevronDown } from 'lucide-react'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { genClientUuid } from '@/offline/clientUuid'
 import { notify } from '@/services/notifications'
@@ -141,6 +141,8 @@ export function TransactionModal({
   const [existingAttachments, setExistingAttachments] = useState([])
   const [deletedAttachments, setDeletedAttachments] = useState([])
   const [showTax, setShowTax] = useState(false)
+  // Modo simple por defecto: lo secundario vive tras «Más opciones».
+  const [showMore, setShowMore] = useState(false)
   const [pdfBusy, setPdfBusy] = useState(false)
   const online = useOnlineStatus()
 
@@ -213,6 +215,7 @@ export function TransactionModal({
           sale_unit_price: '',
         })
         setShowTax(storedRate > 0 || Number(transaction?.tax_amount) > 0 || defaultTaxRate > 0)
+        setShowMore(true) // al editar se ve todo (nada oculto).
 
         const attachments = Array.isArray(details.attachments) ? details.attachments.filter(a => typeof a === 'string' && a.trim() !== '') : []
         setExistingAttachments(attachments)
@@ -240,6 +243,8 @@ export function TransactionModal({
           sale_unit_price: '',
         })
         setShowTax(defaultTaxRate > 0)
+        // Con impuesto por defecto el cálculo lo incluye: que no quede oculto.
+        setShowMore(defaultTaxRate > 0)
         setExistingAttachments([])
         setDeletedAttachments([])
       }
@@ -677,6 +682,7 @@ export function TransactionModal({
                 </div>
                 )}
 
+                {/* Esenciales: lo que se llena en un gasto/ingreso simple. */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <FormField
                     control={form.control}
@@ -699,6 +705,74 @@ export function TransactionModal({
                     )}
                   />
 
+                  {accountsForCurrency.length > 0 && (
+                    <FormField
+                      control={form.control}
+                      name="account_id"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Cuenta / caja</FormLabel>
+                          <Select
+                            value={field.value || ''}
+                            onValueChange={field.onChange}
+                            disabled={effectiveReadonly}
+                          >
+                            <FormControl>
+                              <SelectTrigger className="h-11">
+                                <SelectValue placeholder="Elige la caja" />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent>
+                              {accountsForCurrency.map((a) => (
+                                <SelectItem key={a.id} value={String(a.id)}>
+                                  {a.name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormDescription>
+                            Dónde entra o sale este dinero ({watchedValues.currency}).
+                          </FormDescription>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </div>
+
+                <FormField
+                  control={form.control}
+                  name="description"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Descripción</FormLabel>
+                      <FormControl>
+                        <Input placeholder="Ej: Pago de factura de luz..." {...field} />
+                      </FormControl>
+                      <FormDescription>
+                        Breve detalle del movimiento.
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {!effectiveReadonly && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="h-11 w-full justify-between px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+                    aria-expanded={showMore}
+                    aria-controls="movimiento-mas-opciones"
+                    onClick={() => setShowMore((v) => !v)}
+                  >
+                    <span>{showMore ? 'Menos opciones' : 'Más opciones'}<span className="ml-2 hidden font-normal text-xs text-muted-foreground sm:inline">método de pago, {taxLabel.toLowerCase()}, contacto, estado, notas, comprobantes</span></span>
+                    <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+                  </Button>
+                )}
+
+                {(showMore || effectiveReadonly) && (
+                <div id="movimiento-mas-opciones" className="space-y-6">
                   <FormField
                     control={form.control}
                     name="payment_method"
@@ -721,41 +795,6 @@ export function TransactionModal({
                       </FormItem>
                     )}
                   />
-                </div>
-
-                {accountsForCurrency.length > 0 && (
-                  <FormField
-                    control={form.control}
-                    name="account_id"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Cuenta / caja</FormLabel>
-                        <Select
-                          value={field.value || ''}
-                          onValueChange={field.onChange}
-                          disabled={effectiveReadonly}
-                        >
-                          <FormControl>
-                            <SelectTrigger className="h-11">
-                              <SelectValue placeholder="Elige la caja" />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            {accountsForCurrency.map((a) => (
-                              <SelectItem key={a.id} value={String(a.id)}>
-                                {a.name}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        <FormDescription>
-                          Dónde entra o sale este dinero ({watchedValues.currency}).
-                        </FormDescription>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
 
                 {!showTax ? (
                   <div className="flex justify-start">
@@ -902,23 +941,6 @@ export function TransactionModal({
 
                 <FormField
                   control={form.control}
-                  name="description"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Descripción</FormLabel>
-                      <FormControl>
-                        <Input placeholder="Ej: Pago de factura de luz..." {...field} />
-                      </FormControl>
-                      <FormDescription>
-                        Breve detalle del movimiento.
-                      </FormDescription>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                <FormField
-                  control={form.control}
                   name="notes"
                   render={({ field }) => (
                     <FormItem>
@@ -1029,6 +1051,8 @@ export function TransactionModal({
                     </div>
                   )}
                 </div>
+                </div>
+                )}
 
                 {/* Live Totals */}
                 <div className="bg-muted/50 p-4 rounded-lg flex justify-between items-center">
