@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildCounterSaleArgs, buildLines, crossPayment, defaultAccountId, exactTender, findProductByCode,
   formatLineQty, formatQty, isCrossPayment, isMeasureProduct, maxQty, setLineQty, ticketItemCount,
-  ticketTotalCup, totalsByCurrency,
+  posShortcut, ticketTotalCup, totalsByCurrency,
 } from './posTicket'
 
 const products = [
@@ -164,5 +164,22 @@ describe('cobro en otra moneda', () => {
     const plain = buildCounterSaleArgs({ lines, method: 'cash', received: { CUP: 600 }, localDate: 'd', clientUuid: 'u' })
     expect(plain.payload.pay_currency).toBeUndefined()
     expect(plain.payload.received).toEqual({ CUP: 600 })
+  })
+})
+
+describe('posTicket: atajos de teclado', () => {
+  it('F2 y Ctrl+Enter cobran; F3 busca; F4 escanea', () => {
+    expect(posShortcut({ key: 'F2' })).toBe('checkout')
+    expect(posShortcut({ key: 'Enter', ctrlKey: true })).toBe('checkout')
+    expect(posShortcut({ key: 'F3' })).toBe('search')
+    expect(posShortcut({ key: 'F4' })).toBe('scan')
+  })
+
+  it('no secuestra Enter solo (pistola), letras ni combinaciones del navegador', () => {
+    expect(posShortcut({ key: 'Enter' })).toBeNull()
+    expect(posShortcut({ key: 'a' })).toBeNull()
+    expect(posShortcut({ key: 'F3', ctrlKey: true })).toBeNull()
+    expect(posShortcut({ key: 'F2', altKey: true })).toBeNull()
+    expect(posShortcut({ key: 'Enter', ctrlKey: true, shiftKey: true })).toBeNull()
   })
 })

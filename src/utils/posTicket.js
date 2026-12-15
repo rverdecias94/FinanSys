@@ -223,3 +223,16 @@ export function crossPayment({ totals, rates, payCurrency, tenderedText }) {
     error: shortCup === 0 ? null : 'short',
   }
 }
+
+// Atajos de teclado del Mostrador (escritorio). Devuelve la acción o null; no toca el DOM.
+// F2 / Ctrl+Enter = cobrar · F3 = buscar producto · F4 = campo de escaneo.
+// Son teclas sin carácter imprimible (o con Ctrl), así que no chocan con escribir en un campo
+// ni con la pistola lectora, que solo teclea caracteres y Enter.
+export function posShortcut(e) {
+  if (!e || e.altKey || e.metaKey) return null
+  if (e.key === 'F2' && !e.ctrlKey && !e.shiftKey) return 'checkout'
+  if (e.key === 'Enter' && e.ctrlKey && !e.shiftKey) return 'checkout'
+  if (e.key === 'F3' && !e.ctrlKey && !e.shiftKey) return 'search'
+  if (e.key === 'F4' && !e.ctrlKey && !e.shiftKey) return 'scan'
+  return null
+}

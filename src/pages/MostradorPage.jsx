@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  Banknote, Camera, CheckCircle2, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
-  Pencil, Search, ShoppingCart, Trash2, UserRound, WifiOff, X,
+  AlertTriangle, Banknote, Camera, CheckCircle2, ChevronUp, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  Pencil, Search, ShoppingCart, Trash2, UserRound, WifiOff, X, XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -13,6 +13,8 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
+import { useIsMobile } from '@/hooks/useIsMobile'
 import { useBusiness } from '@/context/BusinessContext'
 import { usePermissions } from '@/context/PermissionContext'
 import { useFxGate } from '@/context/FxGateContext'
@@ -35,7 +37,7 @@ import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
   buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
   findProductByCode, formatLineQty, formatQty, isCrossPayment, isMeasureProduct, maxQty, setLineQty,
-  ticketItemCount, totalsByCurrency,
+  posShortcut, ticketItemCount, totalsByCurrency,
 } from '@/utils/posTicket'
 import {
   buildReceipt, downloadPosReceiptPdf, receiptFolio, receiptText, whatsappShareUrl,
@@ -83,15 +85,17 @@ function ProductTile({ product, inTicket, onAdd }) {
       aria-label={inTicket ? `${product.name}, ${inTicket} en el ticket` : product.name}
     >
       <div className="flex min-h-5 items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+        <p className="min-w-0 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
           {product.category}
         </p>
         {soldOut ? (
-          <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+            <XCircle className="h-3 w-3" aria-hidden="true" />
             Agotado
           </span>
         ) : low != null && (
-          <span className="shrink-0 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
             {isMeasureProduct(product) ? `Quedan ${formatQty(low, product)}` : low === 1 ? 'Última unidad' : `Quedan ${low}`}
           </span>
         )}
@@ -102,7 +106,7 @@ function ProductTile({ product, inTicket, onAdd }) {
         <span className="ml-1 text-xs font-normal text-muted-foreground">/ {stockUnitShort(product.stock_unit)}</span>
       </p>
       {inTicket > 0 && (
-        <span className="absolute -right-1.5 -top-2 rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold tabular-nums text-primary-foreground shadow-sm">
+        <span className="absolute -right-1.5 -top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-bold tabular-nums text-primary-foreground shadow-sm">
           {isMeasureProduct(product) ? formatQty(inTicket, product) : `×${inTicket}`}
         </span>
       )}
@@ -219,12 +223,17 @@ function CustomerPicker({ businessId, customer, onChange }) {
 function TicketPanel({
   lines, totals, onQty, onWeight, onClear, businessId,
   customer, onCustomer, canPickCustomer, note, onNote,
-  panelRef, onCheckout,
+  onCheckout, inSheet = false,
 }) {
   const count = ticketItemCount(lines)
   return (
-    <Card ref={panelRef} className="flex flex-col scroll-mt-4 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)]">
-      <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+    <Card
+      className={inSheet
+        ? 'flex min-h-0 flex-1 flex-col rounded-none border-0 shadow-none'
+        : 'flex flex-col lg:sticky lg:top-4 lg:max-h-[calc(100dvh-6rem)]'}
+    >
+      {/* En la hoja móvil la X de cerrar ocupa la esquina: se deja hueco a la derecha. */}
+      <CardHeader className={`flex-row items-center justify-between space-y-0 pb-3 ${inSheet ? 'pr-14' : ''}`}>
         <CardTitle className="flex items-center gap-2 text-base">
           <Receipt className="h-4 w-4" aria-hidden="true" />
           Ticket
@@ -325,16 +334,64 @@ function TicketPanel({
             />
           </div>
 
-          <Button type="button" className="h-11 w-full gap-2" disabled={lines.length === 0} onClick={onCheckout}>
-            <Banknote className="h-4 w-4" aria-hidden="true" />
-            Cobrar
-            {totals.length > 0 && (
-              <span className="tabular-nums">· {totals.map((t) => formatCatalogPrice(t.amount, t.currency)).join(' + ')}</span>
-            )}
-          </Button>
         </div>
       </CardContent>
+      {/* Cobrar fuera de la zona con scroll: siempre visible aunque el ticket sea largo. */}
+      <div className="border-t p-4">
+        <Button
+          type="button"
+          className="h-11 w-full gap-2"
+          disabled={lines.length === 0}
+          onClick={onCheckout}
+          title="Cobrar (F2 o Ctrl+Enter)"
+        >
+          <Banknote className="h-4 w-4" aria-hidden="true" />
+          Cobrar
+          {totals.length > 0 && (
+            <span className="tabular-nums">· {totals.map((t) => formatCatalogPrice(t.amount, t.currency)).join(' + ')}</span>
+          )}
+          <kbd className="ml-1 hidden rounded border border-primary-foreground/40 px-1 text-xs font-medium lg:inline">F2</kbd>
+        </Button>
+      </div>
     </Card>
+  )
+}
+
+/* ── Barra inferior fija (móvil/tablet vertical) ──────────────────────────
+   Va sobre la navegación flotante (--bottom-nav-clearance, definida en index.css). Con la pastilla
+   «Sin conexión» visible (misma franja) se sube 2.5rem para no taparla. */
+
+function MobileTicketBar({ lines, totals, online, onOpenTicket, onCheckout }) {
+  const count = ticketItemCount(lines)
+  const totalText = totals.map((t) => formatCatalogPrice(t.amount, t.currency)).join(' + ')
+  return (
+    <div
+      className={`pointer-events-none fixed inset-x-0 z-30 px-3 lg:hidden ${online ? 'bottom-[calc(var(--bottom-nav-clearance)-1.25rem)]' : 'bottom-[calc(var(--bottom-nav-clearance)+1.25rem)]'}`}
+    >
+      <div className="pointer-events-auto mx-auto flex max-w-md items-center gap-2 rounded-2xl border bg-card/95 p-2 shadow-lg backdrop-blur">
+        <button
+          type="button"
+          onClick={onOpenTicket}
+          aria-label={`Ver ticket, ${count} ${count === 1 ? 'artículo' : 'artículos'}, total ${totalText}`}
+          className="flex h-11 min-w-0 flex-1 items-center gap-2 rounded-xl px-2 text-left transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <span className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Receipt className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="flex items-center gap-1 text-xs text-muted-foreground">
+              {count} {count === 1 ? 'artículo' : 'artículos'}
+              <ChevronUp className="h-3 w-3" aria-hidden="true" />
+            </span>
+            <span className="block truncate text-sm font-bold tabular-nums">{totalText}</span>
+          </span>
+        </button>
+        <Button type="button" className="h-11 shrink-0 gap-2 px-5" onClick={onCheckout}>
+          <Banknote className="h-4 w-4" aria-hidden="true" />
+          Cobrar
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -798,6 +855,9 @@ export default function MostradorPage() {
   const [shiftOpen, setShiftOpen] = useState(false)
   const scanRef = useRef(null)
   const [cameraOpen, setCameraOpen] = useState(false)
+  const [ticketSheetOpen, setTicketSheetOpen] = useState(false)
+  const searchRef = useRef(null)
+  const compact = useIsMobile(1024) // por debajo de lg: ticket en hoja + barra fija
   const [weightFor, setWeightFor] = useState(null) // producto a granel cuya cantidad se está pidiendo
 
   // Pistola lectora: el cursor vive siempre en «Escanear código». Con ratón/teclado se enfoca al
@@ -816,7 +876,6 @@ export default function MostradorPage() {
     document.addEventListener('keydown', onKey)
     return () => document.removeEventListener('keydown', onKey)
   }, [])
-  const ticketRef = useRef(null)
   const queryClient = useQueryClient()
   const { ensureTodayFx } = useFxGate()
   const online = useOnlineStatus()
@@ -911,7 +970,32 @@ export default function MostradorPage() {
   // reutiliza el mismo y la RPC no duplica la venta.
   const openCheckout = () => {
     if (lines.length === 0) return
+    setTicketSheetOpen(false)
     setCheckout({ uuid: crypto.randomUUID() })
+  }
+
+  // Atajos de escritorio. Se leen vía ref para no re-registrar el listener en cada render.
+  const shortcutRef = useRef(null)
+  shortcutRef.current = { openCheckout, hasLines: lines.length > 0 }
+  useEffect(() => {
+    const onKey = (e) => {
+      const action = posShortcut(e)
+      if (!action) return
+      // Con un diálogo abierto (cobro, peso, comprobante, cámara) no se actúa sobre la pantalla de debajo.
+      if (document.querySelector('[role="dialog"]')) return
+      e.preventDefault()
+      if (action === 'checkout') { if (shortcutRef.current.hasLines) shortcutRef.current.openCheckout() }
+      else if (action === 'search') searchRef.current?.focus()
+      else scanRef.current?.focus()
+    }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [])
+
+  // Enter en «Buscar producto»: si queda un solo resultado, lo añade (el flujo del teclado).
+  const submitSearch = () => {
+    if (filtered.length !== 1) return
+    if (addProduct(filtered[0])) setSearch('')
   }
 
   const confirmPayment = async ({ method, label, received, cross }) => {
@@ -1036,8 +1120,23 @@ export default function MostradorPage() {
 
   if (!isElite) return <EliteUpsell />
 
+  const ticketProps = {
+    lines,
+    totals,
+    onQty: setQty,
+    onWeight: setWeightFor,
+    onClear: clearTicket,
+    businessId,
+    customer,
+    onCustomer: setCustomer,
+    canPickCustomer: isOwner || hasPermission('finanzas.view'),
+    note,
+    onNote: setNote,
+    onCheckout: openCheckout,
+  }
+
   return (
-    <div className="space-y-4 animate-in fade-in duration-500">
+    <div className={`space-y-4 animate-in fade-in duration-500 ${compact && lines.length > 0 ? 'pb-20' : ''}`}>
       <div className="flex items-center justify-between gap-3">
         <h1 className="flex min-w-0 items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
           <div className="rounded-lg bg-primary/10 p-2">
@@ -1057,17 +1156,6 @@ export default function MostradorPage() {
             <span className="hidden sm:inline">Cierre de turno</span>
             <span className="sm:hidden">Turno</span>
           </Button>
-        {lines.length > 0 && (
-          <Button
-            type="button"
-            size="sm"
-            className="shrink-0 gap-1.5 lg:hidden"
-            onClick={() => ticketRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-          >
-            <Receipt className="h-4 w-4" aria-hidden="true" />
-            Ver ticket · {ticketItemCount(lines)}
-          </Button>
-        )}
         </div>
       </div>
 
@@ -1081,8 +1169,10 @@ export default function MostradorPage() {
             <div className="relative min-w-0">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input
+                ref={searchRef}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); submitSearch() } }}
                 placeholder="Buscar producto o categoría…"
                 className="h-11 pl-9 pr-9"
                 inputMode="search"
@@ -1164,23 +1254,28 @@ export default function MostradorPage() {
           )}
         </section>
 
-        {/* Ticket */}
-        <TicketPanel
-          panelRef={ticketRef}
+        {/* Ticket: lado a lado y fijo en escritorio (lg+); en móvil vive en la hoja de abajo. */}
+        {!compact && <TicketPanel {...ticketProps} />}
+      </div>
+
+      {compact && lines.length > 0 && (
+        <MobileTicketBar
           lines={lines}
           totals={totals}
-          onQty={setQty}
-          onWeight={setWeightFor}
-          onClear={clearTicket}
-          businessId={businessId}
-          customer={customer}
-          onCustomer={setCustomer}
-          canPickCustomer={isOwner || hasPermission('finanzas.view')}
-          note={note}
-          onNote={setNote}
+          online={online}
+          onOpenTicket={() => setTicketSheetOpen(true)}
           onCheckout={openCheckout}
         />
-      </div>
+      )}
+      {compact && (
+        <Sheet open={ticketSheetOpen && lines.length > 0} onOpenChange={setTicketSheetOpen}>
+          <SheetContent className="max-h-[90dvh] pb-[env(safe-area-inset-bottom,0px)]">
+            <SheetTitle className="sr-only">Ticket de venta</SheetTitle>
+            <SheetDescription className="sr-only">Revisa los productos, el cliente y la nota antes de cobrar.</SheetDescription>
+            <TicketPanel {...ticketProps} inSheet />
+          </SheetContent>
+        </Sheet>
+      )}
 
       <CheckoutDialog
         key={checkout?.uuid || 'closed'}
