@@ -287,7 +287,7 @@ function ReminderCard({
 /**
  * Aviso accionable NO bloqueante de pagos por registrar. Vive en el shell, así que
  * persiste entre rutas y deja operar la app mientras está a la vista.
- *  - Desktop: tarjetas flotantes abajo a la derecha (no tapan los botones principales).
+ *  - Desktop: tarjetas flotantes arriba a la derecha (la primera completa, el resto compactas).
  *  - Móvil: hoja inferior por encima del bottom nav.
  * Sin temporizador: solo se cierra con Registrar / Aplazar / Posponer. «Minimizar» lo
  * oculta y lo deja en la campana (sigue pendiente; no toca la base de datos).
@@ -333,8 +333,8 @@ export function RecurringReminderAlert({
         'pointer-events-none fixed z-50 flex flex-col gap-2 overflow-y-auto overscroll-contain',
         // Móvil: hoja inferior sobre el bottom nav, respetando el área segura.
         'inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] mx-auto max-h-[min(60dvh,32rem)] max-w-md',
-        // Desktop: abajo a la derecha (arriba están los botones principales y los toasts).
-        'lg:inset-x-auto lg:bottom-4 lg:right-4 lg:top-auto lg:mx-0 lg:max-h-[calc(100dvh-2rem)] lg:w-[22rem]',
+        // Desktop: arriba a la derecha (decisión de Roberto), con filas compactas para no tapar la pantalla.
+        'lg:inset-x-auto lg:bottom-auto lg:right-4 lg:top-4 lg:mx-0 lg:max-h-[calc(100dvh-2rem)] lg:w-[22rem]',
       ].join(' ')}
     >
       {shown.map((reminder) => (

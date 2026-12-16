@@ -295,17 +295,20 @@ export async function listDueReminderTemplates({ userId, businessId } = {}) {
 /** Crea el evento de recordatorio si no existe (idempotente). */
 export async function upsertReminderEvent({ userId, businessId, recurringId, dueDate } = {}) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
+  // UNIQUE (recurring_id, due_date): si el aviso ya existe no hay nada que crear. Con
+  // ignoreDuplicates (ON CONFLICT DO NOTHING) el servidor responde 201 en vez de 409, así
+  // la consola no se llena de errores falsos en cada carga.
   const { error } = await supabase
     .from('recurring_reminders')
-    .insert({
-      user_id: effectiveUserId,
-      recurring_id: recurringId,
-      due_date: dueDate,
-      state: 'pending',
-    })
-    .select('id')
-    .single()
-  // 23505 = unique_violation → ya existe, no es error
+    .upsert(
+      {
+        user_id: effectiveUserId,
+        recurring_id: recurringId,
+        due_date: dueDate,
+        state: 'pending',
+      },
+      { onConflict: 'recurring_id,due_date', ignoreDuplicates: true },
+    )
   if (error && error.code !== '23505') throw error
 }
 
