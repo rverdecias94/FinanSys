@@ -578,9 +578,7 @@ function SidebarLayoutContent() {
               // OJO: nada de `p-*` aquí. Un `sm:p-6` pisaba el padding inferior (23px en tablet
               // vertical) y la barra flotante tapaba el final de la pantalla. px/pt van aparte
               // y el colchón inferior (variable en index.css) solo existe donde hay barra (< lg).
-              // El padding superior crece si los recordatorios de pago (fijos, arriba a la derecha)
-              // ocuparían ese hueco: --reminders-clearance lo publica RecurringReminderAlert.
-              'flex-1 overflow-y-auto overflow-x-hidden px-4 pt-[max(1rem,calc(var(--reminders-clearance,0px)+0.75rem))] sm:px-6 sm:pt-[max(1.5rem,calc(var(--reminders-clearance,0px)+0.75rem))] lg:px-8 lg:pt-[max(2rem,calc(var(--reminders-clearance,0px)+0.75rem))]',
+              'flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8',
               hasOwnBottomBar
                 ? 'pb-[max(1rem,var(--bottom-own-bar-clearance))] lg:pb-8'
                 : 'pb-[max(1rem,var(--bottom-nav-clearance))] lg:pb-8',
