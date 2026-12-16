@@ -113,6 +113,17 @@ export default function Signup() {
     >
       <div className="space-y-5">
         <GoogleAuthButton mode="signup" />
+        <p className="-mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
+          Al continuar con Google aceptas los{' '}
+          <Link to="/terminos" className="font-medium underline-offset-2 hover:text-foreground hover:underline">
+            Términos
+          </Link>{' '}
+          y la{' '}
+          <Link to="/privacidad" className="font-medium underline-offset-2 hover:text-foreground hover:underline">
+            Política de privacidad
+          </Link>
+          .
+        </p>
         <AuthDivider label="o con tu correo" />
 
         <form className="space-y-5" onSubmit={handleSignup}>

@@ -278,6 +278,17 @@ export default function Login() {
     <AuthShell title="Iniciar sesión" subtitle="Accede a tu espacio de trabajo.">
       <div className="space-y-4">
         <GoogleAuthButton mode="login" />
+        <p className="-mt-2 text-center text-[11px] leading-relaxed text-muted-foreground">
+          Al continuar con Google aceptas los{' '}
+          <Link to="/terminos" className="font-medium underline-offset-2 hover:text-foreground hover:underline">
+            Términos
+          </Link>{' '}
+          y la{' '}
+          <Link to="/privacidad" className="font-medium underline-offset-2 hover:text-foreground hover:underline">
+            Política de privacidad
+          </Link>
+          .
+        </p>
         <AuthDivider label="o con tu correo" />
 
         <form className="space-y-3" onSubmit={handleLogin}>

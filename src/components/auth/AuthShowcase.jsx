@@ -24,7 +24,6 @@ const BALANCE = INCOME - EXPENSE
 const INCOME_ARC = Math.round((INCOME / (INCOME + EXPENSE)) * 100) - 1
 const EXPENSE_ARC = 100 - INCOME_ARC - 3
 
-const MODULES = ['Flujo de caja', 'Reportes', 'Inventario', 'Almacén', 'Roles', 'Ventas']
 const BARS = [38, 55, 44, 70, 62, 86, 74, 96, 68, 82]
 const WEEK = '4,40 46,33 88,37 130,24 172,29 214,14 256,19 296,6'
 const SALES = [
@@ -119,17 +118,9 @@ export function AuthShowcase() {
           <h2 className="gestia-auth-canvas__title mx-auto max-w-[24ch] text-balance font-semibold leading-[1.12] tracking-tight">
             Control total de tu flujo de caja, inventario y finanzas en tiempo real
           </h2>
-          <ul className="gestia-auth-canvas__modules mt-4 flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-sm opacity-80">
-            {MODULES.map((m, i) => (
-              <li key={m} className="flex items-center gap-2.5">
-                {i > 0 && <span className="h-1 w-1 rounded-full bg-current opacity-60" />}
-                {m}
-              </li>
-            ))}
-          </ul>
         </header>
 
-        <div className="gestia-auth-canvas__bento mt-8 grid grid-cols-5 gap-3">
+        <div className="gestia-auth-canvas__bento mt-9 grid grid-cols-5 gap-3">
           <Panel title="Caja del día" className="col-span-5 xl:col-span-3 xl:row-span-2" delay={0}>
             <div className="relative mx-auto w-full max-w-[17rem]">
               <svg viewBox="0 0 200 112" className="block w-full" fill="none">
