@@ -757,6 +757,51 @@ export function TransactionModal({
                   )}
                 />
 
+                <FormField
+                  control={form.control}
+                  name="status"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Estado</FormLabel>
+                      <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
+                        <FormControl>
+                          <SelectTrigger >
+                            <SelectValue />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          <SelectItem value="paid">Pagado</SelectItem>
+                          <SelectItem value="pending">{watchedValues.type === 'income' ? 'Por cobrar' : 'Por pagar'}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {watchedValues.status === 'pending' && (
+                  <FormField
+                    control={form.control}
+                    name="due_date"
+                    render={({ field }) => (
+                      <FormItem className="flex flex-col">
+                        <FormLabel>Fecha de vencimiento</FormLabel>
+                        <FormControl>
+                          <Calendar
+                            value={field.value}
+                            onChange={field.onChange}
+                            placeholder="Selecciona el vencimiento"
+                            className="h-11"
+                            options={{ maxDate: null }}
+                            disabled={effectiveReadonly}
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
                 {!effectiveReadonly && (
                   <Button
                     type="button"
@@ -766,7 +811,7 @@ export function TransactionModal({
                     aria-controls="movimiento-mas-opciones"
                     onClick={() => setShowMore((v) => !v)}
                   >
-                    <span>{showMore ? 'Menos opciones' : 'Más opciones'}<span className="ml-2 hidden font-normal text-xs text-muted-foreground sm:inline">método de pago, {taxLabel.toLowerCase()}, contacto, estado, notas, comprobantes</span></span>
+                    <span>{showMore ? 'Menos opciones' : 'Más opciones'}<span className="ml-2 hidden font-normal text-xs text-muted-foreground sm:inline">método de pago, {taxLabel.toLowerCase()}, contacto, notas, comprobantes</span></span>
                     <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${showMore ? 'rotate-180' : ''}`} />
                   </Button>
                 )}
@@ -863,7 +908,7 @@ export function TransactionModal({
                   </div>
                 )}
 
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4">
                   <FormField
                     control={form.control}
                     name="contact_id"
@@ -892,51 +937,7 @@ export function TransactionModal({
                     )}
                   />
 
-                  <FormField
-                    control={form.control}
-                    name="status"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Estado</FormLabel>
-                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
-                          <FormControl>
-                            <SelectTrigger >
-                              <SelectValue />
-                            </SelectTrigger>
-                          </FormControl>
-                          <SelectContent>
-                            <SelectItem value="paid">Pagado</SelectItem>
-                            <SelectItem value="pending">{watchedValues.type === 'income' ? 'Por cobrar' : 'Por pagar'}</SelectItem>
-                          </SelectContent>
-                        </Select>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
                 </div>
-
-                {watchedValues.status === 'pending' && (
-                  <FormField
-                    control={form.control}
-                    name="due_date"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-col">
-                        <FormLabel>Fecha de vencimiento</FormLabel>
-                        <FormControl>
-                          <Calendar
-                            value={field.value}
-                            onChange={field.onChange}
-                            placeholder="Selecciona el vencimiento"
-                            className="h-11"
-                            options={{ maxDate: null }}
-                            disabled={effectiveReadonly}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
 
                 <FormField
                   control={form.control}

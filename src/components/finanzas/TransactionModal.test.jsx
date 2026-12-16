@@ -128,7 +128,7 @@ describe('TransactionModal — período cerrado', () => {
 describe('TransactionModal — modo simple + «Más opciones»', () => {
   const currencies = [{ code: 'USD', is_default: true }]
 
-  it('en un alta muestra solo lo esencial y oculta método de pago, contacto, estado, notas y adjuntos', () => {
+  it('en un alta muestra solo lo esencial y muestra Estado y oculta método de pago, contacto, notas y adjuntos', () => {
     render(<TransactionModal {...baseProps} currencies={currencies} contacts={[{ id: 1, name: 'Ana' }]} />)
 
     expect(screen.getByText('Monto')).toBeInTheDocument()
@@ -136,7 +136,7 @@ describe('TransactionModal — modo simple + «Más opciones»', () => {
     expect(screen.getByText('Descripción')).toBeInTheDocument()
     expect(screen.queryByText('Método de Pago')).not.toBeInTheDocument()
     expect(screen.queryByText('Contacto (opcional)')).not.toBeInTheDocument()
-    expect(screen.queryByText('Estado')).not.toBeInTheDocument()
+    expect(screen.getByText('Estado')).toBeInTheDocument()
     expect(screen.queryByText('Notas Adicionales')).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Más opciones/ })).toHaveAttribute('aria-expanded', 'false')
   })
