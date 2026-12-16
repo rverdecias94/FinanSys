@@ -321,83 +321,43 @@ html.font-accessible {
   }
 }
 
-/* Auth: orbes suaves detrás del cristal (sin distraer). */
-@keyframes gestia-auth-orb {
-  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.9; }
-  50% { transform: translate3d(2%, -3%, 0) scale(1.06); opacity: 1; }
+/* Auth: muestra del producto (trama de puntos + un solo momento de movimiento). */
+.gestia-auth-showcase__dots {
+  background-image: radial-gradient(hsl(var(--primary) / 0.18) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse at center, transparent 30%, #000 100%);
 }
 
-.gestia-auth-shell__orb {
-  animation: gestia-auth-orb 14s ease-in-out infinite;
+@keyframes gestia-auth-bar {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
 }
 
-.gestia-auth-shell__orb--b {
-  animation-delay: -4s;
-  animation-duration: 18s;
-}
-
-.gestia-auth-shell__orb--c {
-  animation-delay: -8s;
-  animation-duration: 16s;
+.gestia-auth-bar {
+  transform-origin: bottom;
+  animation: gestia-auth-bar 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gestia-auth-shell__orb {
+  .gestia-auth-bar {
     animation: none;
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .gestia-auth-shell__glass {
-    background: hsl(var(--card) / 0.96) !important;
-    backdrop-filter: none !important;
-  }
-}
-
-/* Auth: compactar el contenido (no el aire exterior) en ventanas bajas. */
+/* Auth: compactar el contenido en ventanas bajas. */
 @media (max-height: 740px) {
-  .gestia-auth-shell__hero {
-    padding-top: 1.25rem;
-    padding-bottom: 1.25rem;
-  }
-
-  .gestia-auth-shell__hero-inner h2 {
-    font-size: 1.75rem;
-  }
-
-  .gestia-auth-shell__glass {
-    padding: 1rem 1.15rem;
-  }
-
   .gestia-auth-shell__body {
     gap: 0.85rem;
   }
 
-  .gestia-auth-shell__logo {
-    height: 2rem;
-  }
-
-  .gestia-auth-shell__legal {
-    padding-top: 0.6rem;
+  .gestia-auth-shell__panel {
+    padding-block: 1rem;
   }
 }
 
 @media (max-height: 640px) {
   .gestia-auth-shell__subtitle {
     display: none;
-  }
-
-  .gestia-auth-shell__hero-inner p {
-    display: none;
-  }
-
-  .gestia-auth-shell__brand {
-    gap: 0.35rem;
-  }
-
-  .gestia-auth-shell__stage {
-    padding-top: max(0.85rem, env(safe-area-inset-top, 0px)) !important;
-    padding-bottom: max(0.85rem, env(safe-area-inset-bottom, 0px)) !important;
   }
 }
 
