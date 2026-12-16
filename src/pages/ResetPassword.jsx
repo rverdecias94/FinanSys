@@ -1,9 +1,10 @@
+import { AuthShell } from '@/components/auth/AuthShell'
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '@/config/supabase'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Eye, EyeOff, Loader2, Check, X, ShieldCheck, ShieldAlert, Shield, Mail } from 'lucide-react'
+import { Eye, EyeOff, Loader2, Check, X, ShieldCheck, Mail } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { toast } from 'sonner'
 
@@ -134,24 +135,11 @@ export default function ResetPassword() {
 
   if (!tokenValid) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-        <div className="w-full max-w-md space-y-8 bg-card text-card-foreground p-8 sm:p-10 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border">
-
-          {/* Header Section */}
-          <div className="flex flex-col items-center space-y-4">
-            <div className="h-16 w-16 rounded-full bg-destructive/10 flex items-center justify-center mb-2">
-              <ShieldAlert className="h-8 w-8 text-destructive" />
-            </div>
-            <div className="text-center space-y-1">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                Enlace inválido
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                {error || 'El enlace de recuperación no es válido o ha expirado.'}
-              </p>
-            </div>
-          </div>
-
+      <AuthShell
+        title="Enlace inválido"
+        subtitle={error || 'El enlace de recuperación no es válido o ha expirado.'}
+      >
+        <div className="space-y-3">
           {/* Botones de acción */}
           <div className="space-y-3">
             <Button
@@ -171,29 +159,12 @@ export default function ResetPassword() {
             </Button>
           </div>
         </div>
-      </div>
+      </AuthShell>
     )
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8 bg-card text-card-foreground p-8 sm:p-10 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border">
-
-        {/* Header Section */}
-        <div className="flex flex-col items-center space-y-4">
-          <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-2">
-            <img src="/logo_ico.png" alt="Logo" className="h-10 w-10 object-contain" />
-          </div>
-          <div className="text-center space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Nueva contraseña
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Ingresa tu nueva contraseña segura
-            </p>
-          </div>
-        </div>
-
+    <AuthShell title="Nueva contraseña" subtitle="Ingresa tu nueva contraseña segura">
         {/* Form Section */}
         <form className="space-y-6" onSubmit={handleResetPassword}>
           {error && (
@@ -205,11 +176,12 @@ export default function ResetPassword() {
           <div className="space-y-4">
             {/* Nueva Contraseña */}
             <div className="space-y-2">
-              <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
+              <label htmlFor="reset-password" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
                 Nueva Contraseña
               </label>
               <div className="relative">
                 <Input
+                  id="reset-password"
                   type={showPassword ? "text" : "password"}
                   placeholder="••••••••"
                   value={password}
@@ -278,11 +250,12 @@ export default function ResetPassword() {
 
             {/* Confirmar Contraseña */}
             <div className="space-y-2">
-              <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
+              <label htmlFor="reset-confirm" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
                 Confirmar Nueva Contraseña
               </label>
               <div className="relative">
                 <Input
+                  id="reset-confirm"
                   type={showConfirmPassword ? "text" : "password"}
                   placeholder="••••••••"
                   value={confirmPassword}
@@ -337,7 +310,6 @@ export default function ResetPassword() {
             )}
           </Button>
         </form>
-      </div>
-    </div>
+    </AuthShell>
   )
 }

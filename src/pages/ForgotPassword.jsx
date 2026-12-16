@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Loader2, Mail, ArrowLeft } from 'lucide-react'
 import { toast } from 'sonner'
+import { AuthShell } from '@/components/auth/AuthShell'
 import { emailSchema, validateForm } from '@/utils/formSchemas'
 
 export default function ForgotPassword() {
@@ -53,24 +54,8 @@ export default function ForgotPassword() {
 
   if (emailSent) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-        <div className="w-full max-w-md space-y-8 bg-card text-card-foreground p-8 sm:p-10 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border">
-          
-          {/* Header Section */}
-          <div className="flex flex-col items-center space-y-4">
-            <div className="h-16 w-16 rounded-full bg-success/10 flex items-center justify-center mb-2">
-              <Mail className="h-8 w-8 text-success" />
-            </div>
-            <div className="text-center space-y-1">
-              <h1 className="text-2xl font-bold tracking-tight text-foreground">
-                Correo enviado
-              </h1>
-              <p className="text-sm text-muted-foreground">
-                Hemos enviado un enlace de recuperación a tu correo electrónico
-              </p>
-            </div>
-          </div>
-
+      <AuthShell title="Correo enviado" subtitle="Hemos enviado un enlace de recuperación a tu correo electrónico">
+        <div className="space-y-5">
           {/* Mensaje informativo */}
           <div className="p-4 rounded-lg bg-muted/50 border border-border text-muted-foreground text-sm">
             <p className="font-medium mb-2 text-foreground">¿No ves el correo?</p>
@@ -104,29 +89,15 @@ export default function ForgotPassword() {
             </Link>
           </div>
         </div>
-      </div>
+      </AuthShell>
     )
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-background px-4 py-12 sm:px-6 lg:px-8">
-      <div className="w-full max-w-md space-y-8 bg-card text-card-foreground p-8 sm:p-10 rounded-xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-border">
-
-        {/* Header Section */}
-        <div className="flex flex-col items-center space-y-4">
-          <div className="h-16 w-16 rounded-full bg-primary/10 flex items-center justify-center mb-2">
-            <img src="/logo_ico.png" alt="Logo" className="h-10 w-10 object-contain" />
-          </div>
-          <div className="text-center space-y-1">
-            <h1 className="text-2xl font-bold tracking-tight text-foreground">
-              Recuperar contraseña
-            </h1>
-            <p className="text-sm text-muted-foreground">
-              Ingresa tu correo electrónico y te enviaremos un enlace para restablecer tu contraseña
-            </p>
-          </div>
-        </div>
-
+    <AuthShell
+      title="Recuperar contraseña"
+      subtitle="Ingresa tu correo electrónico y te enviaremos un enlace para restablecer tu contraseña"
+    >
         {/* Form Section */}
         <form className="space-y-6" onSubmit={handlePasswordReset}>
           {error && (
@@ -137,10 +108,11 @@ export default function ForgotPassword() {
 
           <div className="space-y-4">
             <div className="space-y-2">
-              <label className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
+              <label htmlFor="forgot-email" className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70 text-foreground">
                 Correo Electrónico
               </label>
               <Input
+                id="forgot-email"
                 type="email"
                 placeholder="nombre@ejemplo.com"
                 value={email}
@@ -171,7 +143,7 @@ export default function ForgotPassword() {
             )}
           </Button>
 
-          <div className="text-center text-sm text-gray-500">
+          <div className="text-center text-sm text-muted-foreground">
             ¿Recuerdas tu contraseña?{' '}
             <Link
               to="/login"
@@ -181,7 +153,6 @@ export default function ForgotPassword() {
             </Link>
           </div>
         </form>
-      </div>
-    </div>
+    </AuthShell>
   )
 }
