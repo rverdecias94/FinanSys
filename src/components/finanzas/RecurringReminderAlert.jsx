@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { Bell, CalendarDays, ChevronDown, ChevronLeft, ChevronUp, Clock, X } from 'lucide-react'
@@ -305,7 +305,36 @@ export function RecurringReminderAlert({
   }, [])
 
   const visible = queue.filter((r) => !minimized.has(reminderViewKey(r)))
-  if (visible.length === 0) return null
+  const hasVisible = visible.length > 0
+
+  // Reserva sitio: publica en --reminders-clearance cuánto de la parte alta de <main> ocupan las
+  // tarjetas, y SidebarLayout sube con ello el padding superior para que no tapen botones.
+  const regionRef = useRef(null)
+  useEffect(() => {
+    const root = document.documentElement
+    if (!hasVisible) {
+      root.style.setProperty('--reminders-clearance', '0px')
+      return undefined
+    }
+    const measure = () => {
+      const region = regionRef.current
+      const main = document.querySelector('main')
+      if (!region || !main) return
+      const overlap = region.getBoundingClientRect().bottom - main.getBoundingClientRect().top
+      root.style.setProperty('--reminders-clearance', `${Math.max(0, Math.round(overlap))}px`)
+    }
+    measure()
+    const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null
+    if (observer && regionRef.current) observer.observe(regionRef.current)
+    window.addEventListener('resize', measure)
+    return () => {
+      observer?.disconnect()
+      window.removeEventListener('resize', measure)
+      root.style.setProperty('--reminders-clearance', '0px')
+    }
+  }, [hasVisible])
+
+  if (!hasVisible) return null
 
   const shown = visible.slice(0, MAX_STACKED_REMINDERS)
   const extra = visible.length - shown.length
@@ -319,6 +348,7 @@ export function RecurringReminderAlert({
 
   return (
     <div
+      ref={regionRef}
       role="region"
       aria-label="Recordatorios de pago"
       className={[
