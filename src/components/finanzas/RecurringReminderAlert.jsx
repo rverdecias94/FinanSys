@@ -289,6 +289,7 @@ function ReminderCard({
  * persiste entre rutas y deja operar la app mientras está a la vista.
  *  - Desktop: tarjetas flotantes arriba a la derecha (la primera completa, el resto compactas).
  *  - Tablet y móvil: la misma esquina (arriba a la derecha, bajo la cabecera), con menor ancho.
+ *  - Un aviso: tarjeta completa. Dos o más: filas compactas que se expanden de una en una.
  * Sin temporizador: solo se cierra con Registrar / Aplazar / Posponer. «Minimizar» lo
  * oculta y lo deja en la campana (sigue pendiente; no toca la base de datos).
  * Apila hasta MAX_STACKED_REMINDERS; el resto se resume en «+N más».
@@ -302,7 +303,8 @@ export function RecurringReminderAlert({
   onOpenCenter,
 }) {
   const [minimized, setMinimized] = useState(() => new Set())
-  // Solo una tarjeta va completa (la primera, o la que el usuario expande); las demás, en fila compacta.
+  // Con un solo aviso va completo. Con dos o más, todos arrancan en fila compacta y el usuario
+  // expande el que quiera (solo uno completo a la vez).
   const [expandedKey, setExpandedKey] = useState(null)
 
   // Tocar el aviso «Pago por registrar» en la campana vuelve a mostrar los minimizados.
@@ -318,9 +320,11 @@ export function RecurringReminderAlert({
   const shown = visible.slice(0, MAX_STACKED_REMINDERS)
   const extra = visible.length - shown.length
 
-  const activeKey = shown.some((r) => reminderViewKey(r) === expandedKey)
-    ? expandedKey
-    : reminderViewKey(shown[0])
+  const activeKey = shown.length === 1
+    ? reminderViewKey(shown[0])
+    : shown.some((r) => reminderViewKey(r) === expandedKey)
+      ? expandedKey
+      : null
 
   const minimize = (reminder) =>
     setMinimized((prev) => new Set(prev).add(reminderViewKey(reminder)))

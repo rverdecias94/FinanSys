@@ -107,12 +107,12 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     expect(screen.queryByRole('button', { name: 'Minimizar recordatorio' })).toBeNull()
   })
 
-  it('con varios avisos solo el primero va completo; los demás son filas compactas con «Registrar»', async () => {
+  it('con dos o más avisos todos arrancan compactos, cada uno con «Registrar» y «Ver opciones»', async () => {
     const user = userEvent.setup()
     const { handleRegister } = setup({ queue: [mk(1), mk(2), mk(3)] })
-    // Solo una tarjeta ofrece Aplazar / Posponer; las otras dos se expanden bajo demanda.
-    expect(screen.getAllByRole('button', { name: 'Aplazar recordatorio' })).toHaveLength(1)
-    expect(screen.getAllByRole('button', { name: 'Ver opciones del recordatorio' })).toHaveLength(2)
+    // Ninguna ofrece Aplazar / Posponer hasta que se expande.
+    expect(screen.queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Ver opciones del recordatorio' })).toHaveLength(3)
 
     // Registrar desde la fila compacta funciona igual.
     const compact = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
@@ -120,7 +120,15 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     expect(handleRegister).toHaveBeenCalledWith('r2', 't2')
   })
 
-  it('expandir una fila compacta la pasa a completa y compacta la anterior', async () => {
+  it('con un solo aviso va completo; si llegan más, pasa a fila compacta', () => {
+    const props = { handleRegister: vi.fn(), handleSnooze: vi.fn(), handlePostpone: vi.fn(), centerAvailable: true }
+    const { rerender } = render(<RecurringReminderAlert queue={[mk(1)]} {...props} />)
+    expect(screen.getByRole('button', { name: 'Aplazar recordatorio' })).toBeTruthy()
+    rerender(<RecurringReminderAlert queue={[mk(1), mk(2)]} {...props} />)
+    expect(screen.queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
+  })
+
+  it('expandir una fila compacta la pasa a completa y las demás siguen compactas', async () => {
     const user = userEvent.setup()
     setup({ queue: [mk(1), mk(2)] })
     const second = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
@@ -128,6 +136,7 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     expect(within(second).getByRole('button', { name: 'Aplazar recordatorio' })).toBeTruthy()
     const first = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 1' })
     expect(within(first).queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
+    expect(screen.getAllByRole('button', { name: 'Aplazar recordatorio' })).toHaveLength(1)
     expect(within(first).getByRole('button', { name: 'Ver opciones del recordatorio' })).toBeTruthy()
   })
 })
