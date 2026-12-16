@@ -805,13 +805,13 @@ export function TransactionModal({
                 {!effectiveReadonly && (
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="w-full justify-between px-3 text-sm font-medium text-muted-foreground hover:text-foreground"
+                    variant="outline"
+                    className="h-auto min-h-11 w-full justify-between px-3 py-2 text-left text-sm font-semibold text-foreground"
                     aria-expanded={showMore}
                     aria-controls="movimiento-mas-opciones"
                     onClick={() => setShowMore((v) => !v)}
                   >
-                    <span>{showMore ? 'Menos opciones' : 'Más opciones'}<span className="ml-2 hidden font-normal text-xs text-muted-foreground sm:inline">método de pago, {taxLabel.toLowerCase()}, contacto, notas, comprobantes</span></span>
+                    <span>{showMore ? 'Menos opciones' : 'Más opciones'}<span className="mt-0.5 block font-normal text-sm text-foreground/75">método de pago, {taxLabel.toLowerCase()}, contacto, notas, comprobantes</span></span>
                     <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${showMore ? 'rotate-180' : ''}`} />
                   </Button>
                 )}
@@ -845,9 +845,8 @@ export function TransactionModal({
                   <div className="flex justify-start">
                     <Button
                       type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="px-2 text-muted-foreground"
+                      variant="outline"
+                      className="min-h-11 text-sm font-medium text-foreground"
                       onClick={() => {
                         setShowTax(true)
                         if (!form.getValues('tax_rate') || form.getValues('tax_rate') === '0') {
