@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react'
 import { format, parseISO } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { Bell, CalendarDays, ChevronDown, ChevronLeft, Clock } from 'lucide-react'
+import { Bell, CalendarDays, ChevronDown, ChevronLeft, ChevronUp, Clock } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import {
@@ -42,8 +42,13 @@ function minSnoozeTime() {
 const backButtonClass =
   'inline-flex h-8 shrink-0 items-center gap-1 rounded-lg px-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground'
 
+const iconButtonClass =
+  'inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+
 function ReminderCard({
   reminder,
+  compact = false,
+  onExpand,
   canMinimize,
   onMinimize,
   handleRegister,
@@ -83,6 +88,59 @@ function ReminderCard({
   const onConfirmPostpone = () => {
     if (!postponeDate) return
     return run(() => handlePostpone(reminder.id, postponeDate))
+  }
+
+  // Fila compacta: lo justo para reconocer el pago y registrarlo de un toque.
+  // «Ver opciones» la expande (Aplazar / Posponer).
+  if (compact) {
+    return (
+      <section
+        role="group"
+        aria-label={`Recordatorio de pago: ${description}`}
+        className="pointer-events-auto flex w-full shrink-0 items-center gap-2 rounded-2xl border border-warning/40 bg-card p-2 pl-3 text-card-foreground shadow-lg motion-safe:animate-in motion-safe:fade-in-0"
+      >
+        <Bell className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-medium leading-tight">{description}</p>
+          <p className="truncate text-xs text-muted-foreground">
+            {amountText && <span className="font-semibold tabular-nums text-destructive">− {amountText}</span>}
+            {amountText && ' · '}Vencía el {formattedDue}
+          </p>
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          className="shrink-0"
+          disabled={loading}
+          aria-label="Registrar movimiento"
+          onClick={onRegister}
+        >
+          Registrar
+        </Button>
+        <button
+          type="button"
+          onClick={onExpand}
+          disabled={loading}
+          aria-label="Ver opciones del recordatorio"
+          title="Aplazar o posponer"
+          className={iconButtonClass}
+        >
+          <ChevronUp className="h-[18px] w-[18px]" aria-hidden="true" />
+        </button>
+        {canMinimize && (
+          <button
+            type="button"
+            onClick={onMinimize}
+            disabled={loading}
+            aria-label="Minimizar recordatorio"
+            title="Minimizar: queda en la campana"
+            className={iconButtonClass}
+          >
+            <ChevronDown className="h-[18px] w-[18px]" aria-hidden="true" />
+          </button>
+        )}
+      </section>
+    )
   }
 
   return (
@@ -244,6 +302,8 @@ export function RecurringReminderAlert({
   onOpenCenter,
 }) {
   const [minimized, setMinimized] = useState(() => new Set())
+  // Solo una tarjeta va completa (la primera, o la que el usuario expande); las demás, en fila compacta.
+  const [expandedKey, setExpandedKey] = useState(null)
 
   // Tocar el aviso «Pago por registrar» en la campana vuelve a mostrar los minimizados.
   useEffect(() => {
@@ -257,6 +317,10 @@ export function RecurringReminderAlert({
 
   const shown = visible.slice(0, MAX_STACKED_REMINDERS)
   const extra = visible.length - shown.length
+
+  const activeKey = shown.some((r) => reminderViewKey(r) === expandedKey)
+    ? expandedKey
+    : reminderViewKey(shown[0])
 
   const minimize = (reminder) =>
     setMinimized((prev) => new Set(prev).add(reminderViewKey(reminder)))
@@ -277,6 +341,8 @@ export function RecurringReminderAlert({
         <ReminderCard
           key={reminder.id}
           reminder={reminder}
+          compact={reminderViewKey(reminder) !== activeKey}
+          onExpand={() => setExpandedKey(reminderViewKey(reminder))}
           canMinimize={centerAvailable}
           onMinimize={() => minimize(reminder)}
           handleRegister={handleRegister}

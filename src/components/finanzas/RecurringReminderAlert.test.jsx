@@ -106,4 +106,28 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     setup({ centerAvailable: false })
     expect(screen.queryByRole('button', { name: 'Minimizar recordatorio' })).toBeNull()
   })
+
+  it('con varios avisos solo el primero va completo; los demás son filas compactas con «Registrar»', async () => {
+    const user = userEvent.setup()
+    const { handleRegister } = setup({ queue: [mk(1), mk(2), mk(3)] })
+    // Solo una tarjeta ofrece Aplazar / Posponer; las otras dos se expanden bajo demanda.
+    expect(screen.getAllByRole('button', { name: 'Aplazar recordatorio' })).toHaveLength(1)
+    expect(screen.getAllByRole('button', { name: 'Ver opciones del recordatorio' })).toHaveLength(2)
+
+    // Registrar desde la fila compacta funciona igual.
+    const compact = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
+    await user.click(within(compact).getByRole('button', { name: 'Registrar movimiento' }))
+    expect(handleRegister).toHaveBeenCalledWith('r2', 't2')
+  })
+
+  it('expandir una fila compacta la pasa a completa y compacta la anterior', async () => {
+    const user = userEvent.setup()
+    setup({ queue: [mk(1), mk(2)] })
+    const second = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
+    await user.click(within(second).getByRole('button', { name: 'Ver opciones del recordatorio' }))
+    expect(within(second).getByRole('button', { name: 'Aplazar recordatorio' })).toBeTruthy()
+    const first = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 1' })
+    expect(within(first).queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
+    expect(within(first).getByRole('button', { name: 'Ver opciones del recordatorio' })).toBeTruthy()
+  })
 })
