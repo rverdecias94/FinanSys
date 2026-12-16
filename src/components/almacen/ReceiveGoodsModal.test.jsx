@@ -32,6 +32,7 @@ async function submit() {
   render(<ReceiveGoodsModal open onOpenChange={() => {}} products={products} initialProductId={7} onSuccess={() => {}} />)
   const qty = screen.getAllByRole('spinbutton')[0]
   await userEvent.type(qty, '5')
+  await userEvent.type(screen.getAllByRole('spinbutton')[1], '10')
   await userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
 }
 
@@ -83,6 +84,7 @@ describe('ReceiveGoodsModal: presentación y producto nuevo', () => {
     await userEvent.click(screen.getByRole('button', { name: /Crear producto nuevo/ }))
     await userEvent.type(screen.getByPlaceholderText(/Nombre, ej/), 'Harina')
     await userEvent.type(screen.getByLabelText(/^Recibido/), '3')
+    await userEvent.type(screen.getByLabelText(/^Costo por/), '5')
     await userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
     await waitFor(() => expect(createWarehouseDocument).toHaveBeenCalled())
     expect(createProduct.mock.calls[0][0]).toMatchObject({ name: 'Harina', stock: 0, is_for_sale: false })
@@ -102,8 +104,70 @@ describe('ReceiveGoodsModal: presentación y producto nuevo', () => {
     await userEvent.type(screen.getByPlaceholderText(/Nombre, ej/), 'Sal')
     await userEvent.type(screen.getByLabelText(/Precio de venta por/), '300')
     await userEvent.type(screen.getByLabelText(/^Recibido/), '2')
+    await userEvent.type(screen.getByLabelText(/^Costo por/), '5')
     await userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
     await waitFor(() => expect(createProduct).toHaveBeenCalled())
     expect(createProduct.mock.calls[0][0]).toMatchObject({ currency: 'CUP', unit_price: 300, is_for_sale: true })
+  })
+})
+
+describe('ReceiveGoodsModal: campos obligatorios', () => {
+  beforeEach(() => {
+    createWarehouseDocument.mockReset().mockResolvedValue({ document_id: 1, doc_number: 'REC-1' })
+    getTodayFxSeal.mockReset().mockResolvedValue(400)
+    ensureTodayFx.mockReset().mockResolvedValue(true)
+  })
+  const open = () => render(<ReceiveGoodsModal open onOpenChange={() => {}} products={[{ id: 7, name: 'Refresco', stock: 0, stock_unit: 'unit', currency: 'CUP' }]} initialProductId={7} onSuccess={() => {}} />)
+  const send = () => userEvent.click(screen.getByRole('button', { name: /Registrar recepción/ }))
+
+  it('sin costo no registra y avisa en el campo; muestra la moneda del costo', async () => {
+    open()
+    expect(screen.getByLabelText(/^Costo por unidad \(CUP\)/)).toBeInTheDocument()
+    await userEvent.type(screen.getByLabelText(/^Recibido/), '4')
+    await send()
+    expect(await screen.findByText(/Indica el costo/)).toBeInTheDocument()
+    expect(createWarehouseDocument).not.toHaveBeenCalled()
+  })
+
+  it('costo 0 se rechaza salvo que se marque regalo o donación', async () => {
+    open()
+    await userEvent.type(screen.getByLabelText(/^Recibido/), '4')
+    await userEvent.type(screen.getByLabelText(/^Costo por/), '0')
+    await send()
+    expect(await screen.findByText(/marca «Es un regalo/)).toBeInTheDocument()
+    expect(createWarehouseDocument).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByLabelText(/Es un regalo o donación/))
+    await send()
+    await waitFor(() => expect(createWarehouseDocument).toHaveBeenCalled())
+    expect(createWarehouseDocument.mock.calls[0][0].lines[0]).toMatchObject({ qty: 4, unit_cost: 0 })
+  })
+
+  it('sin cantidad no registra', async () => {
+    open()
+    await userEvent.type(screen.getByLabelText(/^Costo por/), '5')
+    await send()
+    expect(await screen.findByText(/cantidad recibida debe ser mayor/)).toBeInTheDocument()
+    expect(createWarehouseDocument).not.toHaveBeenCalled()
+  })
+
+  it('documento y proveedor van juntos', async () => {
+    open()
+    await userEvent.type(screen.getByLabelText(/^Recibido/), '4')
+    await userEvent.type(screen.getByLabelText(/^Costo por/), '5')
+    await userEvent.type(screen.getByLabelText(/N\.º de factura/), 'F-1')
+    await send()
+    expect(await screen.findByText(/Indica el proveedor del documento/)).toBeInTheDocument()
+    expect(createWarehouseDocument).not.toHaveBeenCalled()
+    await userEvent.type(screen.getByLabelText(/^Proveedor/), 'Acme')
+    await send()
+    await waitFor(() => expect(createWarehouseDocument).toHaveBeenCalled())
+    expect(createWarehouseDocument.mock.calls[0][0]).toMatchObject({ partnerName: 'Acme', sourceRef: 'F-1' })
+  })
+
+  it('las observaciones están plegadas hasta abrir «Más opciones»', async () => {
+    open()
+    expect(screen.queryByLabelText(/Observaciones/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Más opciones/ }))
+    expect(screen.getByLabelText(/Observaciones/)).toBeInTheDocument()
   })
 })

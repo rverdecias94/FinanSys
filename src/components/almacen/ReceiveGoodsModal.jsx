@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckCircle2, FileDown, Plus, Trash2, WifiOff } from 'lucide-react'
+import { CheckCircle2, ChevronDown, FileDown, Plus, Trash2, WifiOff } from 'lucide-react'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -27,6 +27,7 @@ import { useBusiness } from '@/context/BusinessContext'
 import { useFxGate } from '@/context/FxGateContext'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { STOCK_UNITS, isPackagedUnit, stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
+import { validateReceiveHeader, validateReceiveLine } from '@/utils/receiveValidation'
 import { RECEIVE_HELP, SUPPLIER_DOC_TYPES, classifyDifference } from '@/utils/warehouseDocs'
 
 let lineSeq = 0
@@ -36,6 +37,8 @@ const newLine = () => ({
   qty: '',
   qty_documented: '',
   unit_cost: '',
+  // «Es un regalo o donación»: único caso en que se acepta costo 0.
+  gift: false,
   lot_text: '',
   // Producto nuevo creado desde aquí (alta mínima: nombre + unidad de venta + precio opcional).
   mode: 'existing',
@@ -57,6 +60,13 @@ const emptyHeader = {
   delivered_by_name: '',
   received_by_name: '',
   notes: '',
+}
+
+const Req = () => <span className="text-destructive" aria-hidden="true"> *</span>
+
+function FieldError({ id, msg }) {
+  if (!msg) return null
+  return <p id={id} role="alert" className="text-sm font-medium text-destructive">{msg}</p>
 }
 
 function DifferenceHint({ documented, received }) {
@@ -84,6 +94,8 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const [loading, setLoading] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [extras, setExtras] = useState(false)
+  const [tried, setTried] = useState(false)
+  const [showMore, setShowMore] = useState(false)
   const [purchaseUnits, setPurchaseUnits] = useState(false)
   const [header, setHeader] = useState(emptyHeader)
   const [lines, setLines] = useState(() => [newLine()])
@@ -119,6 +131,8 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   useEffect(() => {
     if (!open) return
     setHeader(emptyHeader)
+    setTried(false)
+    setShowMore(false)
     const first = initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()
     setLines([first])
     setResult(null)
@@ -147,6 +161,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
       .map((p) => ({ value: String(p.id), label: p.sku ? `${p.name} · ${p.sku}` : p.name }))
   }
 
+  const headerErr = tried ? validateReceiveHeader(header) : { partner: null, ref: null }
   const setLine = (key, patch) => setLines((ls) => ls.map((l) => (l.key === key ? { ...l, ...patch } : l)))
   const setH = (patch) => setHeader((h) => ({ ...h, ...patch }))
 
@@ -157,18 +172,18 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    const filled = lines.filter((l) => l.product_id || l.qty !== '' || l.new_name.trim())
+    setTried(true)
+    const filled = lines.filter((l) => l.product_id || l.qty !== '' || l.new_name.trim() || l.unit_cost !== '')
     if (!filled.length) {
-      notify.warning('Añade al menos un producto')
+      notify.warning('Añade al menos un producto con su cantidad')
       return
     }
+    const headerErr = validateReceiveHeader(header)
+    if (headerErr.partner || headerErr.ref) return
     for (const l of filled) {
-      if (l.mode === 'new') {
-        if (!l.new_name.trim()) { notify.warning('Escribe el nombre del producto nuevo'); return }
-        if (l.new_price !== '' && !(Number(l.new_price) >= 0)) { notify.warning('El precio de venta no es válido'); return }
-      } else if (!l.product_id) { notify.warning('Hay una línea sin producto'); return }
-      const q = Number(l.qty)
-      if (!Number.isFinite(q) || q <= 0) { notify.warning('La cantidad recibida debe ser mayor que cero'); return }
+      const err = validateReceiveLine(l)
+      if (err.product || err.qty || err.cost) return
+      if (l.new_price !== '' && !(Number(l.new_price) >= 0)) { notify.warning('El precio de venta no es válido'); return }
       if (l.pack_on && parseFactor(l.factor) == null) {
         notify.warning('Indica cuántas unidades trae cada presentación (mayor que cero)')
         return
@@ -217,7 +232,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
       const docLines = resolved.map((l) => {
         const conv = convertReceiptLine({
           qty: l.qty,
-          unitCost: l.unit_cost,
+          unitCost: l.gift ? 0 : l.unit_cost,
           qtyDocumented: l.qty_documented,
           factor: l.pack_on ? l.factor : null,
         })
@@ -320,13 +335,15 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
             <section className="space-y-3">
               <h3 className="text-sm font-semibold">Del proveedor</h3>
               <div className="grid gap-2">
-                <Label htmlFor="rcv-partner">Proveedor / origen</Label>
+                <Label htmlFor="rcv-partner">Proveedor / origen{header.source_ref.trim() && <Req />}</Label>
                 <Input
                   id="rcv-partner"
-                  
+                  aria-invalid={!!headerErr.partner}
+                  aria-describedby={headerErr.partner ? 'rcv-partner-err' : undefined}
                   value={header.partner_name}
                   onChange={(e) => setH({ partner_name: e.target.value })}
                 />
+                <FieldError id="rcv-partner-err" msg={headerErr.partner} />
               </div>
               <div className={extras ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid gap-3'}>
                 {extras && (
@@ -343,14 +360,16 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                   </div>
                 )}
                 <div className="grid gap-2">
-                  <Label htmlFor="rcv-ref">{extras ? 'Número' : 'N.º de factura o remisión'}</Label>
+                  <Label htmlFor="rcv-ref">{extras ? 'Número' : 'N.º de factura o remisión'}{header.partner_name.trim() && <Req />}</Label>
                   <Input
                     id="rcv-ref"
-                    
+                    aria-invalid={!!headerErr.ref}
+                    aria-describedby={headerErr.ref ? 'rcv-ref-err' : undefined}
                     placeholder="Ej: F-1234"
                     value={header.source_ref}
                     onChange={(e) => setH({ source_ref: e.target.value })}
                   />
+                  <FieldError id="rcv-ref-err" msg={headerErr.ref} />
                 </div>
               </div>
             </section>
@@ -367,6 +386,11 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                 const unit = packOn ? stockUnitPlural(l.pack_unit) : basePlural
                 const costUnit = packOn ? stockUnitShort(l.pack_unit) : (baseKnown ? stockUnitShort(baseUnit) : 'unidad')
                 const isLast = i === lines.length - 1
+                const touched = !!(l.product_id || l.qty !== '' || l.new_name.trim() || l.unit_cost !== '' || l.gift)
+                const lineErr = tried && (touched || lines.length === 1)
+                  ? validateReceiveLine(l)
+                  : { product: null, qty: null, cost: null }
+                const costCurrency = isNew ? (l.new_currency || defaultCurrency) : (p?.currency || '')
                 return (
                   <div
                     key={l.key}
@@ -377,12 +401,13 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                     <div className="flex items-end gap-2">
                       <div className="grid min-w-0 flex-1 gap-2">
                         <Label htmlFor={`${l.key}-name`}>
-                          {isNew ? 'Producto nuevo' : 'Producto'} {lines.length > 1 ? `#${i + 1}` : ''}
+                          {isNew ? 'Producto nuevo' : 'Producto'} {lines.length > 1 ? `#${i + 1}` : ''}<Req />
                         </Label>
                         {isNew ? (
                           <Input
                             id={`${l.key}-name`}
                             
+                            aria-invalid={!!lineErr.product}
                             placeholder="Nombre, ej. Azúcar blanca"
                             value={l.new_name}
                             onChange={(e) => setLine(l.key, { new_name: e.target.value })}
@@ -397,6 +422,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                             emptyText="Sin productos"
                           />
                         )}
+                        <FieldError id={`${l.key}-prod-err`} msg={lineErr.product} />
                       </div>
                       {lines.length > 1 && (
                         <Button
@@ -527,7 +553,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         </div>
                       )}
                       <div className="grid gap-2">
-                        <Label htmlFor={`${l.key}-qty`}>Recibido{unit ? ` (${unit})` : ''}</Label>
+                        <Label htmlFor={`${l.key}-qty`}>Recibido{unit ? ` (${unit})` : ''}<Req /></Label>
                         <Input
                           id={`${l.key}-qty`}
                           type="number"
@@ -535,12 +561,14 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                           step="any"
                           inputMode="decimal"
                           
+                          aria-invalid={!!lineErr.qty}
                           value={l.qty}
                           onChange={(e) => setLine(l.key, { qty: e.target.value })}
                         />
+                        <FieldError id={`${l.key}-qty-err`} msg={lineErr.qty} />
                       </div>
                       <div className="grid gap-2">
-                        <Label htmlFor={`${l.key}-cost`}>{`Costo por ${costUnit}`}</Label>
+                        <Label htmlFor={`${l.key}-cost`}>{`Costo por ${costUnit}${costCurrency ? ` (${costCurrency})` : ''}`}<Req /></Label>
                         <Input
                           id={`${l.key}-cost`}
                           type="number"
@@ -548,9 +576,13 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                           step="0.01"
                           inputMode="decimal"
                           
-                          value={l.unit_cost}
+                          aria-invalid={!!lineErr.cost}
+                          disabled={l.gift}
+                          value={l.gift ? '' : l.unit_cost}
+                          placeholder={l.gift ? '0 (regalo)' : undefined}
                           onChange={(e) => setLine(l.key, { unit_cost: e.target.value })}
                         />
+                        <FieldError id={`${l.key}-cost-err`} msg={lineErr.cost} />
                       </div>
                       <div className="grid gap-2">
                         <Label htmlFor={`${l.key}-lot`}>Lote (opcional)</Label>
@@ -562,6 +594,15 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                         />
                       </div>
                     </div>
+                    <label className="flex min-h-11 items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 accent-primary"
+                        checked={l.gift}
+                        onChange={(e) => setLine(l.key, { gift: e.target.checked, unit_cost: '' })}
+                      />
+                      Es un regalo o donación (costo 0)
+                    </label>
                     {packOn && describeConversion({ qty: l.qty, factor: l.factor, packPlural: unit, basePlural }) && (
                       <p className="rounded-lg bg-primary/10 px-3 py-2 text-sm font-medium" data-testid="receive-conversion">
                         {describeConversion({ qty: l.qty, factor: l.factor, packPlural: unit, basePlural })}
@@ -579,9 +620,23 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
               </Button>
             </section>
 
-            {extras && (
-              <section className="space-y-3">
-                <h3 className="text-sm font-semibold">Entrega y recepción <span className="font-normal text-muted-foreground">(opcional, sale en el informe)</span></h3>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 w-full justify-between px-3 py-2 text-left text-sm font-semibold text-foreground"
+              aria-expanded={showMore}
+              aria-controls="recibir-mas-opciones"
+              onClick={() => setShowMore((v) => !v)}
+            >
+              <span>{showMore ? 'Menos opciones' : 'Más opciones'}<span className="mt-0.5 block font-normal text-sm text-foreground/75">{extras ? 'transportista, quien entrega y recibe, observaciones' : 'observaciones'}</span></span>
+              <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+            </Button>
+
+            {showMore && (
+              <div id="recibir-mas-opciones" className="space-y-5">
+                {extras && (
+<section className="space-y-3">
+                <h3 className="text-sm font-semibold">Entrega y recepción</h3>
                 <div className="grid gap-2">
                   <Label htmlFor="rcv-carrier">Transportista</Label>
                   <Input id="rcv-carrier"  value={header.carrier_name} onChange={(e) => setH({ carrier_name: e.target.value })} />
@@ -597,12 +652,13 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                   </div>
                 </div>
               </section>
+                )}
+                <div className="grid gap-2">
+                  <Label htmlFor="rcv-notes">Observaciones</Label>
+                  <Input id="rcv-notes" value={header.notes} onChange={(e) => setH({ notes: e.target.value })} />
+                </div>
+              </div>
             )}
-
-            <div className="grid gap-2">
-              <Label htmlFor="rcv-notes">Observaciones</Label>
-              <Input id="rcv-notes"  value={header.notes} onChange={(e) => setH({ notes: e.target.value })} />
-            </div>
 
             <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
               <Button type="button" variant="outline"  onClick={() => onOpenChange(false)}>
