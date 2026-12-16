@@ -407,7 +407,7 @@ export function RecurringModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3">
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
               <FormField
                 control={form.control}
                 name="next_run"
@@ -428,92 +428,92 @@ export function RecurringModal({
                   </FormItem>
                 )}
               />
+              <FormField
+                control={form.control}
+                name="status"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Al anotarlo, ¿queda pagado?</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="paid">Sí, ya pagado / cobrado</SelectItem>
+                        <SelectItem value="pending">No, queda pendiente</SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
             </div>
 
-            <FormField
-              control={form.control}
-              name="status"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Al anotarlo, ¿queda pagado?</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger>
-                        <SelectValue />
-                      </SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      <SelectItem value="paid">Sí, ya pagado / cobrado</SelectItem>
-                      <SelectItem value="pending">No, queda pendiente</SelectItem>
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
+            <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
+              {(payrollPreset || contacts?.length > 0) && (
+                <FormField
+                  control={form.control}
+                  name="contact_id"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>
+                        {payrollPreset ? <>Empleado <span className="text-destructive" aria-hidden="true">*</span></> : 'Contacto (opcional)'}
+                      </FormLabel>
+                      <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
+                        <FormControl>
+                          <SelectTrigger >
+                            <SelectValue placeholder={payrollPreset ? 'Elige empleado' : 'Opcional'} />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {!payrollPreset && <SelectItem value="__none">Sin contacto</SelectItem>}
+                          {contactOptions.map((c) => (
+                            <SelectItem key={c.id} value={String(c.id)}>
+                              {c.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {payrollPreset && contactOptions.length === 0 && (
+                        <FormDescription>
+                          No se encontró el empleado. Vuelve a Plantilla y Nómina y recarga la lista.
+                        </FormDescription>
+                      )}
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
               )}
-            />
 
-            {(payrollPreset || contacts?.length > 0) && (
-              <FormField
-                control={form.control}
-                name="contact_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>
-                      {payrollPreset ? <>Empleado <span className="text-destructive" aria-hidden="true">*</span></> : 'Contacto (opcional)'}
-                    </FormLabel>
-                    <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
-                      <FormControl>
-                        <SelectTrigger >
-                          <SelectValue placeholder={payrollPreset ? 'Elige empleado' : 'Opcional'} />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {!payrollPreset && <SelectItem value="__none">Sin contacto</SelectItem>}
-                        {contactOptions.map((c) => (
-                          <SelectItem key={c.id} value={String(c.id)}>
-                            {c.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {payrollPreset && contactOptions.length === 0 && (
-                      <FormDescription>
-                        No se encontró el empleado. Vuelve a Plantilla y Nómina y recarga la lista.
-                      </FormDescription>
-                    )}
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
-            {accountsForCurrency.length > 0 && (
-              <FormField
-                control={form.control}
-                name="account_id"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Cuenta / caja <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
-                    <Select value={field.value || ''} onValueChange={field.onChange}>
-                      <FormControl>
-                        <SelectTrigger >
-                          <SelectValue placeholder="Elige la caja" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        {accountsForCurrency.map((a) => (
-                          <SelectItem key={a.id} value={String(a.id)}>
-                            {a.name}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
+              {accountsForCurrency.length > 0 && (
+                <FormField
+                  control={form.control}
+                  name="account_id"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Cuenta / caja <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
+                      <Select value={field.value || ''} onValueChange={field.onChange}>
+                        <FormControl>
+                          <SelectTrigger >
+                            <SelectValue placeholder="Elige la caja" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {accountsForCurrency.map((a) => (
+                            <SelectItem key={a.id} value={String(a.id)}>
+                              {a.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+              )}
+            </div>
 
             <Button
               type="button"
