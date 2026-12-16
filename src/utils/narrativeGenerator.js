@@ -520,30 +520,44 @@ export const generateWarehouseReport = (movements, dateFilter) => {
 /**
  * Analyzes inventory to generate a structured inventory report
  */
+export const DOMAIN_REPORT_LABELS = {
+  merchandise: 'Mercancía / listas',
+  supplies: 'Suministros',
+  fixed_asset: 'Activos y equipos',
+  tool: 'Herramientas',
+  custom: 'Personalizado'
+};
+
 export const generateInventoryReport = (inventorySummary, dateFilter) => {
   const reportDate = format(new Date(), 'dd/MM/yyyy');
   const sections = [];
 
   const totalItems = inventorySummary.reduce((sum, area) => sum + (area.itemsCount || 0), 0);
+  const domainLabel = (area) => DOMAIN_REPORT_LABELS[area.domain_type] || DOMAIN_REPORT_LABELS.custom;
 
   // Metadata
   const metadata = [
     { label: "Período", value: dateFilter?.label },
     { label: "Fecha de emisión", value: reportDate },
-    { label: "Total de ítems", value: totalItems.toString() }
+    { label: "Total de ítems", value: totalItems.toString() },
+    { label: "Áreas", value: String(inventorySummary.length) }
   ];
 
   // Section 1: Summary
   const sortedAreas = [...inventorySummary].sort((a, b) => (b.itemsCount || 0) - (a.itemsCount || 0));
   const topArea = sortedAreas[0];
   const emptyAreas = inventorySummary.filter(a => !((a.itemsCount || 0) > 0)).length;
-  let inventorySummaryText = `El inventario se distribuye en ${inventorySummary.length} áreas operativas, con un total de ${totalItems} ítems registrados. `;
+  const assetAreas = inventorySummary.filter(a => a.domain_type === 'fixed_asset' || a.domain_type === 'tool').length;
+  const stockAreas = inventorySummary.filter(a => a.domain_type === 'merchandise' || a.domain_type === 'supplies').length;
+
+  let inventorySummaryText = `El Inventario dinámico se organiza en ${inventorySummary.length} áreas (${assetAreas} de activos/herramientas y ${stockAreas} de suministros o listas), con ${totalItems} fichas registradas. `;
+  inventorySummaryText += 'No sustituye al Almacén de venta: aquí se controlan equipos, suministros internos y listas a medida. ';
   if (topArea && totalItems > 0) {
     const share = ((topArea.itemsCount || 0) / totalItems) * 100;
-    inventorySummaryText += `El área "${topArea.name}" concentra la mayor parte de las existencias (${topArea.itemsCount} ítems, ${share.toFixed(0)}% del total), lo que la convierte en el foco principal de control de existencias.`;
+    inventorySummaryText += `El área "${topArea.name}" (${domainLabel(topArea)}) concentra ${topArea.itemsCount} ítems (${share.toFixed(0)}% del total).`;
   }
   if (emptyAreas > 0) {
-    inventorySummaryText += ` ${emptyAreas === 1 ? '1 área no registró' : `${emptyAreas} áreas no registraron`} ítems en el período, susceptible${emptyAreas === 1 ? '' : 's'} de revisión o consolidación.`;
+    inventorySummaryText += ` ${emptyAreas === 1 ? '1 área no registró' : `${emptyAreas} áreas no registraron`} ítems en el período.`;
   }
 
   sections.push({
@@ -551,25 +565,23 @@ export const generateInventoryReport = (inventorySummary, dateFilter) => {
     content: inventorySummaryText
   });
 
-  // Section 2: Area Breakdown Table — participación (% del total) en lugar del icono
-  // (un dato decorativo sin valor analítico). Cierra con una fila de Total que cuadra al 100%.
   const areaRows = sortedAreas.map(area => {
     const count = area.itemsCount || 0;
     const share = totalItems > 0 ? (count / totalItems) * 100 : 0;
-    return [area.name, count.toString(), `${share.toFixed(1)}%`];
+    return [area.name, domainLabel(area), count.toString(), `${share.toFixed(1)}%`];
   });
-  areaRows.push(['Total', totalItems.toString(), totalItems > 0 ? '100.0%' : '0.0%']);
+  areaRows.push(['Total', '—', totalItems.toString(), totalItems > 0 ? '100.0%' : '0.0%']);
 
   sections.push({
     title: "2. Desglose por Área",
     type: "table",
-    headers: ["Área", "Ítems registrados", "Participación"],
+    headers: ["Área", "Tipo", "Ítems registrados", "Participación"],
     rows: areaRows,
-    notes: "La participación es el porcentaje de los ítems registrados que concentra cada área en el período; ayuda a identificar dónde se acumula el inventario y a priorizar su control."
+    notes: "Tipo indica la plantilla GESTIA del área (activos, suministros, etc.). La mercancía para venta con costo se reporta en Almacén."
   });
 
   return {
-    title: "Informe de Inventario (Existencias)",
+    title: "Informe de Inventario (áreas y activos)",
     metadata,
     sections
   };

@@ -1,5 +1,6 @@
 import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { DOMAIN_REPORT_LABELS } from '@/utils/narrativeGenerator'
 import { format } from 'date-fns'
 import {
   ArrowDownCircle,
@@ -332,13 +333,7 @@ const Reportes = () => {
   }
 
   const exportInventario = async (type) => {
-    const domainLabel = {
-      merchandise: 'Mercancía / listas',
-      supplies: 'Suministros',
-      fixed_asset: 'Activos y equipos',
-      tool: 'Herramientas',
-      custom: 'Personalizado'
-    }
+    const domainLabel = DOMAIN_REPORT_LABELS
     const summary = await fetchInventorySummaryForExport()
     const totalItems = summary.reduce((sum, a) => sum + (a.itemsCount || 0), 0)
     const data = summary

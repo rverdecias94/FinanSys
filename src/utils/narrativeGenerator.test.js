@@ -46,12 +46,11 @@ describe('narrativeGenerator — generateInventoryReport (desglose por área)', 
     { id: '3', name: 'Bodega', icon: '🏭', itemsCount: 0 }
   ]
 
-  it('el desglose usa Participación y ya no la columna del icono', () => {
+  it('el desglose usa Tipo + Participación y ya no la columna del icono', () => {
     const report = generateInventoryReport(summary, dateFilter)
     const table = report.sections.find(s => s.type === 'table')
-    expect(table.headers).toEqual(['Área', 'Ítems registrados', 'Participación'])
+    expect(table.headers).toEqual(['Área', 'Tipo', 'Ítems registrados', 'Participación'])
     expect(table.headers).not.toContain('Icono Ref.')
-    // ninguna celda arrastra el emoji del icono
     const flat = table.rows.flat().join(' ')
     expect(flat).not.toMatch(/📦|🏪|🏭/)
   })
@@ -59,11 +58,11 @@ describe('narrativeGenerator — generateInventoryReport (desglose por área)', 
   it('calcula la participación por área (orden desc) y cierra con Total al 100%', () => {
     const report = generateInventoryReport(summary, dateFilter)
     const table = report.sections.find(s => s.type === 'table')
-    expect(table.rows[0]).toEqual(['Almacén Central', '30', '75.0%'])
-    expect(table.rows[1]).toEqual(['Tienda', '10', '25.0%'])
-    expect(table.rows[2]).toEqual(['Bodega', '0', '0.0%'])
+    expect(table.rows[0]).toEqual(['Almacén Central', 'Personalizado', '30', '75.0%'])
+    expect(table.rows[1]).toEqual(['Tienda', 'Personalizado', '10', '25.0%'])
+    expect(table.rows[2]).toEqual(['Bodega', 'Personalizado', '0', '0.0%'])
     const total = table.rows[table.rows.length - 1]
-    expect(total).toEqual(['Total', '40', '100.0%'])
+    expect(total).toEqual(['Total', '—', '40', '100.0%'])
   })
 
   it('menciona en el resumen las áreas sin ítems', () => {
@@ -75,7 +74,7 @@ describe('narrativeGenerator — generateInventoryReport (desglose por área)', 
   it('no se rompe con inventario vacío (Total 0, 0.0%)', () => {
     const report = generateInventoryReport([], dateFilter)
     const table = report.sections.find(s => s.type === 'table')
-    expect(table.rows[table.rows.length - 1]).toEqual(['Total', '0', '0.0%'])
+    expect(table.rows[table.rows.length - 1]).toEqual(['Total', '—', '0', '0.0%'])
   })
 })
 
@@ -92,5 +91,21 @@ describe('narrativeGenerator — generateGlobalReport (informe integrado)', () =
 
     const invTable = report.sections.find(s => s.type === 'table' && (s.headers || []).includes('Participación'))
     expect(invTable).toBeTruthy()
+  })
+})
+
+describe('narrativeGenerator — generateInventoryReport (tipo de área)', () => {
+  const dateFilter = { label: 'Este mes' }
+
+  it('etiqueta cada área según su domain_type y resume activos frente a suministros', () => {
+    const report = generateInventoryReport([
+      { id: '1', name: 'Equipos', domain_type: 'fixed_asset', itemsCount: 6 },
+      { id: '2', name: 'Cocina', domain_type: 'supplies', itemsCount: 4 },
+    ], dateFilter)
+    const table = report.sections.find(s => s.type === 'table')
+    expect(table.rows[0].slice(0, 2)).toEqual(['Equipos', 'Activos y equipos'])
+    expect(table.rows[1].slice(0, 2)).toEqual(['Cocina', 'Suministros'])
+    expect(report.sections[0].content).toContain('1 de activos/herramientas y 1 de suministros o listas')
+    expect(report.sections[0].content).toContain('No sustituye al Almacén')
   })
 })
