@@ -323,9 +323,27 @@ html.font-accessible {
 
 /* Auth: muestra del producto (trama de puntos + un solo momento de movimiento). */
 .gestia-auth-showcase__dots {
-  background-image: radial-gradient(hsl(var(--primary) / 0.18) 1px, transparent 1px);
-  background-size: 22px 22px;
-  mask-image: radial-gradient(ellipse at center, transparent 30%, #000 100%);
+  background-image: radial-gradient(hsl(var(--primary-foreground) / 0.16) 1.2px, transparent 1.2px);
+  background-size: 24px 24px;
+  mask-image: radial-gradient(ellipse at center, transparent 25%, #000 100%);
+}
+
+@keyframes gestia-auth-pop {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.gestia-auth-pop {
+  animation: gestia-auth-pop 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Ventanas bajas: quitar lo secundario del panel. */
+@media (max-height: 760px) {
+  .gestia-auth-showcase__moves { display: none; }
+}
+@media (max-height: 620px) {
+  .gestia-auth-showcase__float,
+  .gestia-auth-showcase__chart { display: none; }
 }
 
 @keyframes gestia-auth-bar {
@@ -339,7 +357,8 @@ html.font-accessible {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gestia-auth-bar {
+  .gestia-auth-bar,
+  .gestia-auth-pop {
     animation: none;
   }
 }
