@@ -334,6 +334,10 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
             <section className="space-y-3">
               <h3 className="text-sm font-semibold">Del proveedor</h3>
+              {/* Proveedor, documento y número en una fila (3 columnas desde 768 px; 2 en tablet pequeña). */}
+              <div className={extras
+                ? 'grid grid-cols-1 items-start gap-3 sm:grid-cols-2 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,1fr)]'
+                : 'grid grid-cols-1 items-start gap-3 sm:grid-cols-2'}>
               <div className="grid gap-2">
                 <Label htmlFor="rcv-partner">Proveedor / origen{header.source_ref.trim() && <Req />}</Label>
                 <Input
@@ -345,7 +349,6 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                 />
                 <FieldError id="rcv-partner-err" msg={headerErr.partner} />
               </div>
-              <div className={extras ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : 'grid gap-3'}>
                 {extras && (
                   <div className="grid gap-2">
                     <Label>Documento que ampara</Label>

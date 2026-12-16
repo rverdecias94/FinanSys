@@ -210,14 +210,15 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
             </div>
           </div>
 
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-address">Dirección</Label>
-            <Input id="emp-address"  value={form.address} onChange={setField('address')} disabled={readOnly} placeholder="Opcional" />
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor="emp-bank">Cuenta para pago (tarjeta / banco)</Label>
-            <Input id="emp-bank"  value={form.bankAccount} onChange={setField('bankAccount')} disabled={readOnly} placeholder="Opcional" />
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid gap-1.5">
+              <Label htmlFor="emp-address">Dirección</Label>
+              <Input id="emp-address"  value={form.address} onChange={setField('address')} disabled={readOnly} placeholder="Opcional" />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="emp-bank">Cuenta para pago (tarjeta / banco)</Label>
+              <Input id="emp-bank"  value={form.bankAccount} onChange={setField('bankAccount')} disabled={readOnly} placeholder="Opcional" />
+            </div>
           </div>
 
           <div className="grid gap-1.5">
