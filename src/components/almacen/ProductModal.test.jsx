@@ -45,7 +45,7 @@ describe('ProductModal: producto nuevo', () => {
   it('al guardar crea el producto con stock 0 y entrega el producto creado', async () => {
     createProduct.mockResolvedValue({ id: 77, name: 'Café' })
     const { onSuccess } = setup()
-    await userEvent.type(screen.getByLabelText('Nombre'), 'Café')
+    await userEvent.type(screen.getByLabelText(/^Nombre/), 'Café')
     await userEvent.type(screen.getAllByRole('spinbutton')[0], '10') // precio
     await userEvent.click(screen.getByRole('button', { name: /guardar|crear/i }))
     await waitFor(() => expect(createProduct).toHaveBeenCalled())
@@ -60,10 +60,12 @@ describe('ProductModal: producto a granel (kg)', () => {
     stock_unit: 'kg', units_per_box: null, stock: '12.500', min_stock: 2.5, sale_quota: null,
   }
   const minStockInput = () => document.getElementById('min-stock')
+  const openMore = () => userEvent.click(screen.getByRole('button', { name: /Más opciones/i }))
 
   it('no pide «unidades por…» y deja un stock mínimo con decimales', async () => {
     setup({ product: kgProduct })
     expect(screen.queryByText(/Unidades por/i)).not.toBeInTheDocument()
+    await openMore()
     expect(minStockInput()).toHaveAttribute('step', 'any')
     await userEvent.click(screen.getByRole('button', { name: /guardar|actualizar/i }))
     expect(screen.queryByText(/número entero/i)).not.toBeInTheDocument()
@@ -71,6 +73,7 @@ describe('ProductModal: producto a granel (kg)', () => {
 
   it('en una unidad que no es medida el mínimo sigue siendo entero', async () => {
     setup({ product: { ...kgProduct, stock_unit: 'box', units_per_box: 24, stock: 10 } })
+    await openMore()
     expect(minStockInput()).not.toHaveAttribute('step', 'any')
     await userEvent.click(screen.getByRole('button', { name: /guardar|actualizar/i }))
     expect(await screen.findByText(/número entero/i)).toBeInTheDocument()
@@ -90,5 +93,48 @@ describe('ProductModal: unidad bloqueada con existencias', () => {
   it('sin stock ni costo sí se puede cambiar', () => {
     setup({ product: { ...base, stock: 0, avg_cost: 0 } })
     expect(screen.getByRole('combobox', { name: /Se cuenta y se vende por/i })).not.toBeDisabled()
+  })
+})
+
+describe('ProductModal: campos obligatorios según el caso', () => {
+  beforeEach(() => { createProduct.mockReset() })
+  const stars = (label) => label.querySelector('span[aria-hidden="true"]')
+
+  it('marca con asterisco nombre, unidad, moneda y precio (a la venta)', () => {
+    setup()
+    expect(stars(screen.getByText(/^Nombre/))).toHaveTextContent('*')
+    expect(stars(document.querySelector('label[for="stock-unit"]'))).toHaveTextContent('*')
+    expect(stars(document.querySelector('label[for="product-currency"]'))).toHaveTextContent('*')
+    expect(stars(document.querySelector('label[for="product-price"]'))).toHaveTextContent('*')
+  })
+
+  it('pide el precio solo si el producto se vende al cliente', async () => {
+    setup()
+    await userEvent.type(screen.getByLabelText(/^Nombre/), 'Café')
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    expect(await screen.findByText(/Indica el precio de venta/i)).toBeInTheDocument()
+    expect(createProduct).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('switch'))
+    expect(document.querySelector('label[for="product-price"] span[aria-hidden="true"]')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /guardar/i }))
+    await waitFor(() => expect(createProduct).toHaveBeenCalled())
+    expect(createProduct.mock.calls[0][0].unit_price).toBe(0)
+  })
+
+  it('«Unidades por…» es obligatorio solo en unidades empaquetadas', async () => {
+    setup({ product: { id: 9, name: 'Refresco', category: '', unit_price: 10, currency: 'USD', is_for_sale: true,
+      stock_unit: 'box', units_per_box: null, stock: 0, avg_cost: 0, min_stock: 1, sale_quota: null } })
+    expect(document.querySelector('label[for="units-per-box"] span[aria-hidden="true"]')).toHaveTextContent('*')
+    await userEvent.click(screen.getByRole('button', { name: /guardar|actualizar/i }))
+    expect(await screen.findByText(/Indica cuántas piezas trae/i)).toBeInTheDocument()
+  })
+
+  it('categoría, códigos y cupo van plegados en «Más opciones»', async () => {
+    setup()
+    expect(screen.queryByText('Categoría')).not.toBeInTheDocument()
+    expect(document.getElementById('sale-quota')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: /Más opciones/i }))
+    expect(screen.getByText('Categoría')).toBeInTheDocument()
+    expect(document.getElementById('sale-quota')).not.toBeNull()
   })
 })

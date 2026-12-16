@@ -37,14 +37,26 @@ const nonNegativeQty = z.string().trim()
   .refine((v) => /^\d{1,9}(\.\d{1,3})?$/.test(v), 'Debe ser un número ≥ 0 (hasta 3 decimales)')
 
 // --- Producto (almacén) ---
+// Criterio Odoo: solo lo imprescindible es obligatorio (nombre, unidad y moneda, que ya traen valor
+// por defecto). El precio solo se exige si el producto se vende al cliente y «Unidades por…» solo
+// si la unidad es empaquetada. Mínimo, máximo y cupo son opcionales; el costo se fija al recibir.
 // `fractional` = el producto se cuenta en una medida (kg, lb, litro): stock y mínimo admiten decimales.
-export const productSchemaFor = (fractional = false) => z.object({
+// `opts.forSale` = «Se vende al cliente» activo (precio obligatorio). `opts.packaged` = caja, saco, guacal…
+export const productSchemaFor = (fractional = false, { forSale = true, packaged = false } = {}) => z.object({
   name: requiredName,
   category: z.string().trim().max(60, 'Máximo 60 caracteres').optional(),
-  unit_price: moneyString,
+  unit_price: forSale
+    ? z.string().trim().min(1, 'Indica el precio de venta').pipe(moneyString)
+    : z.string().trim().refine((v) => v === '' || /^\d{1,12}(\.\d{1,2})?$/.test(v), 'Ingresa un valor válido (ej: 1500.50)'),
   currency: z.string().min(1, 'Selecciona una moneda'),
+  units_per_box: z.string().trim().optional(),
   stock: fractional ? nonNegativeQty : nonNegativeInt,
-  min_stock: fractional ? nonNegativeQty : nonNegativeInt,
+  // Opcional: vacío = sin aviso de mínimo.
+  min_stock: (fractional ? nonNegativeQty : nonNegativeInt).or(z.literal('')),
+}).superRefine((d, ctx) => {
+  if (packaged && !(/^\d{1,9}$/.test(d.units_per_box ?? '') && Number(d.units_per_box) >= 1)) {
+    ctx.addIssue({ code: 'custom', path: ['units_per_box'], message: 'Indica cuántas piezas trae (1 o más)' })
+  }
 })
 export const productSchema = productSchemaFor(false)
 
@@ -71,8 +83,11 @@ const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 // --- Contacto (cliente/proveedor) ---
 export const contactSchema = z.object({
-  name: requiredName,
-  kind: z.enum(['cliente', 'proveedor', 'ambos', 'empleado']),
+  name: z.string().trim()
+    .min(1, 'Escribe el nombre del contacto')
+    .min(2, 'El nombre es muy corto (mínimo 2 letras)')
+    .max(120, 'Máximo 120 caracteres'),
+  kind: z.enum(['cliente', 'proveedor', 'ambos', 'empleado'], { message: 'Elige si es cliente, proveedor o ambos' }),
   phone: z.string().trim().max(30, 'Máximo 30 caracteres')
     .refine((v) => v === '' || /^[0-9+()\-\s]{6,30}$/.test(v), 'Teléfono inválido (solo dígitos, espacios y + ( ) -)')
     .optional(),

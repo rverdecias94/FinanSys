@@ -10,7 +10,7 @@ import { deleteProduct, generateProductSku, nextInternalBarcode } from '@/servic
 import { barcodeWarning } from '@/utils/barcode'
 import { parseSaleQuota } from '@/utils/saleQuota'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
-import { Camera } from 'lucide-react'
+import { Camera, ChevronDown } from 'lucide-react'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
@@ -43,6 +43,10 @@ import {
   stockUnitShort,
   unitsPerLabel,
 } from '@/utils/stockUnit'
+
+function RequiredMark() {
+  return <span className="text-destructive" aria-hidden="true">*</span>
+}
 
 export function ProductModal({ open, onOpenChange, product, onSuccess, categories, currencies = [] }) {
   const { session } = useSession()
@@ -220,11 +224,12 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
     const priceForValidation = formData.is_for_sale
       ? String(formData.unit_price ?? '')
       : String(formData.unit_price === '' || formData.unit_price == null ? '0' : formData.unit_price)
-    const validation = validateForm(productSchemaFor(measure), {
+    const validation = validateForm(productSchemaFor(measure, { forSale: !!formData.is_for_sale, packaged }), {
       name: formData.name,
       category: formData.category || '',
       unit_price: priceForValidation,
       currency: formData.currency,
+      units_per_box: String(formData.units_per_box ?? ''),
       stock: String(formData.stock ?? ''),
       min_stock: String(formData.min_stock ?? '')
     })
@@ -250,7 +255,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
       unit_price: formData.is_for_sale ? Number(formData.unit_price) : Number(priceForValidation),
       // Un producto nuevo siempre nace con stock 0: el stock entra por «Recibir» (con comprobante).
       stock: product ? Number(formData.stock) : 0,
-      min_stock: Number(formData.min_stock),
+      min_stock: formData.min_stock === '' || formData.min_stock == null ? 0 : Number(formData.min_stock),
       max_stock: formData.max_stock === '' || formData.max_stock == null ? null : Number(formData.max_stock),
     })
 
@@ -304,7 +309,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="product-name">Nombre</Label>
+            <Label htmlFor="product-name">Nombre <RequiredMark /></Label>
             <Input
               id="product-name"
               
@@ -313,83 +318,6 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               aria-invalid={!!errors.name}
             />
             {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3">
-            <div className="grid gap-1.5 min-w-0">
-              <Label>Código interno</Label>
-              <div className="flex h-11 gap-2">
-                <Input
-                  className="min-w-0"
-                  value={formData.sku}
-                  onChange={e => setFormData({ ...formData, sku: e.target.value })}
-                  placeholder="PRD-0001"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0 px-3"
-                  onClick={() => setFormData({ ...formData, sku: generateProductSku(formData.name) })}
-                >
-                  Generar
-                </Button>
-              </div>
-            </div>
-            <div className="grid gap-1.5 min-w-0">
-              <Label htmlFor="product-barcode">Código de barras</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="product-barcode"
-                  className="min-w-0 flex-1"
-                  value={formData.barcode}
-                  onChange={e => setFormData({ ...formData, barcode: e.target.value.trim() })}
-                  // La pistola lectora termina con Enter: que rellene el campo, no guarde el formulario.
-                  onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
-                  placeholder="Escanéalo o genera uno"
-                  inputMode="numeric"
-                  autoComplete="off"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-11 w-11 shrink-0 p-0"
-                  onClick={() => setCameraOpen(true)}
-                  aria-label="Escanear con la cámara"
-                  title="Escanear con la cámara"
-                >
-                  <Camera className="h-5 w-5" aria-hidden="true" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="shrink-0 px-3"
-                  disabled={barcodeBusy}
-                  onClick={generateBarcode}
-                >
-                  Generar
-                </Button>
-              </div>
-              {barcodeWarning(formData.barcode) && (
-                <p className="text-xs text-warning">{barcodeWarning(formData.barcode)}</p>
-              )}
-            </div>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label>Categoría</Label>
-            <Select
-              value={formData.category}
-              onValueChange={v => setFormData({ ...formData, category: v })}
-            >
-              <SelectTrigger >
-                <SelectValue placeholder="Selecciona una categoría" />
-              </SelectTrigger>
-              <SelectContent>
-                {categories && categories.length > 0 ? categories.map(c => (
-                  <SelectItem key={c.name} value={c.name}>{c.name}</SelectItem>
-                )) : <SelectItem value="General">General</SelectItem>}
-              </SelectContent>
-            </Select>
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-lg border border-border/80 px-3 py-2.5">
@@ -411,7 +339,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
 
           <div className={packaged ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5" htmlFor="stock-unit">Se cuenta y se vende por</Label>
+              <Label className="min-h-5" htmlFor="stock-unit">Se cuenta y se vende por <RequiredMark /></Label>
               <Select
                 disabled={unitLocked}
                 value={formData.stock_unit}
@@ -438,7 +366,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             </div>
             {packaged && (
               <div className="grid gap-1.5 min-w-0 content-start">
-                <Label className="min-h-5" htmlFor="units-per-box">{unitsPerLabel(formData.stock_unit)}</Label>
+                <Label className="min-h-5" htmlFor="units-per-box">{unitsPerLabel(formData.stock_unit)} <RequiredMark /></Label>
                 <Input
                   id="units-per-box"
                   type="number"
@@ -449,7 +377,9 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                   placeholder="Ej. 24"
                   value={formData.units_per_box}
                   onChange={(e) => setFormData({ ...formData, units_per_box: e.target.value })}
+                  aria-invalid={!!errors.units_per_box}
                 />
+                {errors.units_per_box && <p className="text-xs text-destructive">{errors.units_per_box}</p>}
                 <p className="text-[11px] leading-snug text-muted-foreground">
                   Cuántas piezas trae cada {countShort}. Solo informativo: aquí se vende por {countShort}.
                 </p>
@@ -459,10 +389,13 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
 
           <div className="grid grid-cols-2 gap-3">
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">
-                {formData.is_for_sale ? `Precio por ${countShort}` : `Precio ref. / ${countShort}`}
+              <Label className="min-h-5" htmlFor="product-price">
+                {formData.is_for_sale
+                  ? <>{`Precio de venta por ${countShort}`} <RequiredMark /></>
+                  : `Precio ref. / ${countShort}`}
               </Label>
               <Input
+                id="product-price"
                 type="number"
                 step="0.01"
                 
@@ -479,12 +412,12 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               )}
             </div>
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">Moneda</Label>
+              <Label className="min-h-5" htmlFor="product-currency">Moneda <RequiredMark /></Label>
               <Select
                 value={formData.currency}
                 onValueChange={v => setFormData({ ...formData, currency: v })}
               >
-                <SelectTrigger >
+                <SelectTrigger id="product-currency">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -518,16 +451,100 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             </p>
           )}
 
-          <details
-            className="group rounded-lg border border-border/80 open:bg-muted/20"
-            open={advancedOpen}
-            onToggle={(e) => setAdvancedOpen(e.currentTarget.open)}
+          <Button
+            type="button"
+            variant="outline"
+            className="h-auto min-h-11 w-full justify-between px-3 py-2 text-left text-sm font-semibold text-foreground"
+            aria-expanded={advancedOpen}
+            aria-controls="producto-mas-opciones"
+            onClick={() => setAdvancedOpen((v) => !v)}
           >
-            <summary className="cursor-pointer list-none px-3 py-2.5 text-sm font-medium marker:content-none [&::-webkit-details-marker]:hidden flex items-center justify-between">
-              <span>Opciones avanzadas</span>
-              <span className="text-xs text-muted-foreground group-open:hidden">Aviso de mínimo, cupo, lotes…</span>
-            </summary>
-            <div className="space-y-3 border-t border-border/60 px-3 pb-3 pt-3">
+            <span>
+              {advancedOpen ? 'Menos opciones' : 'Más opciones'}
+              <span className="mt-0.5 block font-normal text-sm text-foreground/75">categoría, códigos, aviso de mínimo, cupo, lotes</span>
+            </span>
+            <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${advancedOpen ? 'rotate-180' : ''}`} />
+          </Button>
+
+          {advancedOpen && (
+            <div id="producto-mas-opciones" className="space-y-3 rounded-lg border border-border/80 bg-muted/20 p-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-3">
+              <div className="grid gap-1.5 min-w-0">
+                <Label>Código interno</Label>
+                <div className="flex h-11 gap-2">
+                  <Input
+                    className="min-w-0"
+                    value={formData.sku}
+                    onChange={e => setFormData({ ...formData, sku: e.target.value })}
+                    placeholder="PRD-0001"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 px-3"
+                    onClick={() => setFormData({ ...formData, sku: generateProductSku(formData.name) })}
+                  >
+                    Generar
+                  </Button>
+                </div>
+              </div>
+              <div className="grid gap-1.5 min-w-0">
+                <Label htmlFor="product-barcode">Código de barras</Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="product-barcode"
+                    className="min-w-0 flex-1"
+                    value={formData.barcode}
+                    onChange={e => setFormData({ ...formData, barcode: e.target.value.trim() })}
+                    // La pistola lectora termina con Enter: que rellene el campo, no guarde el formulario.
+                    onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
+                    placeholder="Escanéalo o genera uno"
+                    inputMode="numeric"
+                    autoComplete="off"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-11 w-11 shrink-0 p-0"
+                    onClick={() => setCameraOpen(true)}
+                    aria-label="Escanear con la cámara"
+                    title="Escanear con la cámara"
+                  >
+                    <Camera className="h-5 w-5" aria-hidden="true" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="shrink-0 px-3"
+                    disabled={barcodeBusy}
+                    onClick={generateBarcode}
+                  >
+                    Generar
+                  </Button>
+                </div>
+                {barcodeWarning(formData.barcode) && (
+                  <p className="text-xs text-warning">{barcodeWarning(formData.barcode)}</p>
+                )}
+              </div>
+            </div>
+
+            <div className="grid gap-1.5">
+              <Label>Categoría</Label>
+              <Select
+                value={formData.category}
+                onValueChange={v => setFormData({ ...formData, category: v })}
+              >
+                <SelectTrigger >
+                  <SelectValue placeholder="Selecciona una categoría" />
+                </SelectTrigger>
+                <SelectContent>
+                  {categories && categories.length > 0 ? categories.map(c => (
+                    <SelectItem key={c.name} value={c.name}>{c.name}</SelectItem>
+                  )) : <SelectItem value="General">General</SelectItem>}
+                </SelectContent>
+              </Select>
+            </div>
+
               <div className="grid gap-1.5 min-w-0 content-start">
                 <Label className="min-h-5" htmlFor="min-stock">
                   {`Avisarme cuando queden menos de (${countPlural})`}
@@ -625,7 +642,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 </label>
               </div>
             </div>
-          </details>
+          )}
 
           {/* Móvil: Guardar a todo el ancho, debajo Cancelar y Eliminar en una fila de igual tamaño.
               Desktop: Eliminar a la izquierda; Cancelar y Guardar a la derecha. */}

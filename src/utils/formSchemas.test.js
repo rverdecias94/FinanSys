@@ -2,6 +2,24 @@ import { describe, it, expect } from 'vitest'
 import { validateForm, productSchema, productSchemaFor, movementSchema, movementSchemaFor, contactSchema, areaSchema, roleSchema, emailSchema, companySchema } from './formSchemas'
 
 describe('validateForm + esquemas', () => {
+  describe('productSchemaFor: obligatorios según el caso', () => {
+    const base = { name: 'Café', category: '', unit_price: '', currency: 'USD', units_per_box: '', stock: '0', min_stock: '' }
+    it('precio obligatorio solo si se vende', () => {
+      expect(validateForm(productSchemaFor(false), base).errors.unit_price).toMatch(/precio de venta/i)
+      expect(validateForm(productSchemaFor(false, { forSale: false }), base).success).toBe(true)
+    })
+    it('mínimo opcional', () => {
+      expect(validateForm(productSchemaFor(false, { forSale: false }), { ...base, min_stock: '' }).success).toBe(true)
+      expect(validateForm(productSchemaFor(false, { forSale: false }), { ...base, min_stock: 'x' }).success).toBe(false)
+    })
+    it('unidades por caja obligatorio solo si es empaquetada', () => {
+      const o = { forSale: false, packaged: true }
+      expect(validateForm(productSchemaFor(false, o), base).errors.units_per_box).toBeTruthy()
+      expect(validateForm(productSchemaFor(false, o), { ...base, units_per_box: '0' }).errors.units_per_box).toBeTruthy()
+      expect(validateForm(productSchemaFor(false, o), { ...base, units_per_box: '24' }).success).toBe(true)
+    })
+  })
+
   describe('productSchema', () => {
     const valid = { name: 'Caja', category: 'General', unit_price: '10.50', currency: 'USD', stock: '5', min_stock: '2' }
 
