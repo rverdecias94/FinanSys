@@ -479,7 +479,7 @@ export function TransactionModal({
         clientUuidRef.current = null
       }
     }}>
-      <DialogContent className="sm:max-w-[900px] max-h-[90dvh] overflow-y-auto">
+      <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle className="text-xl flex items-center gap-2">
             {isPreview ? (
@@ -590,7 +590,7 @@ export function TransactionModal({
                       name="sale_product_id"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Producto</FormLabel>
+                          <FormLabel>Producto <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                           <Select
                             value={field.value}
                             onValueChange={(v) => {
@@ -622,7 +622,7 @@ export function TransactionModal({
                         name="sale_qty"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Cantidad</FormLabel>
+                            <FormLabel>Cantidad <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                             <FormControl>
                               <Input type="number" min="1" placeholder="0" {...field} />
                             </FormControl>
@@ -661,7 +661,7 @@ export function TransactionModal({
                     name="amount"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Monto</FormLabel>
+                        <FormLabel>Monto <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <FormControl>
                           <Input placeholder="0.00" {...field} />
                         </FormControl>
@@ -705,7 +705,7 @@ export function TransactionModal({
                     name="category"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Categoría</FormLabel>
+                        <FormLabel>Categoría <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <FormControl>
                           <CategoryCombobox
                             value={field.value}
@@ -761,7 +761,7 @@ export function TransactionModal({
                   name="description"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Descripción</FormLabel>
+                      <FormLabel>Descripción <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                       <FormControl>
                         <Input placeholder="Ej: Pago de factura de luz..." {...field} />
                       </FormControl>

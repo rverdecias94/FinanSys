@@ -27,7 +27,15 @@ const DialogOverlay = React.forwardRef(({ className, ...props }, ref) => (
 ))
 DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
-const DialogContent = React.forwardRef(({ className, children, hideClose = false, ...props }, ref) => (
+// Tamaños de modal (solo desde 640 px; en móvil siempre ocupa el ancho disponible):
+// sm = confirmaciones y 1-2 campos · md = fichas de 5-10 campos · lg = formularios con varias líneas o tablas.
+export const DIALOG_SIZES = {
+  sm: "sm:max-w-[480px]",
+  md: "sm:max-w-[720px]",
+  lg: "sm:max-w-[960px]",
+}
+
+const DialogContent = React.forwardRef(({ className, children, hideClose = false, size, ...props }, ref) => (
   <DialogPortal>
     <DialogOverlay />
     <DialogPrimitive.Content
@@ -41,6 +49,7 @@ const DialogContent = React.forwardRef(({ className, children, hideClose = false
         "data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%]",
         "data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]",
         "max-h-[min(90dvh,900px)] overflow-y-auto sm:rounded-lg",
+        size && DIALOG_SIZES[size],
         className
       )}
       {...props}>

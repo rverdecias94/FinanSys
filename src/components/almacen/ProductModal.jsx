@@ -303,7 +303,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
         setConfirmOpen(false)
       }
     }}>
-      <DialogContent className="sm:max-w-[520px]">
+      <DialogContent size="md">
         <DialogHeader>
           <DialogTitle>{product ? 'Editar producto' : 'Nuevo producto'}</DialogTitle>
         </DialogHeader>
@@ -333,7 +333,11 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               id="is-for-sale"
               className="shrink-0"
               checked={formData.is_for_sale}
-              onCheckedChange={(checked) => setFormData({ ...formData, is_for_sale: checked })}
+              onCheckedChange={(checked) => {
+                setFormData({ ...formData, is_for_sale: checked })
+                // El precio solo es obligatorio si se vende: al apagarlo, su aviso ya no aplica.
+                if (!checked) setErrors((prev) => ({ ...prev, unit_price: undefined }))
+              }}
             />
           </div>
 
@@ -387,8 +391,8 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
             )}
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5 min-w-0 content-start">
+          <div className="grid grid-cols-2 items-end gap-3">
+            <div className="grid gap-1.5 min-w-0 content-end">
               <Label className="min-h-5" htmlFor="product-price">
                 {formData.is_for_sale
                   ? <>{`Precio de venta por ${countShort}`} <RequiredMark /></>
@@ -411,7 +415,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
                 </p>
               )}
             </div>
-            <div className="grid gap-1.5 min-w-0 content-start">
+            <div className="grid gap-1.5 min-w-0 content-end">
               <Label className="min-h-5" htmlFor="product-currency">Moneda <RequiredMark /></Label>
               <Select
                 value={formData.currency}

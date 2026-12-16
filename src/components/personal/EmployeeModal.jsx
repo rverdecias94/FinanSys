@@ -90,7 +90,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] w-full max-w-[520px] overflow-y-auto">
+      <DialogContent size="md" className="max-h-[90dvh] w-full overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>

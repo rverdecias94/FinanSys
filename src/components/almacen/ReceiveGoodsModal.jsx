@@ -291,7 +291,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-xl">
+      <DialogContent size="lg" className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Recibir mercancía</DialogTitle>
           <DialogDescription>{RECEIVE_HELP}</DialogDescription>

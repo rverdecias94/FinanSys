@@ -68,7 +68,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-[480px] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:p-0">
+      <DialogContent size="md" className="grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:p-0">
         <DialogHeader className="px-5 pb-3 pt-5 pr-12 sm:px-6 sm:pt-6">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>
@@ -77,6 +77,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
         </DialogHeader>
 
         <div className="min-h-0 space-y-3 overflow-y-auto px-5 py-1 sm:px-6">
+          <div className="grid gap-3 sm:grid-cols-2">
           <div className="grid gap-1.5">
             <Label htmlFor="contact-name">Nombre{!readOnly && <Req />}</Label>
             <Input
@@ -103,6 +104,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
               </SelectContent>
             </Select>
             {errors.kind && <p className="text-sm text-destructive">{errors.kind}</p>}
+          </div>
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
