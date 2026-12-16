@@ -124,7 +124,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
             <Button
               type="button"
               variant="outline"
-              className="h-auto min-h-11 w-full justify-between px-3 py-2 text-left text-sm font-semibold text-foreground"
+              className="h-auto min-h-11 w-full justify-between whitespace-normal px-3 py-2 text-left text-sm font-semibold text-foreground"
               aria-expanded={moreOpen}
               aria-controls="contacto-mas-opciones"
               onClick={() => setShowMore((v) => !v)}
