@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DOMAIN_REPORT_LABELS } from '@/utils/narrativeGenerator'
 import { format } from 'date-fns'
+import { getPreviousRange } from '@/utils/previousPeriod'
 import {
   ArrowDownCircle,
   ArrowUpCircle,
@@ -354,19 +355,6 @@ const Reportes = () => {
     }
 
     exportToExcel('Inventario', data, `inventario_${dateFilter?.type}`)
-  }
-
-  const getPreviousRange = (filter) => {
-    const start = new Date(filter.startDate)
-    const end = new Date(filter.endDate)
-    const durationMs = Math.max(0, end.getTime() - start.getTime())
-    const prevEnd = new Date(start.getTime() - 1)
-    const prevStart = new Date(prevEnd.getTime() - durationMs)
-    return {
-      startDate: prevStart.toISOString(),
-      endDate: prevEnd.toISOString(),
-      label: `Periodo anterior (${filter.label})`
-    }
   }
 
   const handlePreview = async (type) => {

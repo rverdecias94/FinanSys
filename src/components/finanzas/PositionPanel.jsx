@@ -30,11 +30,11 @@ export function PositionPanel({ rows = [], formatCurrency, loading = false, empt
           <div className="space-y-1.5 border-t pt-2">
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="text-muted-foreground">Por cobrar</span>
-              <span className="font-medium tabular-nums text-success">+{formatCurrency(r.porCobrar, r.currency)}</span>
+              <span className={`font-medium tabular-nums ${r.porCobrar > 0 ? 'text-success' : 'text-muted-foreground'}`}>{r.porCobrar > 0 ? '+' : ''}{formatCurrency(r.porCobrar, r.currency)}</span>
             </div>
             <div className="flex items-center justify-between gap-2 text-sm">
               <span className="text-muted-foreground">Por pagar</span>
-              <span className="font-medium tabular-nums text-destructive">−{formatCurrency(r.porPagar, r.currency)}</span>
+              <span className={`font-medium tabular-nums ${r.porPagar > 0 ? 'text-destructive' : 'text-muted-foreground'}`}>{r.porPagar > 0 ? '−' : ''}{formatCurrency(r.porPagar, r.currency)}</span>
             </div>
           </div>
           <p className="mt-2 text-[11px] leading-snug text-muted-foreground">
