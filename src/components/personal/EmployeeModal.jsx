@@ -5,6 +5,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import { ChevronDown } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { employeeSchema, validateForm } from '@/utils/formSchemas'
 import { normalizeEmployeeProfile, profileToFormFields } from '@/utils/employeeProfile'
@@ -26,10 +27,13 @@ const EMPTY = {
 export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitting = false, readOnly = false }) {
   const [form, setForm] = useState(EMPTY)
   const [errors, setErrors] = useState({})
+  // Solo el nombre es obligatorio; el resto vive tras «Más datos».
+  const [showMore, setShowMore] = useState(false)
 
   useEffect(() => {
     if (!open) return
     setErrors({})
+    setShowMore(!!employee)
     if (employee) {
       setForm({
         name: employee.name || '',
@@ -56,7 +60,11 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
       notes: form.notes || '',
     })
     if (!validation.success) {
-      setErrors(validation.errors)
+      setErrors({
+        ...validation.errors,
+        ...(validation.errors.name && !form.name.trim() ? { name: 'Escribe el nombre del empleado' } : {}),
+      })
+      if (Object.keys(validation.errors).some((k) => k !== 'name')) setShowMore(true)
       return
     }
     setErrors({})
@@ -92,7 +100,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
 
         <div className="space-y-4">
           <div className="grid gap-1.5">
-            <Label htmlFor="emp-name">Nombre y apellidos</Label>
+            <Label htmlFor="emp-name">Nombre y apellidos <span className="text-destructive" aria-hidden="true">*</span></Label>
             <Input
               id="emp-name"
               
@@ -102,9 +110,28 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
               placeholder="Ej. María López"
               aria-invalid={!!errors.name}
             />
-            {errors.name && <p className="text-xs text-destructive">{errors.name}</p>}
+            {errors.name && <p className="text-sm text-destructive">{errors.name}</p>}
           </div>
 
+          {!readOnly && (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 w-full justify-between px-3 py-2 text-left text-sm font-semibold text-foreground"
+              aria-expanded={showMore}
+              aria-controls="empleado-mas-datos"
+              onClick={() => setShowMore((v) => !v)}
+            >
+              <span>
+                {showMore ? 'Menos datos' : 'Más datos'}
+                <span className="mt-0.5 block font-normal text-sm text-foreground/75">cargo, área, salario, teléfono, correo, notas</span>
+              </span>
+              <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+            </Button>
+          )}
+
+          {(showMore || readOnly) && (
+          <div id="empleado-mas-datos" className="space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="emp-ci">Carné de identidad</Label>
@@ -127,7 +154,7 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
                 onChange={setField('hireDate')}
                 disabled={readOnly}
               />
-              {errors.hireDate && <p className="text-xs text-destructive">{errors.hireDate}</p>}
+              {errors.hireDate && <p className="text-sm text-destructive">{errors.hireDate}</p>}
             </div>
           </div>
 
@@ -167,19 +194,19 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
               disabled={readOnly}
               placeholder="Para plantillas de sueldo"
             />
-            {errors.baseSalary && <p className="text-xs text-destructive">{errors.baseSalary}</p>}
+            {errors.baseSalary && <p className="text-sm text-destructive">{errors.baseSalary}</p>}
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="grid gap-1.5">
               <Label htmlFor="emp-phone">Teléfono</Label>
               <Input id="emp-phone"  value={form.phone} onChange={setField('phone')} disabled={readOnly} />
-              {errors.phone && <p className="text-xs text-destructive">{errors.phone}</p>}
+              {errors.phone && <p className="text-sm text-destructive">{errors.phone}</p>}
             </div>
             <div className="grid gap-1.5">
               <Label htmlFor="emp-email">Correo</Label>
               <Input id="emp-email" type="email"  value={form.email} onChange={setField('email')} disabled={readOnly} />
-              {errors.email && <p className="text-xs text-destructive">{errors.email}</p>}
+              {errors.email && <p className="text-sm text-destructive">{errors.email}</p>}
             </div>
           </div>
 
@@ -197,6 +224,8 @@ export function EmployeeModal({ open, onOpenChange, employee, onSubmit, submitti
             <Label htmlFor="emp-notes">Notas</Label>
             <Textarea id="emp-notes" value={form.notes} onChange={setField('notes')} disabled={readOnly} rows={2} className="min-h-[4.5rem]" />
           </div>
+          </div>
+          )}
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">

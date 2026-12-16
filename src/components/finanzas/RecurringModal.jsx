@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useMemo } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import * as z from 'zod'
@@ -33,6 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { ChevronDown } from 'lucide-react'
 import { Textarea } from '@/components/ui/textarea'
 import { Switch } from '@/components/ui/switch'
 import { Calendar } from '@/components/ui/calendar'
@@ -44,14 +45,14 @@ const AMOUNT_RE = /^\d{1,12}(\.\d{1,2})?$/
 
 const formSchema = z.object({
   type: z.enum(['income', 'expense']),
-  description: z.string().min(3, 'Escribe al menos 3 letras'),
+  description: z.string().trim().min(3, 'Escribe cómo lo llamas (mínimo 3 letras)'),
   amount: z.string().trim().refine((v) => AMOUNT_RE.test(v) && Number(v) > 0, {
-    message: 'Monto inválido (ej: 150.00)',
+    message: 'Escribe el monto, mayor que 0 (ej: 150.00)',
   }),
-  currency: z.string().min(1, 'Elige una moneda'),
-  category: z.string().min(1, 'Elige una categoría'),
-  frequency: z.enum(['daily', 'weekly', 'biweekly', 'monthly', 'yearly']),
-  next_run: z.date({ required_error: 'Indica desde cuándo' }),
+  currency: z.string().min(1, 'Elige la moneda'),
+  category: z.string().min(1, 'Elige la categoría'),
+  frequency: z.enum(['daily', 'weekly', 'biweekly', 'monthly', 'yearly'], { message: 'Elige cada cuánto se repite' }),
+  next_run: z.date({ required_error: 'Indica la fecha del primer pago', invalid_type_error: 'Indica la fecha del primer pago' }),
   payment_method: z.string().optional(),
   contact_id: z.string().optional(),
   account_id: z.string().optional(),
@@ -79,6 +80,14 @@ const toIsoDate = (value) => {
   return format(d, 'yyyy-MM-dd')
 }
 
+/** Reglas que dependen del contexto (cajas disponibles / modo nómina). Devuelve { campo: mensaje }. */
+export function contextualRecurringErrors(values, { needsAccount = false, payroll = false } = {}) {
+  const errs = {}
+  if (needsAccount && !values.account_id) errs.account_id = 'Elige la caja de donde sale el pago'
+  if (payroll && !values.contact_id) errs.contact_id = 'Elige el empleado al que se le paga'
+  return errs
+}
+
 export function RecurringModal({
   open,
   onOpenChange,
@@ -98,6 +107,8 @@ export function RecurringModal({
   const defaultCurrency =
     currencies.find((c) => c.is_default)?.code || currencies[0]?.code || 'USD'
   const defaultAcc = pickDefaultAccount(accounts, defaultCurrency)
+
+  const [showMore, setShowMore] = useState(false)
 
   const form = useForm({
     resolver: zodResolver(formSchema),
@@ -146,6 +157,7 @@ export function RecurringModal({
 
   useEffect(() => {
     if (!open) return
+    setShowMore(!!item?.id)
     if (item?.id) {
       form.reset({
         type: item.type || 'expense',
@@ -212,6 +224,15 @@ export function RecurringModal({
 
   const handleSubmit = (values) => {
     if (isDateInClosedPeriod(values.next_run, closedThrough)) return
+    const ctx = contextualRecurringErrors(values, {
+      needsAccount: accountsForCurrency.length > 0,
+      payroll: payrollPreset,
+    })
+    const ctxKeys = Object.keys(ctx)
+    if (ctxKeys.length) {
+      ctxKeys.forEach((k) => form.setError(k, { type: 'required', message: ctx[k] }))
+      return
+    }
     onSubmit({
       id: item?.id,
       type: values.type,
@@ -292,7 +313,7 @@ export function RecurringModal({
               name="description"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>¿Cómo lo llamas?</FormLabel>
+                  <FormLabel>¿Cómo lo llamas? <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                   <FormControl>
                     <Input placeholder="Ej: Alquiler del local" {...field} />
                   </FormControl>
@@ -307,7 +328,7 @@ export function RecurringModal({
                 name="amount"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Monto</FormLabel>
+                    <FormLabel>Monto <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <FormControl>
                       <Input inputMode="decimal" placeholder="100.00" {...field} />
                     </FormControl>
@@ -320,7 +341,7 @@ export function RecurringModal({
                 name="currency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Moneda</FormLabel>
+                    <FormLabel>Moneda <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -347,7 +368,7 @@ export function RecurringModal({
                 name="category"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Categoría</FormLabel>
+                    <FormLabel>Categoría <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <FormControl>
                       <CategoryCombobox
                         value={field.value}
@@ -365,7 +386,7 @@ export function RecurringModal({
                 name="frequency"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>¿Cada cuánto?</FormLabel>
+                    <FormLabel>¿Cada cuánto? <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <Select value={field.value} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger>
@@ -386,13 +407,13 @@ export function RecurringModal({
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3">
               <FormField
                 control={form.control}
                 name="next_run"
                 render={({ field }) => (
                   <FormItem className="flex flex-col">
-                    <FormLabel>Próxima fecha</FormLabel>
+                    <FormLabel>Primer pago / próxima fecha <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <FormControl>
                       <Calendar
                         value={field.value}
@@ -402,27 +423,7 @@ export function RecurringModal({
                         options={{ maxDate: null }}
                       />
                     </FormControl>
-                    <FormDescription>Cuándo se anota la próxima vez.</FormDescription>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={form.control}
-                name="end_date"
-                render={({ field }) => (
-                  <FormItem className="flex flex-col">
-                    <FormLabel>Hasta (opcional)</FormLabel>
-                    <FormControl>
-                      <Calendar
-                        value={field.value}
-                        onChange={field.onChange}
-                        placeholder="Sin fecha de fin"
-                        className="h-11"
-                        options={{ maxDate: null }}
-                      />
-                    </FormControl>
-                    <FormDescription>Déjalo vacío si no termina.</FormDescription>
+                    <FormDescription>Cuándo se anota el primer pago (o el próximo).</FormDescription>
                     <FormMessage />
                   </FormItem>
                 )}
@@ -451,34 +452,6 @@ export function RecurringModal({
               )}
             />
 
-            {paymentMethods?.length > 0 && (
-              <FormField
-                control={form.control}
-                name="payment_method"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Forma de pago (opcional)</FormLabel>
-                    <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
-                      <FormControl>
-                        <SelectTrigger>
-                          <SelectValue placeholder="Opcional" />
-                        </SelectTrigger>
-                      </FormControl>
-                      <SelectContent>
-                        <SelectItem value="__none">Sin especificar</SelectItem>
-                        {paymentMethods.map((m) => (
-                          <SelectItem key={m} value={m}>
-                            {m}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-            )}
-
             {(payrollPreset || contacts?.length > 0) && (
               <FormField
                 control={form.control}
@@ -486,7 +459,7 @@ export function RecurringModal({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      {payrollPreset ? 'Empleado' : 'Contacto (opcional)'}
+                      {payrollPreset ? <>Empleado <span className="text-destructive" aria-hidden="true">*</span></> : 'Contacto (opcional)'}
                     </FormLabel>
                     <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
                       <FormControl>
@@ -520,7 +493,7 @@ export function RecurringModal({
                 name="account_id"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Cuenta / caja</FormLabel>
+                    <FormLabel>Cuenta / caja <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                     <Select value={field.value || ''} onValueChange={field.onChange}>
                       <FormControl>
                         <SelectTrigger >
@@ -541,6 +514,71 @@ export function RecurringModal({
               />
             )}
 
+
+            <Button
+              type="button"
+              variant="outline"
+              className="h-auto min-h-11 w-full justify-between px-3 py-2 text-left text-sm font-semibold text-foreground"
+              aria-expanded={showMore}
+              aria-controls="repeticion-mas-opciones"
+              onClick={() => setShowMore((v) => !v)}
+            >
+              <span>
+                {showMore ? 'Menos opciones' : 'Más opciones'}
+                <span className="mt-0.5 block font-normal text-sm text-foreground/75">fecha final, forma de pago, notas</span>
+              </span>
+              <ChevronDown aria-hidden="true" className={`h-4 w-4 shrink-0 transition-transform ${showMore ? 'rotate-180' : ''}`} />
+            </Button>
+
+            {showMore && (
+              <div id="repeticion-mas-opciones" className="space-y-4">
+              <FormField
+                control={form.control}
+                name="end_date"
+                render={({ field }) => (
+                  <FormItem className="flex flex-col">
+                    <FormLabel>Hasta (opcional)</FormLabel>
+                    <FormControl>
+                      <Calendar
+                        value={field.value}
+                        onChange={field.onChange}
+                        placeholder="Sin fecha de fin"
+                        className="h-11"
+                        options={{ maxDate: null }}
+                      />
+                    </FormControl>
+                    <FormDescription>Déjalo vacío si no termina.</FormDescription>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            {paymentMethods?.length > 0 && (
+              <FormField
+                control={form.control}
+                name="payment_method"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Forma de pago (opcional)</FormLabel>
+                    <Select value={field.value || '__none'} onValueChange={(v) => field.onChange(v === '__none' ? '' : v)}>
+                      <FormControl>
+                        <SelectTrigger>
+                          <SelectValue placeholder="Opcional" />
+                        </SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        <SelectItem value="__none">Sin especificar</SelectItem>
+                        {paymentMethods.map((m) => (
+                          <SelectItem key={m} value={m}>
+                            {m}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            )}
             <FormField
               control={form.control}
               name="notes"
@@ -554,6 +592,8 @@ export function RecurringModal({
                 </FormItem>
               )}
             />
+              </div>
+            )}
 
             <FormField
               control={form.control}
@@ -572,7 +612,7 @@ export function RecurringModal({
                       }`}
                     >
                       <div className="text-sm font-medium">Se registra solo</div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
+                      <div className="mt-0.5 text-sm text-muted-foreground">
                         Gestia lo anota cuando llega la fecha
                       </div>
                     </button>
@@ -586,7 +626,7 @@ export function RecurringModal({
                       }`}
                     >
                       <div className="text-sm font-medium">Recordatorio</div>
-                      <div className="mt-0.5 text-xs text-muted-foreground">
+                      <div className="mt-0.5 text-sm text-muted-foreground">
                         Te avisa para que lo registres tú
                       </div>
                     </button>
