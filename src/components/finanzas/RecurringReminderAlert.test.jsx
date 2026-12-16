@@ -42,7 +42,7 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     const onOpenCenter = vi.fn()
     setup({ queue: [1, 2, 3, 4, 5].map(mk), onOpenCenter })
     const region = screen.getByRole('region', { name: 'Recordatorios de pago' })
-    expect(within(region).getAllByRole('button', { name: /Registrar movimiento/ })).toHaveLength(3)
+    expect(within(region).getAllByRole('button', { name: 'Expandir recordatorio' })).toHaveLength(3)
     expect(screen.queryByText('Pago 4')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: /\+2 más/ }))
     expect(onOpenCenter).toHaveBeenCalledTimes(1)
@@ -71,10 +71,10 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     expect(handlePostpone).toHaveBeenCalledWith('r1', target)
   })
 
-  it('«Minimizar» oculta la tarjeta sin resolverla y el evento de la campana la vuelve a mostrar', async () => {
+  it('«Ocultar» quita la tarjeta sin resolverla y el evento de la campana la vuelve a mostrar', async () => {
     const user = userEvent.setup()
     const { handleRegister, handleSnooze, handlePostpone } = setup()
-    await user.click(screen.getByRole('button', { name: 'Minimizar recordatorio' }))
+    await user.click(screen.getByRole('button', { name: 'Ocultar recordatorio' }))
     expect(screen.queryByRole('region')).toBeNull()
     expect(handleRegister).not.toHaveBeenCalled()
     expect(handleSnooze).not.toHaveBeenCalled()
@@ -90,7 +90,7 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     const user = userEvent.setup()
     const props = { handleRegister: vi.fn(), handleSnooze: vi.fn(), handlePostpone: vi.fn(), centerAvailable: true }
     const { rerender } = render(<RecurringReminderAlert queue={[mk(1)]} {...props} />)
-    await user.click(screen.getByRole('button', { name: 'Minimizar recordatorio' }))
+    await user.click(screen.getByRole('button', { name: 'Ocultar recordatorio' }))
     expect(screen.queryByRole('region')).toBeNull()
 
     rerender(<RecurringReminderAlert queue={[mk(1), mk(2)]} {...props} />)
@@ -104,39 +104,43 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
 
   it('sin centro de notificaciones no se puede minimizar (no habría dónde dejarlo)', () => {
     setup({ centerAvailable: false })
-    expect(screen.queryByRole('button', { name: 'Minimizar recordatorio' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Ocultar recordatorio' })).toBeNull()
   })
 
-  it('con dos o más avisos todos arrancan compactos, cada uno con «Registrar» y «Ver opciones»', async () => {
-    const user = userEvent.setup()
-    const { handleRegister } = setup({ queue: [mk(1), mk(2), mk(3)] })
-    // Ninguna ofrece Aplazar / Posponer hasta que se expande.
+  it('con dos o más avisos todos arrancan colapsados: sin «Registrar» ni «Aplazar» hasta expandir', () => {
+    setup({ queue: [mk(1), mk(2), mk(3)] })
+    expect(screen.queryByRole('button', { name: /Registrar movimiento/ })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Ver opciones del recordatorio' })).toHaveLength(3)
-
-    // Registrar desde la fila compacta funciona igual.
-    const compact = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
-    await user.click(within(compact).getByRole('button', { name: 'Registrar movimiento' }))
-    expect(handleRegister).toHaveBeenCalledWith('r2', 't2')
+    expect(screen.getAllByRole('button', { name: 'Expandir recordatorio' })).toHaveLength(3)
   })
 
-  it('con un solo aviso va completo; si llegan más, pasa a fila compacta', () => {
+  it('expandir y colapsar con los botones de cada tarjeta, de forma independiente', async () => {
+    const user = userEvent.setup()
+    const { handleRegister } = setup({ queue: [mk(1), mk(2)] })
+    const second = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
+    await user.click(within(second).getByRole('button', { name: 'Expandir recordatorio' }))
+    expect(within(second).getByRole('button', { name: 'Registrar movimiento' })).toBeTruthy()
+    expect(within(second).getByRole('button', { name: 'Aplazar recordatorio' })).toBeTruthy()
+    // La otra sigue colapsada.
+    const first = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 1' })
+    expect(within(first).queryByRole('button', { name: 'Registrar movimiento' })).toBeNull()
+
+    await user.click(within(second).getByRole('button', { name: 'Registrar movimiento' }))
+    expect(handleRegister).toHaveBeenCalledWith('r2', 't2')
+
+    await user.click(within(second).getByRole('button', { name: 'Colapsar recordatorio' }))
+    expect(within(second).queryByRole('button', { name: 'Registrar movimiento' })).toBeNull()
+  })
+
+  it('un solo aviso va expandido y se puede colapsar; si llegan más, queda colapsado', async () => {
+    const user = userEvent.setup()
     const props = { handleRegister: vi.fn(), handleSnooze: vi.fn(), handlePostpone: vi.fn(), centerAvailable: true }
     const { rerender } = render(<RecurringReminderAlert queue={[mk(1)]} {...props} />)
-    expect(screen.getByRole('button', { name: 'Aplazar recordatorio' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Registrar movimiento' })).toBeTruthy()
     rerender(<RecurringReminderAlert queue={[mk(1), mk(2)]} {...props} />)
-    expect(screen.queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
-  })
-
-  it('expandir una fila compacta la pasa a completa y las demás siguen compactas', async () => {
-    const user = userEvent.setup()
-    setup({ queue: [mk(1), mk(2)] })
-    const second = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 2' })
-    await user.click(within(second).getByRole('button', { name: 'Ver opciones del recordatorio' }))
-    expect(within(second).getByRole('button', { name: 'Aplazar recordatorio' })).toBeTruthy()
-    const first = screen.getByRole('group', { name: 'Recordatorio de pago: Pago 1' })
-    expect(within(first).queryByRole('button', { name: 'Aplazar recordatorio' })).toBeNull()
-    expect(screen.getAllByRole('button', { name: 'Aplazar recordatorio' })).toHaveLength(1)
-    expect(within(first).getByRole('button', { name: 'Ver opciones del recordatorio' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Registrar movimiento' })).toBeNull()
+    rerender(<RecurringReminderAlert queue={[mk(1)]} {...props} />)
+    await user.click(screen.getByRole('button', { name: 'Colapsar recordatorio' }))
+    expect(screen.queryByRole('button', { name: 'Registrar movimiento' })).toBeNull()
   })
 })

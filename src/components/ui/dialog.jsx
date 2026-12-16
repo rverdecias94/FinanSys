@@ -29,10 +29,11 @@ DialogOverlay.displayName = DialogPrimitive.Overlay.displayName
 
 // Tamaños de modal (solo desde 640 px; en móvil siempre ocupa el ancho disponible):
 // sm = confirmaciones y 1-2 campos · md = fichas de 5-10 campos · lg = formularios con varias líneas o tablas.
+// El ancho es «el tope o la pantalla menos 2 rem» (nunca de borde a borde en una tablet).
 export const DIALOG_SIZES = {
-  sm: "sm:max-w-[480px]",
-  md: "sm:max-w-[720px]",
-  lg: "sm:max-w-[960px]",
+  sm: "sm:w-[calc(100vw-2rem)] sm:max-w-[480px]",
+  md: "sm:w-[calc(100vw-2rem)] sm:max-w-[720px]",
+  lg: "sm:w-[calc(100vw-2rem)] sm:max-w-[960px]",
 }
 
 const DialogContent = React.forwardRef(({ className, children, hideClose = false, size, ...props }, ref) => (
