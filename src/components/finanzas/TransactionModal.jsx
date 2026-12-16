@@ -773,79 +773,84 @@ export function TransactionModal({
                   )}
                 />
 
-                <FormField
-                  control={form.control}
-                  name="status"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Estado</FormLabel>
-                      <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
-                        <FormControl>
-                          <SelectTrigger >
-                            <SelectValue />
-                          </SelectTrigger>
-                        </FormControl>
-                        <SelectContent>
-                          <SelectItem value="paid">Pagado</SelectItem>
-                          <SelectItem value="pending">{watchedValues.type === 'income' ? 'Por cobrar' : 'Por pagar'}</SelectItem>
-                        </SelectContent>
-                      </Select>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-
-                {watchedValues.status === 'pending' && (
+                {/* Estado + (si queda pendiente) contacto y vencimiento en la misma fila. */}
+                <div className={watchedValues.status === 'pending'
+                  ? 'grid grid-cols-1 items-start gap-4 sm:grid-cols-2 md:grid-cols-3'
+                  : 'grid grid-cols-1 gap-4 sm:grid-cols-2'}>
                   <FormField
                     control={form.control}
-                    name="contact_id"
+                    name="status"
                     render={({ field }) => (
                       <FormItem>
-                        <FormLabel>Contacto <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
-                        <Select
-                          value={field.value || ''}
-                          onValueChange={field.onChange}
-                          disabled={effectiveReadonly}
-                        >
+                        <FormLabel>Estado</FormLabel>
+                        <Select value={field.value} onValueChange={field.onChange} disabled={effectiveReadonly}>
                           <FormControl>
                             <SelectTrigger >
-                              <SelectValue placeholder={watchedValues.type === 'income' ? '¿Quién te debe?' : '¿A quién le debes?'} />
+                              <SelectValue />
                             </SelectTrigger>
                           </FormControl>
-                          <SelectContent className="max-h-[200px]">
-                            {contacts.map((c) => (
-                              <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
-                            ))}
+                          <SelectContent>
+                            <SelectItem value="paid">Pagado</SelectItem>
+                            <SelectItem value="pending">{watchedValues.type === 'income' ? 'Por cobrar' : 'Por pagar'}</SelectItem>
                           </SelectContent>
                         </Select>
                         <FormMessage />
                       </FormItem>
                     )}
                   />
-                )}
 
-                {watchedValues.status === 'pending' && (
-                  <FormField
-                    control={form.control}
-                    name="due_date"
-                    render={({ field }) => (
-                      <FormItem className="flex flex-col">
-                        <FormLabel>Fecha de vencimiento <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
-                        <FormControl>
-                          <Calendar
-                            value={field.value}
-                            onChange={field.onChange}
-                            placeholder="Selecciona el vencimiento"
-                            className="h-11"
-                            options={{ maxDate: null }}
+                  {watchedValues.status === 'pending' && (
+                    <FormField
+                      control={form.control}
+                      name="contact_id"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Contacto <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
+                          <Select
+                            value={field.value || ''}
+                            onValueChange={field.onChange}
                             disabled={effectiveReadonly}
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                )}
+                          >
+                            <FormControl>
+                              <SelectTrigger >
+                                <SelectValue placeholder={watchedValues.type === 'income' ? '¿Quién te debe?' : '¿A quién le debes?'} />
+                              </SelectTrigger>
+                            </FormControl>
+                            <SelectContent className="max-h-[200px]">
+                              {contacts.map((c) => (
+                                <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+
+                  {watchedValues.status === 'pending' && (
+                    <FormField
+                      control={form.control}
+                      name="due_date"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Fecha de vencimiento <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
+                          <FormControl>
+                            <Calendar
+                              value={field.value}
+                              onChange={field.onChange}
+                              placeholder="Selecciona el vencimiento"
+                              className="h-10"
+                              options={{ maxDate: null }}
+                              disabled={effectiveReadonly}
+                            />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  )}
+                </div>
 
                 {!effectiveReadonly && (
                   <Button
