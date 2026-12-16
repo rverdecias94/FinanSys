@@ -233,6 +233,8 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
   }
 
   const saveMutation = useMutation({
+    // onError ya muestra el aviso (o el mensaje en cada campo): sin el toast genérico de main.jsx.
+    meta: { silentError: true },
     mutationFn: async () => {
       const { errors: errs, payload } = validatePreparedForm(form, { requireCounter: !editing })
       if (!payload) {
@@ -273,6 +275,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
   })
 
   const deleteMutation = useMutation({
+    meta: { silentError: true },
     mutationFn: () => deletePreparedProduct(product.id, businessId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: productsKey })
@@ -300,7 +303,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
           <DialogHeader>
             <DialogTitle>{editing ? 'Editar producto elaborado' : 'Nuevo producto elaborado'}</DialogTitle>
             <DialogDescription>
-              Café, comida, postres… Tú pones cuántos tienes cada día. No usa Almacén.
+              Café, comida, postres… Tú pones cuántos tienes cada día. No usa Almacén. Los campos con * son obligatorios.
             </DialogDescription>
           </DialogHeader>
 
@@ -310,7 +313,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
             onSubmit={(e) => { e.preventDefault(); saveMutation.mutate() }}
           >
             <div className="grid min-w-0 content-start gap-1.5">
-              <Label className="min-h-5" htmlFor="prep-name">Nombre</Label>
+              <Label className="min-h-5" htmlFor="prep-name">Nombre <span className="text-destructive" aria-hidden="true">*</span></Label>
               <Input
                 id="prep-name"
                 
@@ -325,7 +328,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
 
             <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
               <div className="grid min-w-0 content-start gap-1.5">
-                <Label className="min-h-5" htmlFor="prep-price">Precio</Label>
+                <Label className="min-h-5" htmlFor="prep-price">Precio <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <Input
                   id="prep-price"
                   
@@ -338,7 +341,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                 {errors.price && <p className="text-xs text-destructive">{errors.price}</p>}
               </div>
               <div className="grid min-w-0 content-start gap-1.5">
-                <Label className="min-h-5">Moneda</Label>
+                <Label className="min-h-5">Moneda <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <Select value={form.currency} onValueChange={(v) => set('currency', v)}>
                   <SelectTrigger  aria-label="Moneda">
                     <SelectValue />
@@ -356,7 +359,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
 
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid min-w-0 content-start gap-1.5">
-                <Label className="min-h-5">Categoría</Label>
+                <Label className="min-h-5">Categoría <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <Select value={form.category} onValueChange={(v) => set('category', v)}>
                   <SelectTrigger  aria-label="Categoría">
                     <SelectValue />
@@ -367,6 +370,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
                     ))}
                   </SelectContent>
                 </Select>
+                {errors.category && <p className="text-xs text-destructive">{errors.category}</p>}
               </div>
               <div className="grid min-w-0 content-start gap-1.5">
                 <Label className="min-h-5">Se vende por</Label>
@@ -385,7 +389,7 @@ export function PreparedProductDialog({ open, onOpenChange, product, businessId,
 
             {!editing && (
               <div className="grid min-w-0 content-start gap-1.5">
-                <Label className="min-h-5" htmlFor="prep-counter">¿Cuántos tienes hoy?</Label>
+                <Label className="min-h-5" htmlFor="prep-counter">¿Cuántos tienes hoy? <span className="text-destructive" aria-hidden="true">*</span></Label>
                 <div className="flex items-center gap-2">
                   <Input
                     id="prep-counter"

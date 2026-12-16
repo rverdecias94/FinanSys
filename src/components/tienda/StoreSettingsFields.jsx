@@ -35,8 +35,8 @@ export function BasicFields({ sf }) {
 
       <div className="space-y-1.5">
         <Label htmlFor="store-slug">Enlace de tu tienda</Label>
-        <div className="flex min-w-0 items-center overflow-hidden rounded-md border focus-within:ring-1 focus-within:ring-ring">
-          <span className="flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap border-r bg-muted/50 px-3 text-sm text-muted-foreground">
+        <div className="flex h-10 min-w-0 items-center overflow-hidden rounded-md border focus-within:ring-1 focus-within:ring-ring">
+          <span className="flex h-full shrink-0 items-center gap-1.5 whitespace-nowrap border-r bg-muted/50 px-3 text-sm text-muted-foreground">
             <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
             /tienda/
           </span>
@@ -77,13 +77,16 @@ export function DatosFields({ sf }) {
   const { form, set } = sf
   return (
     <>
-      <BasicFields sf={sf} />
-      <div className="space-y-1.5">
-        <Label htmlFor="store-tagline">Eslogan</Label>
-        <Input
-          id="store-tagline"  placeholder="El mejor producto de la ciudad" maxLength={120}
-          value={form.tagline} onChange={(e) => set('tagline', e.target.value)}
-        />
+      {/* Nombre | Enlace, WhatsApp | Eslogan (en móvil se apilan). */}
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <BasicFields sf={sf} />
+        <div className="space-y-1.5">
+          <Label htmlFor="store-tagline">Eslogan</Label>
+          <Input
+            id="store-tagline"  placeholder="El mejor producto de la ciudad" maxLength={120}
+            value={form.tagline} onChange={(e) => set('tagline', e.target.value)}
+          />
+        </div>
       </div>
 
       <div className="space-y-4 border-t pt-5">
@@ -93,8 +96,8 @@ export function DatosFields({ sf }) {
             Aparece en el pie de tu tienda. Deja en blanco lo que no quieras mostrar.
           </p>
         </div>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="space-y-1.5 sm:col-span-2">
+        <div className="grid items-start gap-4 sm:grid-cols-2">
+          <div className="space-y-1.5">
             <Label htmlFor="store-address">Dirección</Label>
             <Input id="store-address"  maxLength={200} placeholder="Calle, número, municipio"
               value={form.address} onChange={(e) => set('address', e.target.value)} />
@@ -109,11 +112,6 @@ export function DatosFields({ sf }) {
             <Input id="store-email"  type="email" maxLength={120} placeholder="tienda@correo.com"
               value={form.email} onChange={(e) => set('email', e.target.value)} />
           </div>
-          <div className="space-y-1.5 sm:col-span-2">
-            <Label htmlFor="store-hours">Horario</Label>
-            <Textarea id="store-hours" rows={2} maxLength={200} placeholder="Lun–Sáb 9:00–18:00"
-              value={form.hours} onChange={(e) => set('hours', e.target.value)} />
-          </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-instagram">Instagram</Label>
             <Input id="store-instagram"  maxLength={120} placeholder="@tutienda"
@@ -123,6 +121,13 @@ export function DatosFields({ sf }) {
             <Label htmlFor="store-facebook">Facebook</Label>
             <Input id="store-facebook"  maxLength={120} placeholder="tutienda"
               value={form.facebook} onChange={(e) => set('facebook', e.target.value)} />
+          </div>
+          {/* Una línea de alto para emparejar con Facebook; se puede estirar para varias líneas. */}
+          <div className="space-y-1.5">
+            <Label htmlFor="store-hours">Horario</Label>
+            <Textarea id="store-hours" rows={1} maxLength={200} placeholder="Lun–Sáb 9:00–18:00"
+              className="min-h-0 h-10 resize-y py-2"
+              value={form.hours} onChange={(e) => set('hours', e.target.value)} />
           </div>
         </div>
       </div>
