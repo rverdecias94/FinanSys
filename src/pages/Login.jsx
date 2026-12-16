@@ -341,6 +341,7 @@ export default function Login() {
                 <Input
                   id="login-email"
                   type="email"
+                  autoComplete="username"
                   placeholder="nombre@ejemplo.com"
                   value={email}
                   onChange={(e) => {
@@ -367,6 +368,7 @@ export default function Login() {
                 />
                 <Input
                   id="login-password"
+                  autoComplete="current-password"
                   type={showPassword ? 'text' : 'password'}
                   placeholder="••••••••"
                   value={password}

@@ -321,52 +321,70 @@ html.font-accessible {
   }
 }
 
-/* Auth: muestra del producto (trama de puntos + un solo momento de movimiento). */
-.gestia-auth-showcase__dots {
-  background-image: radial-gradient(hsl(var(--primary-foreground) / 0.16) 1.2px, transparent 1.2px);
-  background-size: 24px 24px;
-  mask-image: radial-gradient(ellipse at center, transparent 25%, #000 100%);
+/* Auth: lienzo de marca «libro de caja» (verde profundo, a sangre).
+   Dentro del lienzo, --success/--destructive se reafinan a tintes claros:
+   el mismo token semántico, calibrado para leerse sobre verde oscuro. */
+.gestia-auth-canvas {
+  --success: 150 72% 64%;
+  --destructive: 8 94% 74%;
+  background-color: hsl(158 62% 12%);
+  color: hsl(150 24% 97%);
 }
 
-@keyframes gestia-auth-pop {
-  from { opacity: 0; transform: translateY(12px); }
+.dark .gestia-auth-canvas {
+  background-color: hsl(158 58% 9%);
+}
+
+.gestia-auth-canvas__title {
+  font-size: clamp(1.75rem, 2.6vw, 2.6rem);
+}
+
+.gestia-auth-canvas__amount {
+  font-size: clamp(3rem, 5.6vw, 5rem);
+}
+
+/* Formulario: escala del título a la par del lienzo. */
+.gestia-auth-shell__title {
+  font-size: clamp(1.5rem, 1.1vw + 1.2rem, 1.875rem);
+}
+
+/* Un solo momento de movimiento al cargar. */
+@keyframes gestia-auth-fill {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+.gestia-auth-fill {
+  transform-origin: left;
+  animation: gestia-auth-fill 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes gestia-auth-row {
+  from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
 
-.gestia-auth-pop {
-  animation: gestia-auth-pop 600ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-/* Ventanas bajas: quitar lo secundario del panel. */
-@media (max-height: 760px) {
-  .gestia-auth-showcase__moves { display: none; }
-}
-@media (max-height: 620px) {
-  .gestia-auth-showcase__float,
-  .gestia-auth-showcase__chart { display: none; }
-}
-
-@keyframes gestia-auth-bar {
-  from { transform: scaleY(0); }
-  to { transform: scaleY(1); }
-}
-
-.gestia-auth-bar {
-  transform-origin: bottom;
-  animation: gestia-auth-bar 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
+.gestia-auth-row {
+  animation: gestia-auth-row 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .gestia-auth-bar,
-  .gestia-auth-pop {
+  .gestia-auth-fill,
+  .gestia-auth-row {
     animation: none;
   }
 }
 
-/* Auth: compactar el contenido en ventanas bajas. */
-@media (max-height: 740px) {
+/* Ventanas bajas: quitar renglones antes que apretar el formulario. */
+@media (max-height: 820px) {
+  .gestia-auth-canvas__ledger li:nth-child(4) { display: none; }
+}
+
+@media (max-height: 700px) {
+  .gestia-auth-canvas__ledger li:nth-child(3) { display: none; }
+
   .gestia-auth-shell__body {
-    gap: 0.85rem;
+    gap: 1.1rem;
   }
 
   .gestia-auth-shell__panel {
@@ -374,7 +392,9 @@ html.font-accessible {
   }
 }
 
-@media (max-height: 640px) {
+@media (max-height: 620px) {
+  .gestia-auth-canvas__ledger { display: none; }
+
   .gestia-auth-shell__subtitle {
     display: none;
   }
