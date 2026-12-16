@@ -4,9 +4,10 @@ import { AlertTriangle, Target, SlidersHorizontal } from 'lucide-react'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { PermissionGuard } from '@/components/common/PermissionGuard'
 
-export function CategoryBudgetCard({ budgets, formatCurrency }) {
+export function CategoryBudgetCard({ budgets = [], formatCurrency }) {
   // Solo aparece si hay límites configurados (y activos) para el mes en curso.
-  if (!budgets?.length) return null
+  // `budgets` llega undefined mientras carga la consulta: se trata como lista vacía.
+  if (!budgets.length) return null
 
   return (
     <Card>
@@ -68,6 +69,6 @@ CategoryBudgetCard.propTypes = {
     exceeded: PropTypes.bool.isRequired,
     percentage: PropTypes.number.isRequired,
     remainingAmount: PropTypes.number.isRequired,
-  })).isRequired,
+  })),
   formatCurrency: PropTypes.func.isRequired,
 }

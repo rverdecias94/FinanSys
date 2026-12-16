@@ -147,7 +147,7 @@ function ReminderCard({
     <section
       role="group"
       aria-label={`Recordatorio de pago: ${description}`}
-      className="pointer-events-auto w-full shrink-0 rounded-2xl border border-warning/40 bg-card p-3 text-card-foreground shadow-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-4 lg:motion-safe:slide-in-from-bottom-0 lg:motion-safe:slide-in-from-right-4"
+      className="pointer-events-auto w-full shrink-0 rounded-2xl border border-warning/40 bg-card p-3 text-card-foreground shadow-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4"
     >
       <div className="flex items-center gap-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warning/15">
@@ -288,7 +288,7 @@ function ReminderCard({
  * Aviso accionable NO bloqueante de pagos por registrar. Vive en el shell, así que
  * persiste entre rutas y deja operar la app mientras está a la vista.
  *  - Desktop: tarjetas flotantes arriba a la derecha (la primera completa, el resto compactas).
- *  - Móvil: hoja inferior por encima del bottom nav.
+ *  - Tablet y móvil: la misma esquina (arriba a la derecha, bajo la cabecera), con menor ancho.
  * Sin temporizador: solo se cierra con Registrar / Aplazar / Posponer. «Minimizar» lo
  * oculta y lo deja en la campana (sigue pendiente; no toca la base de datos).
  * Apila hasta MAX_STACKED_REMINDERS; el resto se resume en «+N más».
@@ -331,10 +331,13 @@ export function RecurringReminderAlert({
       aria-label="Recordatorios de pago"
       className={[
         'pointer-events-none fixed z-50 flex flex-col gap-2 overflow-y-auto overscroll-contain',
-        // Móvil: hoja inferior sobre el bottom nav, respetando el área segura.
-        'inset-x-3 bottom-[calc(5.5rem+env(safe-area-inset-bottom,0px))] mx-auto max-h-[min(60dvh,32rem)] max-w-md',
-        // Desktop: arriba a la derecha (decisión de Roberto), con filas compactas para no tapar la pantalla.
-        'lg:inset-x-auto lg:bottom-auto lg:right-4 lg:top-4 lg:mx-0 lg:max-h-[calc(100dvh-2rem)] lg:w-[22rem]',
+        // Siempre arriba a la derecha, igual que en escritorio; solo cambia la escala.
+        // Teléfono: casi todo el ancho, bajo la cabecera móvil (que mide ~4rem).
+        'right-3 top-[calc(4.25rem+env(safe-area-inset-top,0px))] w-[min(22rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-9.5rem)]',
+        // Tablet: tarjeta algo más estrecha, también bajo la cabecera.
+        'sm:right-4 sm:w-[20rem]',
+        // Escritorio: sin cabecera móvil, pegada arriba.
+        'lg:right-4 lg:top-4 lg:w-[22rem] lg:max-h-[calc(100dvh-2rem)]',
       ].join(' ')}
     >
       {shown.map((reminder) => (
