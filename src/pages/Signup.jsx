@@ -112,6 +112,9 @@ export default function Signup() {
       subtitle="Empieza tu espacio de trabajo en Gestia."
     >
       <div className="space-y-5">
+        <GoogleAuthButton mode="signup" />
+        <AuthDivider label="o con tu correo" />
+
         <form className="space-y-5" onSubmit={handleSignup}>
           {error && (
             <div className="flex items-center rounded-lg border border-destructive/20 bg-destructive/10 p-3 text-sm text-destructive animate-in fade-in slide-in-from-top-1">
@@ -291,9 +294,6 @@ export default function Signup() {
             )}
           </Button>
         </form>
-
-        <AuthDivider label="o regístrate con" />
-        <GoogleAuthButton mode="signup" />
 
         <p className="text-center text-sm text-muted-foreground">
           ¿Ya tienes una cuenta?{' '}

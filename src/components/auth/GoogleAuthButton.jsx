@@ -53,7 +53,7 @@ export function GoogleAuthButton({ mode = 'login', className }) {
       onClick={handleClick}
       disabled={loading}
       loading={loading}
-      className={`w-full gap-2.5 border-border/50 bg-background/40 text-sm font-medium text-muted-foreground shadow-none hover:bg-accent/50 hover:text-foreground ${className || ''}`}
+      className={`h-12 w-full gap-3 border-foreground/25 bg-card text-sm font-semibold text-foreground shadow-sm transition-colors hover:border-primary/50 hover:bg-accent hover:text-foreground sm:text-[0.95rem] ${className || ''}`}
     >
       {!loading && <GoogleGlyph className="h-5 w-5 shrink-0" />}
       <span>{loading ? 'Conectando con Google…' : label}</span>
@@ -84,17 +84,12 @@ function GoogleGlyph({ className }) {
   )
 }
 
-export function AuthDivider({ label = 'o continúa con' }) {
+export function AuthDivider({ label = 'o con tu correo' }) {
   return (
-    <div className="relative my-0.5">
-      <div className="absolute inset-0 flex items-center" aria-hidden="true">
-        <div className="w-full border-t border-border/40" />
-      </div>
-      <div className="relative flex justify-center text-[10px] uppercase tracking-[0.14em]">
-        <span className="bg-white/80 px-2.5 font-medium text-muted-foreground/80 dark:bg-black/50">
-          {label}
-        </span>
-      </div>
+    <div className="flex items-center gap-3 text-xs text-muted-foreground" role="separator">
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
+      <span>{label}</span>
+      <span className="h-px flex-1 bg-border" aria-hidden="true" />
     </div>
   )
 }

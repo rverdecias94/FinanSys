@@ -276,7 +276,10 @@ export default function Login() {
 
   return (
     <AuthShell title="Iniciar sesión" subtitle="Accede a tu espacio de trabajo.">
-      <div className="space-y-3.5">
+      <div className="space-y-4">
+        <GoogleAuthButton mode="login" />
+        <AuthDivider label="o con tu correo" />
+
         <form className="space-y-3" onSubmit={handleLogin}>
           {!online && (
             <div
@@ -412,9 +415,6 @@ export default function Login() {
             )}
           </Button>
         </form>
-
-        <AuthDivider label="o continúa con" />
-        <GoogleAuthButton mode="login" />
 
         <p className="text-center text-[13px] text-muted-foreground">
           ¿No tienes una cuenta?{' '}
