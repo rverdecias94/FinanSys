@@ -328,6 +328,22 @@ export function TransactionModal({
 
   const handleSubmit = async (data) => {
     if (effectiveReadonly || formDatePeriodLocked) return
+    // Campos obligatorios según el caso (criterio Odoo): la caja siempre que exista una
+    // para la moneda; contacto y vencimiento cuando queda por cobrar / por pagar.
+    const missing = []
+    if (accountsForCurrency.length > 0 && !data.account_id) {
+      missing.push(['account_id', 'Elige la caja donde entra o sale el dinero'])
+    }
+    if (data.status === 'pending') {
+      if (!data.contact_id) {
+        missing.push(['contact_id', data.type === 'income' ? 'Indica quién te debe' : 'Indica a quién le debes'])
+      }
+      if (!data.due_date) missing.push(['due_date', 'Indica la fecha de vencimiento'])
+    }
+    if (missing.length > 0) {
+      missing.forEach(([name, message]) => form.setError(name, { type: 'manual', message }))
+      return
+    }
     if (!isPreview) {
       setIsPreview(true)
       return
@@ -711,7 +727,7 @@ export function TransactionModal({
                       name="account_id"
                       render={({ field }) => (
                         <FormItem>
-                          <FormLabel>Cuenta / caja</FormLabel>
+                          <FormLabel>Cuenta / caja <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                           <Select
                             value={field.value || ''}
                             onValueChange={field.onChange}
@@ -782,10 +798,39 @@ export function TransactionModal({
                 {watchedValues.status === 'pending' && (
                   <FormField
                     control={form.control}
+                    name="contact_id"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Contacto <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
+                        <Select
+                          value={field.value || ''}
+                          onValueChange={field.onChange}
+                          disabled={effectiveReadonly}
+                        >
+                          <FormControl>
+                            <SelectTrigger >
+                              <SelectValue placeholder={watchedValues.type === 'income' ? '¿Quién te debe?' : '¿A quién le debes?'} />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent className="max-h-[200px]">
+                            {contacts.map((c) => (
+                              <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
+
+                {watchedValues.status === 'pending' && (
+                  <FormField
+                    control={form.control}
                     name="due_date"
                     render={({ field }) => (
                       <FormItem className="flex flex-col">
-                        <FormLabel>Fecha de vencimiento</FormLabel>
+                        <FormLabel>Fecha de vencimiento <span className="text-destructive" aria-hidden="true">*</span></FormLabel>
                         <FormControl>
                           <Calendar
                             value={field.value}
@@ -907,6 +952,7 @@ export function TransactionModal({
                   </div>
                 )}
 
+                                {watchedValues.status !== 'pending' && (
                 <div className="grid grid-cols-1 gap-4">
                   <FormField
                     control={form.control}
@@ -937,6 +983,7 @@ export function TransactionModal({
                   />
 
                 </div>
+                )}
 
                 <FormField
                   control={form.control}

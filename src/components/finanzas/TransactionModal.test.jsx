@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { TransactionModal } from './TransactionModal'
 
 // Cobertura de P1.1 (cableado de la prop `currencies`) y P1.2 (modo solo-lectura).
@@ -184,5 +184,34 @@ describe('TransactionModal — modo simple + «Más opciones»', () => {
     render(<TransactionModal {...baseProps} currencies={currencies} readonly />)
     expect(screen.queryByRole('button', { name: /Más opciones/ })).not.toBeInTheDocument()
     expect(screen.getByText('Método de Pago')).toBeInTheDocument()
+  })
+})
+
+describe('TransactionModal — campos obligatorios por caso', () => {
+  const currencies = [{ code: 'USD', is_default: true }]
+  const pendingTx = {
+    id: 9, type: 'expense', date: '2026-12-02', amount: 10, currency: 'USD',
+    category: 'Servicios', description: 'Luz', status: 'pending', due_date: null, contact_id: null,
+  }
+
+  it('por cobrar o por pagar: contacto y vencimiento son obligatorios y visibles', () => {
+    render(<TransactionModal {...baseProps} currencies={currencies} transaction={pendingTx} contacts={[{ id: 1, name: 'Ana' }]} />)
+    expect(screen.queryByText('Contacto (opcional)')).not.toBeInTheDocument()
+    expect(screen.getByText(/^Contacto/)).toBeInTheDocument()
+    expect(screen.getByText(/Fecha de vencimiento/)).toBeInTheDocument()
+  })
+
+  it('no deja revisar un movimiento por pagar sin contacto ni vencimiento', async () => {
+    const onSubmit = vi.fn()
+    render(<TransactionModal {...baseProps} onSubmit={onSubmit} currencies={currencies} transaction={pendingTx} contacts={[{ id: 1, name: 'Ana' }]} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar Datos' }))
+    await waitFor(() => expect(screen.getByText('Indica a quién le debes')).toBeInTheDocument())
+    expect(screen.getByText('Indica la fecha de vencimiento')).toBeInTheDocument()
+    expect(onSubmit).not.toHaveBeenCalled()
+  })
+
+  it('un movimiento pagado no exige contacto ni vencimiento', () => {
+    render(<TransactionModal {...baseProps} currencies={currencies} transaction={{ ...pendingTx, status: 'paid' }} />)
+    expect(screen.getByText('Contacto (opcional)')).toBeInTheDocument()
   })
 })
