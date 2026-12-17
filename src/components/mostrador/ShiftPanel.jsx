@@ -9,6 +9,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import ShiftCloseCard from '@/components/mostrador/ShiftCloseCard'
 import { usePermissions } from '@/context/PermissionContext'
 import { reverseSale } from '@/services/finanzas'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
@@ -84,7 +85,7 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
           <DialogHeader>
             <DialogTitle>Cierre de turno</DialogTitle>
             <DialogDescription>
-              Movimiento de cada caja por las ventas de hoy (incluye los vueltos en CUP de los cobros en otra moneda). Úsalo para cuadrar el efectivo.
+              Movimiento de cada caja por las ventas de hoy (incluye los vueltos en CUP de los cobros en otra moneda). Al final cuenta el efectivo y guarda el cierre.
             </DialogDescription>
           </DialogHeader>
 
@@ -153,6 +154,8 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
                   </div>
                 )}
               </section>
+
+              <ShiftCloseCard key={`${today}|${since}|${wantAll}`} totals={totals} date={today} since={since} all={wantAll} />
 
               {tickets.length > 0 && (
                 <section aria-label="Ventas del turno" className="space-y-2">
