@@ -7,7 +7,7 @@ import { formatLineQty } from '@/utils/posTicket'
 // `paid` = { [moneda]: { received, change } }.
 export function buildReceipt({
   folio, lines, totals, paid, method, label, customer, note, businessName, storeWhatsapp = '', date = new Date(), cross = null,
-  pending = false,
+  pending = false, payments = null, changeGiven = null,
 }) {
   return {
     folio,
@@ -36,15 +36,20 @@ export function buildReceipt({
     note: note?.trim() || '',
     // Cobro en otra moneda: { payCurrency, tendered, rate, totalCup, changeCup } (vuelto siempre en CUP).
     cross: cross && cross.payCurrency ? cross : null,
+    // Cobros múltiples (F3a): [{ method:'cash'|'transfer', currency, amount }] y vuelto { currency, amount }.
+    payments: Array.isArray(payments) && payments.length ? payments : null,
+    changeGiven: changeGiven && Number(changeGiven.amount) > 0 ? changeGiven : null,
   }
 }
+
+const payLabel = (p) => `${p.method === 'transfer' ? 'Transferencia' : 'Efectivo'} ${p.currency}`
 
 // Folio a mostrar: el real, o «PENDIENTE» si la venta aún no se confirmó en el servidor.
 export const receiptFolio = (r) => r.folio || (r.pending ? 'PENDIENTE' : '—')
 
 const PENDING_NOTE = 'Pendiente de sincronizar: el folio y el stock se confirman al reconectar.'
 
-const methodText = (r) => (r.method === 'other' ? (r.label || 'Otro método') : 'Efectivo')
+const methodText = (r) => (r.payments ? 'Varios cobros' : r.method === 'other' ? (r.label || 'Otro método') : 'Efectivo')
 
 // Texto plano del comprobante (WhatsApp).
 export function receiptText(r) {
@@ -70,7 +75,12 @@ export function receiptText(r) {
     out.push(`Pagó: ${formatCatalogPrice(r.cross.tendered, r.cross.payCurrency)} (tasa 1 ${r.cross.payCurrency} = ${formatCatalogPrice(r.cross.rate, 'CUP')})`)
     out.push(`Vuelto: ${formatCatalogPrice(r.cross.changeCup, 'CUP')}`)
   }
-  out.push(`Pago: ${methodText(r)}`)
+  if (r.payments) {
+    for (const p of r.payments) out.push(`${payLabel(p)}: ${formatCatalogPrice(p.amount, p.currency)}`)
+    if (r.changeGiven) out.push(`Vuelto: ${formatCatalogPrice(r.changeGiven.amount, r.changeGiven.currency)}`)
+  } else {
+    out.push(`Pago: ${methodText(r)}`)
+  }
   out.push('', '¡Gracias por su compra!')
   return out.join('\n')
 }
@@ -99,7 +109,7 @@ export async function downloadPosReceiptPdf(r) {
   const pendingLines = r.pending ? wrap(PENDING_NOTE, W - 2 * M) : []
   const height = 38 + (pendingLines.length ? pendingLines.length * 4 + 3 : 0)
     + rows.reduce((h, row) => h + row.name.length * 4 + 5, 0)
-    + r.totals.length * 14 + (r.cross ? 18 : 0) + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
+    + r.totals.length * 14 + (r.cross ? 18 : 0) + (r.payments ? (r.payments.length + (r.changeGiven ? 1 : 0)) * 4 : 0) + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
 
   const doc = new jsPDF({ unit: 'mm', format: [W, Math.max(height, 90)] })
   let y = 9
@@ -157,7 +167,21 @@ export async function downloadPosReceiptPdf(r) {
     doc.text(formatCatalogPrice(r.cross.changeCup, 'CUP'), W - M, y, { align: 'right' }); y += 5
     doc.setFont(undefined, 'normal')
   }
-  doc.text(`Pago: ${methodText(r)}`, M, y); y += 5
+  if (r.payments) {
+    for (const p of r.payments) {
+      doc.text(payLabel(p), M, y)
+      doc.text(formatCatalogPrice(p.amount, p.currency), W - M, y, { align: 'right' }); y += 4
+    }
+    if (r.changeGiven) {
+      doc.setFont(undefined, 'bold')
+      doc.text('Vuelto', M, y)
+      doc.text(formatCatalogPrice(r.changeGiven.amount, r.changeGiven.currency), W - M, y, { align: 'right' }); y += 4
+      doc.setFont(undefined, 'normal')
+    }
+    y += 1
+  } else {
+    doc.text(`Pago: ${methodText(r)}`, M, y); y += 5
+  }
   if (r.note) {
     const noteLines = wrap(`Nota: ${r.note}`, W - 2 * M)
     doc.text(noteLines, M, y); y += noteLines.length * 4 + 1

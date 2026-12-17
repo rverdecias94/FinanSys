@@ -139,7 +139,7 @@ export function changeFor(total, receivedText) {
 // `received` solo viaja en efectivo; `accountOverride` solo con las cajas elegidas a mano.
 export function buildCounterSaleArgs({
   lines, customer, note, method, label, received, accountOverride, localDate, clientUuid, cross,
-  proofUrl,
+  proofUrl, payments, changeCurrency,
 }) {
   const overrides = {}
   for (const [currency, id] of Object.entries(accountOverride || {})) {
@@ -163,6 +163,17 @@ export function buildCounterSaleArgs({
     payload.pay_currency = cross.currency
     payload.pay_tendered = cross.tendered
     delete payload.received
+  }
+  // Cobros múltiples (F3a): sustituye al método único. Cada cobro lleva su moneda, método y
+  // (si es transferencia) su comprobante; el servidor reparte y devuelve el vuelto.
+  if (Array.isArray(payments) && payments.length > 0) {
+    for (const k of ['payment_method', 'payment_label', 'payment_kind', 'payment_proof_url', 'received', 'pay_currency', 'pay_tendered']) delete payload[k]
+    payload.payments = payments.map((p) => {
+      const out = { method: p.method === 'transfer' ? 'transfer' : 'cash', currency: p.currency, amount: round2(p.amount) }
+      if (out.method === 'transfer' && p.proofUrl) out.proof_url = p.proofUrl
+      return out
+    })
+    if (changeCurrency) payload.change_currency = changeCurrency
   }
   return {
     payload,
@@ -228,6 +239,80 @@ export function crossPayment({ totals, rates, payCurrency, tenderedText }) {
     valid: shortCup === 0,
     error: shortCup === 0 ? null : 'short',
   }
+}
+
+/* ── Cobros múltiples (F3a) ───────────────────────────────────────────── */
+
+// Espejo en cliente de private.allocate_sale_payments (la fuente de verdad es el servidor):
+//  · cada cobro cubre primero la deuda de su misma moneda; la transferencia no puede pasarse;
+//  · el efectivo sobrante cubre el resto de monedas a la tasa de hoy; lo que queda es el vuelto,
+//    en `changeCurrency` (por defecto la del sobrante si es única y no hubo conversión, si no CUP).
+// `payments` = [{ method: 'cash'|'transfer', currency, amountText, hasProof }].
+// → { valid, error, remaining, shortCup, change: {currency, amount}|null, covered }
+//   error: 'amount' | 'proof' | 'transfer_excess' | 'rate' | 'short' | null
+export function allocatePayments({ totals, payments, rates, changeCurrency }) {
+  const rem = {}
+  for (const { currency, amount } of totals) rem[currency] = round2(amount)
+  const base = { valid: false, error: null, remaining: { ...rem }, shortCup: 0, change: null, covered: false }
+  if (!payments?.length) return { ...base, error: 'amount' }
+
+  const rows = payments.map((p) => ({ ...p, amount: round2(parseAmount(p.amountText) ?? 0) }))
+  if (rows.some((r) => !(r.amount > 0))) return { ...base, error: 'amount' }
+  const ordered = [...rows].sort((a, b) => Number(b.method === 'transfer') - Number(a.method === 'transfer'))
+
+  const left = {}
+  let proofMissing = false
+  for (const r of ordered) {
+    const debt = rem[r.currency] || 0
+    if (r.method === 'transfer') {
+      if (!r.hasProof) proofMissing = true
+      if (r.amount > debt) return { ...base, remaining: { ...rem }, error: 'transfer_excess', errorCurrency: r.currency }
+      rem[r.currency] = round2(debt - r.amount)
+    } else {
+      const applied = Math.min(r.amount, debt)
+      rem[r.currency] = round2(debt - applied)
+      if (r.amount > applied) left[r.currency] = round2((left[r.currency] || 0) + r.amount - applied)
+    }
+  }
+
+  const owed = Object.entries(rem).filter(([, v]) => v > 0)
+  const credits = Object.entries(left).filter(([, v]) => v > 0)
+  const result = { ...base, remaining: { ...rem } }
+  let crossed = false
+  let changeCup = 0
+
+  if (owed.length) {
+    if (!credits.length) return { ...result, error: 'short' }
+    let lt = 0
+    let dt = 0
+    for (const [cur, v] of credits) { const r = cupPerUnit(cur, rates); if (r === null) return { ...result, error: 'rate' }; lt += round2(v * r) }
+    for (const [cur, v] of owed) { const r = cupPerUnit(cur, rates); if (r === null) return { ...result, error: 'rate' }; dt += round2(v * r) }
+    if (round2(lt - dt) < 0) return { ...result, error: 'short', shortCup: round2(dt - lt) }
+    crossed = true
+    changeCup = round2(lt - dt)
+  }
+
+  if (credits.length) {
+    const cur = String(changeCurrency || '').toUpperCase()
+      || (!crossed && credits.length === 1 ? credits[0][0] : 'CUP')
+    let amount
+    if (!crossed && credits.length === 1 && credits[0][0] === cur) {
+      amount = credits[0][1]
+    } else {
+      if (!crossed) {
+        for (const [c, v] of credits) { const r = cupPerUnit(c, rates); if (r === null) return { ...result, error: 'rate' }; changeCup += round2(v * r) }
+      }
+      const rate = cupPerUnit(cur, rates)
+      if (rate === null) return { ...result, error: 'rate' }
+      amount = round2(changeCup / rate)
+    }
+    if (amount > 0) result.change = { currency: cur, amount: round2(amount) }
+  }
+
+  result.remaining = Object.fromEntries(Object.keys(rem).map((k) => [k, 0]))
+  result.covered = true
+  if (proofMissing) return { ...result, error: 'proof' }
+  return { ...result, valid: true }
 }
 
 // Atajos de teclado del Mostrador (escritorio). Devuelve la acción o null; no toca el DOM.

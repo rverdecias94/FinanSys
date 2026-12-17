@@ -34,11 +34,12 @@ import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
 import { getPosContext, uploadPaymentProof } from '@/services/store'
 import ProofCapture from '@/components/common/ProofCapture'
+import MultiPaymentEditor, { newPaymentRow } from '@/components/mostrador/MultiPaymentEditor'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
-  buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
+  allocatePayments, buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
   findProductByCode, formatLineQty, formatQty, isCrossPayment, isMeasureProduct, maxQty, setLineQty,
-  posShortcut, ticketItemCount, totalsByCurrency,
+  parseAmount, posShortcut, ticketItemCount, totalsByCurrency,
 } from '@/utils/posTicket'
 import {
   buildReceipt, downloadPosReceiptPdf, receiptFolio, receiptText, whatsappShareUrl,
@@ -433,6 +434,10 @@ function CheckoutDialog({
   // Moneda con la que paga el cliente: null = cada moneda del ticket en la suya (flujo clásico).
   const [payCur, setPayCur] = useState(() => (totals.length === 1 ? totals[0].currency : null))
   const [tenderedText, setTenderedText] = useState('')
+  // Cobros múltiples (F3a): varias monedas/métodos en un mismo ticket.
+  const [multi, setMulti] = useState(false)
+  const [rows, setRows] = useState([])
+  const [changeCur, setChangeCur] = useState('')
 
   const rates = fx?.cup_per_unit
   // Solo se ofrecen monedas con tasa de hoy (para convertir hace falta la del ticket y la de pago).
@@ -445,22 +450,43 @@ function CheckoutDialog({
   const calc = totals.map(({ currency, amount }) => ({
     currency, amount, ...changeFor(amount, received[currency]),
   }))
-  const cashOk = method === 'other'
+  const multiCurrencies = [...new Set([...totals.map((t) => t.currency), ...payOptions])]
+  const alloc = multi
+    ? allocatePayments({
+        totals,
+        payments: rows.map((r) => ({ ...r, hasProof: Boolean(r.proof) })),
+        rates,
+        changeCurrency: changeCur,
+      })
+    : null
+  const startMulti = () => {
+    const first = totals[0]
+    setRows([newPaymentRow({ currency: first?.currency || 'CUP', amountText: first ? String(first.amount) : '' })])
+    setChangeCur('')
+    setMulti(true)
+  }
+  const cashOk = multi ? alloc.valid : method === 'other'
     || (method === 'transfer' ? Boolean(proof) && online : (cross ? xp.valid : calc.every((c) => c.valid)))
   // Foco en el campo de lo que entrega el cliente (con el cursor activo) al abrir el cobro,
   // al cambiar de método o de moneda de pago.
   const firstCurrency = totals[0]?.currency
   useEffect(() => {
-    if (!open || method !== 'cash') return undefined
+    if (!open || method !== 'cash' || multi) return undefined
     const id = cross ? 'pos-tendered' : `pos-received-${firstCurrency}`
     const t = setTimeout(() => {
       const el = document.getElementById(id)
       if (el) { el.focus(); el.select?.() }
     }, 60)
     return () => clearTimeout(t)
-  }, [open, method, cross, payCur, firstCurrency])
+  }, [open, method, multi, cross, payCur, firstCurrency])
 
-  const confirm = () => onConfirm({
+  const confirm = () => onConfirm(multi ? {
+    multi: {
+      rows,
+      change: alloc.change,
+      changeCurrency: changeCur || null,
+    },
+  } : {
     method,
     label,
     proof: method === 'transfer' ? proof : null,
@@ -484,6 +510,21 @@ function CheckoutDialog({
           </DialogDescription>
         </DialogHeader>
 
+        {multi ? (
+          <MultiPaymentEditor
+            totals={totals}
+            rows={rows}
+            onRows={setRows}
+            rates={rates}
+            currencies={multiCurrencies}
+            online={online}
+            busy={busy}
+            alloc={alloc}
+            changeCurrency={changeCur}
+            onChangeCurrency={setChangeCur}
+          />
+        ) : (
+        <>
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Método de pago">
           {METHODS.map((m) => (
             <button
@@ -738,6 +779,19 @@ function CheckoutDialog({
             ))}
           </div>
         )}
+        </>
+        )}
+
+        {/* Un solo cobro sigue siendo lo normal; combinar es opcional (varias monedas o métodos). */}
+        <Button
+          type="button"
+          variant="ghost"
+          className="h-9 w-full text-sm text-muted-foreground"
+          disabled={busy}
+          onClick={() => (multi ? setMulti(false) : startMulti())}
+        >
+          {multi ? 'Volver al cobro simple' : 'Combinar varios cobros (monedas o métodos)'}
+        </Button>
 
         <div className="grid gap-2 sm:grid-cols-2">
           <Button type="button" variant="outline"  disabled={busy} onClick={onClose}>
@@ -1030,8 +1084,9 @@ export default function MostradorPage() {
   }
 
   const proofUploadRef = useRef({ uuid: null, url: null }) // un reintento no re-sube la foto
+  const multiProofRef = useRef({ uuid: null, urls: {} }) // ídem, una foto por cobro (cobros múltiples)
 
-  const confirmPayment = async ({ method: pickedMethod, label: pickedLabel, received, cross, proof }) => {
+  const confirmPayment = async ({ method: pickedMethod, label: pickedLabel, received = {}, cross = null, proof, multi = null }) => {
     if (!checkout || paying) return
     setPaying(true)
     try {
@@ -1041,7 +1096,24 @@ export default function MostradorPage() {
       const method = isTransfer ? 'other' : pickedMethod
       const label = isTransfer ? 'Transferencia' : pickedLabel
       let proofUrl = null
-      if (isTransfer) {
+      let payments = null
+      if (multi) {
+        const needsProof = multi.rows.filter((r) => r.method === 'transfer')
+        if (needsProof.length && offline) { notify.error('Sin conexión no se puede adjuntar el comprobante'); return }
+        if (multiProofRef.current.uuid !== checkout.uuid) multiProofRef.current = { uuid: checkout.uuid, urls: {} }
+        for (const r of needsProof) {
+          if (!r.proof) { notify.error('Falta la foto del comprobante'); return }
+          if (!multiProofRef.current.urls[r.id]) {
+            multiProofRef.current.urls[r.id] = await uploadPaymentProof({ businessId, blob: r.proof.blob, ext: r.proof.ext, type: r.proof.type })
+          }
+        }
+        payments = multi.rows.map((r) => ({
+          method: r.method,
+          currency: r.currency,
+          amount: parseAmount(r.amountText),
+          proofUrl: r.method === 'transfer' ? multiProofRef.current.urls[r.id] : null,
+        }))
+      } else if (isTransfer) {
         if (offline) { notify.error('Sin conexión no se puede adjuntar el comprobante'); return }
         if (!proof) { notify.error('Falta la foto del comprobante'); return }
         if (proofUploadRef.current.uuid !== checkout.uuid) {
@@ -1081,6 +1153,8 @@ export default function MostradorPage() {
           localDate: todayLocalIso(),
           clientUuid: checkout.uuid,
           proofUrl,
+          payments,
+          changeCurrency: multi?.changeCurrency,
         }),
         // Para poder explicar qué venta falló si el servidor la rechaza al sincronizar.
         summary: buildPosSaleSummary(lines, totals),
@@ -1115,6 +1189,12 @@ export default function MostradorPage() {
         lines,
         totals,
         paid: received,
+        payments: payments ? payments.map((p) => ({ method: p.method, currency: p.currency, amount: p.amount })) : null,
+        changeGiven: payments
+          ? (queued
+            ? multi.change
+            : (result?.change_given ? { currency: result.change_given.currency, amount: Number(result.change_given.amount) } : null))
+          : null,
         method,
         label,
         customer,
