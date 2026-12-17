@@ -32,6 +32,7 @@ import {
 } from '@/utils/orderArchive'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import OrderPaymentProof from '@/components/tienda/OrderPaymentProof'
+import OrderCourierPanel from '@/components/tienda/OrderCourierPanel'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
 import { useNotifications } from '@/context/NotificationsContext'
@@ -405,6 +406,7 @@ function StoreOrders({ businessId }) {
 
                     <OrderDeliveryLine order={order} />
                     <OrderPaymentProof order={order} />
+                    <OrderCourierPanel order={order} businessId={businessId} />
 
                     {order.notes && (
                       <p className="whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2 text-sm">

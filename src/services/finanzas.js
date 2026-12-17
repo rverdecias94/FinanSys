@@ -291,9 +291,12 @@ export async function updateTransaction(transactionId, payload, userId, business
 // las gráficas/Reportes (las cajas sí las reflejan para cuadrar al céntimo).
 //  · «Cambio de moneda»     → asientos del Mostrador al cobrar en otra moneda.
 //  · «Diferencia de cambio» → diferencia realizada al cobrar un abono en otra tasa.
+//  · «Mensajería (de paso)» → envío cobrado al cliente y pagado al mensajero (F5·A): dinero de paso,
+//    ni ingreso ni gasto del negocio.
 export const FX_CATEGORY = 'Cambio de moneda'
 export const FX_DIFF_CATEGORY = 'Diferencia de cambio'
-export const FX_CATEGORIES = [FX_CATEGORY, FX_DIFF_CATEGORY]
+export const PASS_THROUGH_CATEGORY = 'Mensajería (de paso)'
+export const FX_CATEGORIES = [FX_CATEGORY, FX_DIFF_CATEGORY, PASS_THROUGH_CATEGORY]
 const FX_CATEGORY_SET = new Set(FX_CATEGORIES)
 export const isFxCategory = (category) => FX_CATEGORY_SET.has(category)
 // Filtro PostgREST: conserva filas sin categoría y excluye las mecánicas de divisa.

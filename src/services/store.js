@@ -131,6 +131,36 @@ export async function rejectStoreOrder(orderId) {
   return data
 }
 
+// F5·A — Mensajería «de paso» de un pedido de tienda con envío (dinero que pasa por la caja: ni
+// ingreso ni gasto). Una entrada (cobrado al cliente) y una salida (pagado al mensajero) por pedido;
+// repetir la acción devuelve lo ya registrado (`idempotent: true`).
+export async function registerOrderCourierIn({ orderId, amount, accountId, localDate = todayLocalIso() }) {
+  const { data, error } = await supabase.rpc('register_order_courier_in', {
+    p_order_id: orderId, p_amount: amount, p_account_id: accountId, p_local_date: localDate,
+  })
+  if (error) throw error
+  return data
+}
+
+export async function payOrderCourier({ orderId, amount, accountId, localDate = todayLocalIso() }) {
+  const { data, error } = await supabase.rpc('pay_order_courier', {
+    p_order_id: orderId, p_amount: amount, p_account_id: accountId, p_local_date: localDate,
+  })
+  if (error) throw error
+  return data
+}
+
+// Movimientos de mensajería ya registrados de un pedido (solo el titular los lee por RLS).
+export async function listOrderCourierMoves(orderId) {
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('id, type, amount, currency, account_id')
+    .eq('category', 'Mensajería (de paso)')
+    .eq('details->>catalog_order_id', orderId)
+  if (error) throw error
+  return data || []
+}
+
 // Cajas activas del negocio, para elegir dónde cae el ingreso de la tienda.
 export async function listStoreAccounts(businessId) {
   const { data, error } = await supabase

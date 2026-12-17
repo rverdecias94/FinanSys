@@ -79,6 +79,7 @@ describe('aggregateBySection', () => {
       tx({ section_key: 'tienda', status: 'void' }),
       tx({ section_key: 'tienda', details: { source: 'mostrador_fx' } }),
       tx({ section_key: 'tienda', category: 'Cambio de moneda' }),
+      tx({ section_key: 'tienda', category: 'Mensajería (de paso)' }),
       tx({ section_key: 'tienda', amount: 5 }),
     ], S)
     expect(g.find((x) => x.key === 'tienda').rows[0].income).toBe(5)

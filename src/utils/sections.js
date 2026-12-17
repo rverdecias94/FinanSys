@@ -1,7 +1,7 @@
 // F4 — Secciones como ETIQUETA de reporte (no son cajas: no tocan saldos).
 // business_settings.sections = [{ key, name, active? }] · channel_sections = { tienda: key|null, mostrador: key|null }
 // Categorías «mecánicas» de divisa (mismas que services/finanzas.js FX_CATEGORIES; aquí inline para mantener esto puro).
-const FX_CATEGORIES = new Set(['Cambio de moneda', 'Diferencia de cambio'])
+const FX_CATEGORIES = new Set(['Cambio de moneda', 'Diferencia de cambio', 'Mensajería (de paso)'])
 const isFxCategory = (c) => FX_CATEGORIES.has(c)
 
 export const MAX_SECTIONS = 12
