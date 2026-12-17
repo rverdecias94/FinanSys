@@ -1,3 +1,4 @@
+import { useSearchParams } from 'react-router-dom'
 import { Copy, CreditCard, ExternalLink, Settings, Store, Truck, Wallet, Sliders } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
@@ -12,6 +13,9 @@ const WARN_CLASS = 'rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark
 // Pestaña «Ajustes»: estado de publicación arriba y cuatro secciones plegables, cada una
 // con su único botón «Guardar cambios» y su estado «Guardado / Sin guardar».
 export default function StoreSettingsTab({ sf, publish, storeUrl }) {
+  // `?open=cajas` (desde los avisos de configuración) abre esa sección ya desplegada.
+  const [searchParams] = useSearchParams()
+  const openSection = searchParams.get('open')
   const copyStoreUrl = async () => {
     try {
       await navigator.clipboard.writeText(storeUrl)
@@ -75,7 +79,7 @@ export default function StoreSettingsTab({ sf, publish, storeUrl }) {
         const dirty = sf.dirty(id)
         return (
           <SettingsSection key={id} id={`ajustes-${id}`} icon={icon} title={title} description={description}
-            dirty={dirty} defaultOpen={id === 'datos'}>
+            dirty={dirty} defaultOpen={openSection ? id === openSection : id === 'datos'}>
             <Fields sf={sf} />
             <SectionSaveBar dirty={dirty} saving={sf.saving} blocked={Boolean(sf.error(id))} onSave={() => sf.save(id)} />
           </SettingsSection>

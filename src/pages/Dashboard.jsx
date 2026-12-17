@@ -50,6 +50,7 @@ import { deriveDashboardView } from '@/utils/dashboardView'
 import { PayrollMonthCard } from '@/components/dashboard/PayrollMonthCard'
 import { CategoryDistributionBars } from '@/components/dashboard/CategoryDistributionBars'
 import { DashboardBodySkeleton } from '@/components/common/pageSkeletons'
+import { ConfigReviewCard } from '@/components/config/ConfigReview'
 
 // Paleta del donut "Por categoría": ingresos en VERDES y gastos en ROJOS/NARANJAS,
 // con un tono distinto por categoría dentro de cada familia. El PRIMER tono de cada
@@ -322,6 +323,8 @@ export default function Dashboard() {
           </div>
         )}
       </div>
+
+      {ready && !showOnboarding && <ConfigReviewCard />}
 
       {!ready ? (
         // isRestoring: no flash de ceros tras reopen offline
