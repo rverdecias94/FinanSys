@@ -14,6 +14,7 @@
 //   ['pos_sales', 'create']   (cobro del Mostrador; RPC register_counter_sale)
 
 import { createTransaction, updateTransaction, registerSale, registerPayment } from '@/services/finanzas'
+import { setTransactionSection } from '@/services/sections'
 import { registerCounterSale } from '@/services/store'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { isNetworkError, shouldTreatAsOffline } from '@/offline/isNetworkError'
@@ -96,13 +97,18 @@ export function registerMutationDefaults(queryClient) {
           due_date: clean.due_date || '',
           payment_method: clean.payment_method || '',
         }
-        return registerSale(
+        const sale = await registerSale(
           salePayload,
           clean.product_id,
           clean.qty,
           clean.unit_price,
           clean.client_uuid,
         )
+        // F4: register_sale no conoce la sección; se etiqueta el ingreso recién creado (best-effort).
+        if (clean.section_key && sale?.transaction_id != null && !sale?.idempotent) {
+          await setTransactionSection(sale.transaction_id, clean.section_key)
+        }
+        return sale
       }
       return createTransaction(clean, userId, businessId)
     },

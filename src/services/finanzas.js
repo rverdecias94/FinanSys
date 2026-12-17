@@ -173,6 +173,8 @@ export async function createTransaction(payload, userId, businessId) {
     paid_amount: finalPaid,
     image_url: finalAttachments.length > 0 ? finalAttachments[0] : null,
     client_uuid: client_uuid || null,
+    // F4: etiqueta de sección; solo viaja si el negocio la usa (sin la migración la columna no existe).
+    ...(payload.section_key !== undefined ? { section_key: payload.section_key || null } : {}),
     details: {
       payment_method: payment_method || null,
       // Legacy: bank_account_id en details ya no es fuente de verdad (usar account_id).
@@ -264,6 +266,7 @@ export async function updateTransaction(transactionId, payload, userId, business
     due_date: finalStatus === 'paid' ? null : (due_date || null),
     paid_amount: finalPaid,
     image_url: finalAttachments.length > 0 ? finalAttachments[0] : null,
+    ...(payload.section_key !== undefined ? { section_key: payload.section_key || null } : {}),
     details: {
       payment_method: payment_method || null,
       bank_account_id: bank_account_id || null,

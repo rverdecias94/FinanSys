@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DOMAIN_REPORT_LABELS } from '@/utils/narrativeGenerator'
 import { format } from 'date-fns'
@@ -42,6 +42,9 @@ import { fetchTransactionsForExport, listTransactions, getAgingReport, getFilter
 import { AgingPanel } from '@/components/finanzas/AgingPanel'
 import { CashFlowPanel } from '@/components/finanzas/CashFlowPanel'
 import { PositionPanel } from '@/components/finanzas/PositionPanel'
+import { SectionBreakdownCard } from '@/components/reportes/SectionBreakdownCard'
+import { useSections } from '@/hooks/useSections'
+import { aggregateBySection, sectionExportRows } from '@/utils/sections'
 import { agingToExportRows } from '@/utils/aging'
 import { buildCashFlow, buildPosition, cashFlowToExportRows, positionToExportRows } from '@/utils/financials'
 import { buildSettledCashFlow, cashFlowRowsToExport, CASH_BASIS_LABELS, buildOpenAccountRows, openAccountsToExportRows } from '@/reporting/metrics'
@@ -221,6 +224,32 @@ const Reportes = () => {
       return
     }
     exportToExcel(title, rows, fname)
+  }
+
+  // F4: resultado por sección (solo si el negocio definió secciones; si no, no se pide ni se pinta nada).
+  const sectionsCfg = useSections()
+  const showSections = canViewFinanzas && sectionsCfg.enabled && !!dateFilter
+  const { data: sectionRows = [], isLoading: sectionsLoading } = useQuery({
+    // Prefijo 'transactions': las altas/anulaciones de movimientos ya invalidan esta clave.
+    queryKey: ['transactions', 'sections-report', effectiveUserId, dateFilter?.startDate, dateFilter?.endDate],
+    queryFn: () => fetchTransactionsForExport({
+      from: dateFilter?.startDate, to: dateFilter?.endDate, userId, businessId, excludeFx: true,
+    }),
+    enabled: showSections && !!userId,
+  })
+  const sectionGroups = useMemo(
+    () => aggregateBySection(sectionRows, sectionsCfg.sections),
+    [sectionRows, sectionsCfg.sections],
+  )
+  const exportSections = (type) => {
+    const rows = sectionExportRows(sectionGroups)
+    const label = dateFilter?.label ? ` - ${dateFilter.label}` : ''
+    if (type === 'pdf') {
+      const headers = ['Sección', 'Moneda', 'Ingresos', 'Gastos', 'Neto']
+      exportToPDF(`Resultado por sección${label}`, headers, rows.map((r) => headers.map((h) => String(r[h] ?? ''))), 'resultado_por_seccion', pdfOptions())
+      return
+    }
+    exportToExcel('Por sección', rows, 'resultado_por_seccion')
   }
 
   const exportOpenAccounts = (direction, type) => {
@@ -817,6 +846,29 @@ const Reportes = () => {
                   </CardContent>
                 </Card>
               </div>
+
+              {showSections && (
+                <SectionBreakdownCard
+                  groups={sectionGroups}
+                  loading={sectionsLoading}
+                  formatCurrency={formatCurrency}
+                  description={`Sin sumar monedas · ${dateFilter.label}`}
+                  actions={(
+                    <PermissionGuard permission="reports.export" mode="disable">
+                      <ExportMenu
+                        options={[
+                          {
+                            format: 'excel',
+                            locked: !canExportDocs,
+                            onClick: () => (canExportDocs ? exportSections('excel') : notifyPremiumExport('Excel')),
+                          },
+                          { format: 'pdf', onClick: () => exportSections('pdf') },
+                        ]}
+                      />
+                    </PermissionGuard>
+                  )}
+                />
+              )}
             </section>
           )}
 

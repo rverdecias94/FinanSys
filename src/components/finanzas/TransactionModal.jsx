@@ -52,6 +52,7 @@ import { PeriodLockedBanner } from '@/components/common/PeriodLockedBanner'
 import { isDateInClosedPeriod } from '@/utils/periodLock'
 import { useFxGate } from '@/context/FxGateContext'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { NO_SECTION, rememberSection, sectionOptions, suggestSection } from '@/utils/sections'
 
 const DEFAULT_CATEGORIES = {
   income: [
@@ -87,6 +88,7 @@ const formSchema = z.object({
   payment_method: z.string().optional(),
   bank_account_id: z.string().optional(),
   account_id: z.string().optional(),
+  section_key: z.string().optional(),
   notes: z.string().optional(),
   // CxC/CxP (Fase 1): contacto + estado de cobro/pago + vencimiento (opcionales).
   contact_id: z.string().optional(),
@@ -126,6 +128,7 @@ export function TransactionModal({
   contacts = [],
   products = [],
   accounts = [],
+  sections = [], // F4: secciones activas del negocio (vacío = no se muestra nada)
   submitting = false,
   readonly = false,
   closedThrough = null,
@@ -163,6 +166,7 @@ export function TransactionModal({
       payment_method: '',
       bank_account_id: '',
       account_id: defaultAccountId != null ? String(defaultAccountId) : '',
+      section_key: '',
       notes: '',
       contact_id: '',
       status: 'paid',
@@ -175,6 +179,9 @@ export function TransactionModal({
     },
   })
 
+  const hasSections = sections.some((x) => x.active !== false)
+  // Primitivo (no el array) como dependencia del reinicio: un `sections` nuevo en cada render no debe reabrir el formulario.
+  const suggestedSection = hasSections ? suggestSection(sections, businessId || userId) : ''
   const isEditing = Boolean(transaction?.id) && !String(transaction?.id).startsWith('pending-')
   // UUID de idempotencia (create / venta): se genera en el primer envío y se conserva
   // mientras el modal siga abierto, para que un reintento no duplique la fila.
@@ -204,6 +211,7 @@ export function TransactionModal({
             const def = pickDefaultAccount(accounts, transaction?.currency || defaultCurrency)
             return def?.id != null ? String(def.id) : ''
           })(),
+          section_key: transaction?.section_key || '',
           notes: details.notes || '',
           contact_id: transaction?.contact_id != null ? String(transaction.contact_id) : '',
           status: transaction?.status === 'paid' ? 'paid' : 'pending',
@@ -232,6 +240,7 @@ export function TransactionModal({
           payment_method: '',
           bank_account_id: '',
           account_id: accId != null ? String(accId) : '',
+          section_key: suggestedSection,
           notes: '',
           contact_id: '',
           status: 'paid',
@@ -251,7 +260,7 @@ export function TransactionModal({
       setIsPreview(false)
       setFiles([])
     }
-  }, [open, form, isEditing, transaction, defaultCurrency, defaultTaxRate, accounts])
+  }, [open, form, isEditing, transaction, defaultCurrency, defaultTaxRate, accounts, suggestedSection])
 
   const watchedValues = form.watch()
 
@@ -371,6 +380,8 @@ export function TransactionModal({
       tax_amount: taxPersist.tax_amount,
       contact_id: data.contact_id ? Number(data.contact_id) : null,
       account_id: data.account_id ? Number(data.account_id) : null,
+      // F4: solo viaja si el negocio tiene secciones (sin la migración la columna no existe).
+      section_key: hasSections ? (data.section_key || null) : undefined,
       // Conservar abonos previos al editar (el servicio recalcula 'partial'/'paid').
       paid_amount: transaction?.paid_amount,
       attachments: mergedAttachments,
@@ -409,6 +420,7 @@ export function TransactionModal({
       }
     }
 
+    if (hasSections && !isEditing) rememberSection(businessId || userId, data.section_key)
     onSubmit(payload)
   }
 
@@ -755,6 +767,39 @@ export function TransactionModal({
                     />
                   )}
                 </div>
+
+                {hasSections && (
+                  <FormField
+                    control={form.control}
+                    name="section_key"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Sección</FormLabel>
+                        <Select
+                          value={field.value || NO_SECTION}
+                          onValueChange={(v) => field.onChange(v === NO_SECTION ? '' : v)}
+                          disabled={effectiveReadonly}
+                        >
+                          <FormControl>
+                            <SelectTrigger>
+                              <SelectValue placeholder="Sin sección" />
+                            </SelectTrigger>
+                          </FormControl>
+                          <SelectContent>
+                            <SelectItem value={NO_SECTION}>Sin sección</SelectItem>
+                            {sectionOptions(sections, transaction?.section_key).map((s) => (
+                              <SelectItem key={s.key} value={s.key}>{s.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        <FormDescription>
+                          Solo para tus reportes: no cambia saldos ni cajas.
+                        </FormDescription>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                )}
 
                 <FormField
                   control={form.control}

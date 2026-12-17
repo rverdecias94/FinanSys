@@ -23,6 +23,7 @@ import { usePermissions } from '@/context/PermissionContext'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { canVoidSale } from '@/utils/voidSale'
 import { TransactionModal } from '@/components/finanzas/TransactionModal'
+import { useSections } from '@/hooks/useSections'
 import { RecurringPanel } from '@/components/finanzas/RecurringPanel'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -103,6 +104,7 @@ export default function FinanzasMejorado() {
   const { businessId, loading: businessLoading } = useBusiness()
   const { checkLimit, recordUsage, getRemainingUsage } = useSubscription()
   const { businessCurrencies, formatCurrency } = useCurrency()
+  const sectionsCfg = useSections()
   const { canView, canEdit, canCreate, canExport, loading: permissionLoading } = usePermissionCheck()
   const { hasPermission, isOwner } = usePermissions()
   const { closedThrough, isDateLocked } = usePeriodLock()
@@ -1095,6 +1097,7 @@ export default function FinanzasMejorado() {
         contacts={contactsData?.data || []}
         products={productsData || []}
         accounts={accounts}
+        sections={sectionsCfg.enabled ? sectionsCfg.sections : []}
         submitting={false}
         closedThrough={closedThrough}
         readonly={selectedTransaction?.readonly || !canEdit('finanzas')}

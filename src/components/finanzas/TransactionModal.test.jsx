@@ -215,3 +215,22 @@ describe('TransactionModal — campos obligatorios por caso', () => {
     expect(screen.getByText('Contacto (opcional)')).toBeInTheDocument()
   })
 })
+
+describe('TransactionModal — sección (F4)', () => {
+  it('sin secciones no muestra el campo (negocios simples no ven nada nuevo)', () => {
+    render(<TransactionModal {...baseProps} currencies={[{ code: 'USD', is_default: true }]} />)
+    expect(screen.queryByText('Sección')).not.toBeInTheDocument()
+  })
+
+  it('con secciones muestra el selector opcional', () => {
+    render(
+      <TransactionModal
+        {...baseProps}
+        currencies={[{ code: 'USD', is_default: true }]}
+        sections={[{ key: 'cafeteria', name: 'Cafetería' }]}
+      />
+    )
+    expect(screen.getByText('Sección')).toBeInTheDocument()
+    expect(screen.getByText('Solo para tus reportes: no cambia saldos ni cajas.')).toBeInTheDocument()
+  })
+})
