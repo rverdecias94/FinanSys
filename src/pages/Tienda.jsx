@@ -4,11 +4,15 @@ import { useParams } from 'react-router-dom'
 import {
   ArrowRight, BadgeCheck, CheckCircle2, Clock, Facebook,
   Image as ImageIcon, Instagram, Mail, MapPin, MessageCircle, Minus, Phone,
-  Plus, Search, ShoppingBag, Store, Truck, X,
+  Copy, CreditCard, Plus, Search, ShoppingBag, Store, Truck, Wallet, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import WeightStepper from '@/components/tienda/WeightStepper'
-import { getStore, submitStoreOrder } from '@/services/store'
+import ProofCapture from '@/components/common/ProofCapture'
+import PhoneCuInput from '@/components/common/PhoneCuInput'
+import { toStoredPhone } from '@/utils/phoneCu'
+import { getStore, submitStoreOrder, uploadPaymentProof } from '@/services/store'
+import { formatCardNumber } from '@/utils/storeSettingsForm'
 import {
   describeCartChanges, formatStoreQty, isAtMax, isMeasureProduct, lowStockLabel, lowStockQty, productMaxQty,
   reconcileCart, storeOrderErrorMessage,
@@ -476,6 +480,9 @@ export default function Tienda() {
   const [deliveryMunicipio, setDeliveryMunicipio] = useState('')
   const [deliveryZonaId, setDeliveryZonaId] = useState('')
   const [orderResult, setOrderResult] = useState(null)
+  const [paymentMethod, setPaymentMethod] = useState('cash')
+  const [proof, setProof] = useState(null)
+  const proofUrlRef = useRef(null) // evita re-subir la misma foto si el envío del pedido se reintenta
 
   const data = storeQuery.data
   const products = useMemo(() => data?.products || [], [data])
@@ -582,24 +589,41 @@ export default function Tienda() {
   }, [updateQty])
 
   const orderMutation = useMutation({
-    mutationFn: () => submitStoreOrder({
+    mutationFn: async () => {
+      const pay = data?.payment
+      let paymentProofUrl = null
+      if (paymentMethod === 'transfer') {
+        if (!pay?.business_id || !proof) {
+          throw Object.assign(new Error('Adjunta la foto del comprobante de la transferencia.'), { code: '22023' })
+        }
+        if (!proofUrlRef.current) {
+          proofUrlRef.current = await uploadPaymentProof({
+            businessId: pay.business_id, blob: proof.blob, ext: proof.ext, type: proof.type,
+          })
+        }
+        paymentProofUrl = proofUrlRef.current
+      }
+      return submitStoreOrder({
+      paymentMethod, paymentProofUrl,
       slug,
       customerName,
-      customerContact,
+      customerContact: toStoredPhone(customerContact),
       notes,
       deliveryMethod,
       deliveryAddress: deliveryMethod === 'shipping' ? deliveryAddress : null,
       deliveryZoneId: deliveryMethod === 'shipping' ? (deliveryZonaId || null) : null,
       items: summary.lines.map((l) => ({ productId: l.id, quantity: l.quantity })),
-    }),
+      })
+    },
     onSuccess: (result) => {
       setOrderResult({
         ...result,
         snapshot: {
           lines: summary.lines,
           totals: summary.totals,
+          payment: { method: paymentMethod, proofUrl: proofUrlRef.current },
           name: customerName,
-          contact: customerContact,
+          contact: toStoredPhone(customerContact),
           notes,
           delivery: {
             method: deliveryMethod,
@@ -611,6 +635,9 @@ export default function Tienda() {
           },
         },
       })
+      setPaymentMethod('cash')
+      setProof(null)
+      proofUrlRef.current = null
       setCart({})
       setCartNotice('')
       setCustomerName('')
@@ -651,6 +678,9 @@ export default function Tienda() {
       snap.delivery?.method === 'shipping'
         ? `Entrega: Mensajería${snap.delivery.address ? ` — ${snap.delivery.address}` : ''}`
         : 'Entrega: Recogida en tienda',
+      snap.payment?.method === 'transfer'
+        ? `Pago: Transferencia (comprobante: ${snap.payment.proofUrl})`
+        : '',
       snap.delivery?.method === 'shipping' && snap.delivery.zoneLabel
         ? `Zona: ${snap.delivery.zoneLabel}`
         : '',
@@ -1024,6 +1054,11 @@ export default function Tienda() {
           setDeliveryMunicipio={setDeliveryMunicipio}
           deliveryZonaId={deliveryZonaId}
           setDeliveryZonaId={setDeliveryZonaId}
+          payment={data.payment}
+          paymentMethod={paymentMethod}
+          setPaymentMethod={setPaymentMethod}
+          onProofChange={(p) => { setProof(p); proofUrlRef.current = null }}
+          hasProof={Boolean(proof)}
           cartNotice={cartNotice}
           onDismissNotice={() => setCartNotice('')}
           submitError={submitError}
@@ -1126,6 +1161,52 @@ function DeliveryOption({ active, icon: Icon, label, onClick }) {
   )
 }
 
+function PaymentSection({ payment, method, setMethod, onProofChange }) {
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(payment.card_number)
+      notify.success('Número de tarjeta copiado')
+    } catch {
+      notify.error('No se pudo copiar', { description: 'Selecciona y copia el número mostrado.' })
+    }
+  }
+  return (
+    <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
+      <p className="tienda-ink text-sm font-medium">¿Cómo vas a pagar?</p>
+      <div className="grid grid-cols-2 gap-2">
+        <DeliveryOption active={method === 'cash'} icon={Wallet} label="Efectivo" onClick={() => setMethod('cash')} />
+        <DeliveryOption active={method === 'transfer'} icon={CreditCard} label="Transferencia" onClick={() => setMethod('transfer')} />
+      </div>
+      {method === 'transfer' && (
+        <div className="space-y-3">
+          <div className="tienda-accent-soft space-y-1 rounded-xl px-3.5 py-3 text-sm">
+            <p className="tienda-muted text-xs font-medium uppercase tracking-wide">Transfiere a esta tarjeta</p>
+            <div className="flex items-center justify-between gap-2">
+              <p className="tienda-ink min-w-0 break-all text-base font-bold tabular-nums">{formatCardNumber(payment.card_number)}</p>
+              <button
+                type="button" onClick={copy} aria-label="Copiar número de tarjeta"
+                className="tienda-btn-outline flex h-9 shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
+              >
+                <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copiar
+              </button>
+            </div>
+            {payment.holder && <p className="tienda-ink">Titular: <strong>{payment.holder}</strong></p>}
+            {payment.bank && <p className="tienda-ink">Banco: <strong>{payment.bank}</strong></p>}
+          </div>
+          <div className="space-y-1.5">
+            <p className="tienda-ink text-sm font-medium">Foto del comprobante <span className="text-red-600">*</span></p>
+            <ProofCapture
+              onChange={onProofChange}
+              label="Tomar foto del comprobante"
+              hint="Haz la transferencia y toma una captura o foto de la confirmación. Es obligatorio para enviar el pedido."
+            />
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function CartBody({
   summary, onClose, onChange, orderResult, whatsappUrl,
   customerName, setCustomerName, customerContact, setCustomerContact,
@@ -1133,6 +1214,7 @@ function CartBody({
   deliveryMethod, setDeliveryMethod, deliveryAddress, setDeliveryAddress,
   zones = [], deliverySummary, deliveryMunicipio, setDeliveryMunicipio,
   deliveryZonaId, setDeliveryZonaId,
+  payment, paymentMethod, setPaymentMethod, onProofChange, hasProof,
   cartNotice, onDismissNotice, submitError, submitting, onSubmit,
 }) {
   const inputCls = 'tienda-ink h-11 w-full rounded-xl border bg-white px-3.5 text-[15px] outline-none placeholder:text-stone-400'
@@ -1381,6 +1463,14 @@ function CartBody({
               )}
             </div>
 
+            {/* Forma de pago */}
+            {payment?.card_number && (
+              <PaymentSection
+                payment={payment} method={paymentMethod} setMethod={setPaymentMethod}
+                onProofChange={onProofChange}
+              />
+            )}
+
             {/* Datos */}
             <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
               <div className="space-y-1.5">
@@ -1390,20 +1480,18 @@ function CartBody({
               </div>
               <div className="space-y-1.5">
                 <label htmlFor="cart-contact" className="tienda-ink text-sm font-medium">Teléfono</label>
-                <input
+                <PhoneCuInput
                   id="cart-contact"
-                  type="tel"
-                  inputMode="tel"
-                  className={inputCls}
-                  style={inputStyle}
-                  autoComplete="tel"
-                  maxLength={20}
+                  wrapperClassName="h-11 rounded-xl bg-white"
+                  wrapperStyle={inputStyle}
+                  prefixClassName="tienda-muted"
+                  className="tienda-ink text-[15px]"
                   placeholder="Ej: 55123456"
-                  pattern="[0-9\s\+\-\(\)]{7,20}"
-                  title="Escribe un número de teléfono válido (mínimo 7 dígitos)"
+                  title="Escribe tu número de 8 dígitos (sin +53)"
                   required
+                  pattern="[0-9]{8}"
                   value={customerContact}
-                  onChange={(e) => setCustomerContact(e.target.value)}
+                  onChange={setCustomerContact}
                 />
               </div>
               <div className="space-y-1.5">
@@ -1423,7 +1511,7 @@ function CartBody({
             <button
               type="submit"
               className="tienda-btn flex h-12 w-full items-center justify-center gap-2 text-sm disabled:opacity-50"
-              disabled={submitting}
+              disabled={submitting || (paymentMethod === 'transfer' && !hasProof)}
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {submitting ? 'Enviando…' : 'Enviar pedido'}

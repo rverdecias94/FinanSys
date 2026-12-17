@@ -13,8 +13,8 @@ import { isNotificationTypeEnabled, listConfigurableGroups } from '@/utils/notif
 import { playNotificationSound, unlockNotificationAudio } from '@/utils/notificationSound'
 
 /**
- * Un switch por tipo de aviso (agrupados) + sonido de este dispositivo.
- * Solo el titular guarda; los productores (triggers/RPC) consultan estas preferencias.
+ * Un switch por tipo de aviso (agrupados) + sonido de la cuenta (todos los dispositivos).
+ * Solo el titular guarda los tipos; los productores (triggers/RPC) consultan esas preferencias.
  */
 export function NotificationPreferencesPanel() {
   const { businessId, isOwner, permissions } = useBusiness()
@@ -86,7 +86,7 @@ export function NotificationPreferencesPanel() {
             </span>
             <div className="min-w-0">
               <p className="text-sm font-semibold">Sonido al llegar un aviso</p>
-              <p className="text-xs text-muted-foreground">Solo en este dispositivo. Apagado por defecto.</p>
+              <p className="text-xs text-muted-foreground">Se guarda en tu cuenta y vale en todos tus dispositivos. Apagado por defecto.</p>
             </div>
           </div>
           <Switch checked={soundEnabled} onCheckedChange={toggleSound} aria-label="Sonido de notificaciones" className="mt-1" />

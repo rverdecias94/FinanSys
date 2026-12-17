@@ -201,7 +201,11 @@ export default function Privacidad() {
         entrega</strong> (solo si eliges entrega por mensajería), una nota opcional y los productos
         pedidos. Esos datos se guardan en el pedido del negocio al que se lo envías y solo los ve ese
         negocio (el titular de la cuenta); el negocio puede escribirte por WhatsApp para coordinar
-        pago y entrega. {LEGAL.producto} no procesa el pago ni la entrega. Sobre esos datos, el
+        pago y entrega. Si pagas por <strong>transferencia</strong>, la tienda te pedirá una{' '}
+        <strong>foto del comprobante</strong>: se reduce de tamaño en tu dispositivo, se guarda en
+        el almacenamiento de {LEGAL.producto} y queda vinculada a tu pedido, con un enlace no
+        adivinable que usa el negocio para verificar el pago. Los datos de cobro del negocio (tarjeta, titular y banco) que ves al pagar son
+        públicos por decisión del negocio. {LEGAL.producto} no procesa el pago ni la entrega. Sobre esos datos, el
         responsable es el negocio al que compras (ver sección 6); {LEGAL.producto} los aloja y
         procesa por su cuenta.
         {/* TODO-abogado: plazo de conservación de pedidos y canal para que un comprador

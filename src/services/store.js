@@ -8,9 +8,28 @@ export async function getStore(slug) {
   return data
 }
 
+/**
+ * Sube el comprobante ya comprimido a `payment-proofs/{negocio}/{uuid}.{ext}` y devuelve su URL
+ * pública (no adivinable). Sirve al cliente anónimo de la tienda y al cajero del Mostrador.
+ */
+export async function uploadPaymentProof({ businessId, blob, ext = 'webp', type = 'image/webp' }) {
+  if (!businessId) throw new Error('No se pudo identificar el negocio')
+  if (!blob) throw new Error('Falta la foto del comprobante')
+  const path = `${businessId}/${crypto.randomUUID()}.${ext}`
+  const { error } = await supabase.storage
+    .from('payment-proofs')
+    .upload(path, blob, { contentType: type, upsert: false })
+  if (error) {
+    // code 22023 → la tienda muestra este mensaje tal cual (storeOrderErrorMessage).
+    throw Object.assign(new Error('No se pudo subir el comprobante. Revisa tu conexión e inténtalo de nuevo.'), { code: '22023' })
+  }
+  return supabase.storage.from('payment-proofs').getPublicUrl(path).data.publicUrl
+}
+
 export async function submitStoreOrder({
   slug, customerName, customerContact, notes, items,
   deliveryMethod = 'pickup', deliveryAddress = null, deliveryZoneId = null,
+  paymentMethod = null, paymentProofUrl = null,
 }) {
   const { data, error } = await supabase.rpc('submit_public_catalog_order', {
     p_slug: slug,
@@ -26,6 +45,8 @@ export async function submitStoreOrder({
       quantity: String(Number(Number(quantity).toFixed(3))),
     })),
     p_delivery_zone_id: deliveryZoneId != null ? Number(deliveryZoneId) : null,
+    p_payment_method: paymentMethod === 'transfer' ? 'transfer' : null,
+    p_payment_proof_url: paymentMethod === 'transfer' ? paymentProofUrl : null,
   })
   if (error) throw error
   return data
@@ -34,8 +55,18 @@ export async function submitStoreOrder({
 const STORE_SETTINGS_COLUMNS =
   'store_enabled, store_name, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
   'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
-  'delivery_pickup, delivery_shipping, store_income_accounts, catalog_slug, catalog_enabled, ' +
-  'store_lat, store_lng, store_ticker'
+  'delivery_pickup, delivery_shipping, store_income_accounts, store_transfer_accounts, catalog_slug, catalog_enabled, ' +
+  'store_lat, store_lng, store_ticker, store_card_number, store_card_holder, store_card_bank'
+
+// Cajas por canal (F2, migración 20270102). Si la columna no existe se omite (la UI vuelve a la
+// configuración por moneda de siempre). `null` = aún no se sabe; se aprende en la primera lectura.
+let channelColumnSupported = null
+const storeColumns = () => (channelColumnSupported === false
+  ? STORE_SETTINGS_COLUMNS
+  : `${STORE_SETTINGS_COLUMNS}, channel_accounts`)
+const isMissingChannelColumn = (error) => (
+  error?.code === '42703' || error?.code === 'PGRST204' || /channel_accounts/.test(error?.message || '')
+)
 
 // Aceptar un pedido = venta real (ingreso + stock + COGS), atómico e idempotente.
 // Pasa la fecha local del titular (como las transacciones manuales) para que la
@@ -112,11 +143,22 @@ export async function listStoreAccounts(businessId) {
 }
 
 export async function getStoreSettings(businessId) {
-  const { data, error } = await supabase
+  let { data, error } = await supabase
     .from('business_settings')
-    .select(STORE_SETTINGS_COLUMNS)
+    .select(storeColumns())
     .eq('user_id', businessId)
     .maybeSingle()
+
+  if (error && channelColumnSupported !== false && isMissingChannelColumn(error)) {
+    channelColumnSupported = false
+    ;({ data, error } = await supabase
+      .from('business_settings')
+      .select(storeColumns())
+      .eq('user_id', businessId)
+      .maybeSingle())
+  } else if (!error) {
+    channelColumnSupported = true
+  }
 
   if (error) throw error
   return data || {
@@ -135,18 +177,24 @@ export async function getStoreSettings(businessId) {
     delivery_pickup: true,
     delivery_shipping: false,
     store_income_accounts: {},
+    store_transfer_accounts: {},
     catalog_slug: '',
     catalog_enabled: false,
     store_lat: null,
     store_lng: null,
     store_ticker: '',
+    store_card_number: null,
+    store_card_holder: '',
+    store_card_bank: '',
+    ...(channelColumnSupported !== false && { channel_accounts: {} }),
   }
 }
 
 export async function saveStoreSettings({
   businessId, published, slug, storeName, whatsapp, color, tagline,
   address, phone, email, hours, instagram, facebook,
-  deliveryPickup, deliveryShipping, incomeAccounts, ticker,
+  deliveryPickup, deliveryShipping, incomeAccounts, transferAccounts, channelAccounts, ticker,
+  cardNumber, cardHolder, cardBank,
 }) {
   if (!businessId) throw new Error('No se pudo identificar el negocio')
 
@@ -154,10 +202,22 @@ export async function saveStoreSettings({
   const cleanSlug = slug?.trim() ? slug.trim().toLowerCase() : null
 
   // { moneda: accountId } — solo entradas con una caja elegida.
-  const cleanAccounts = Object.fromEntries(
-    Object.entries(incomeAccounts || {})
+  const toAccountMap = (obj) => Object.fromEntries(
+    Object.entries(obj || {})
       .filter(([, id]) => id != null && id !== '')
       .map(([currency, id]) => [currency, Number(id)]),
+  )
+  const cleanAccounts = toAccountMap(incomeAccounts)
+  const cleanTransferAccounts = toAccountMap(transferAccounts)
+  // { canal: { cash: {moneda: id}, transfer: {moneda: id} } } — solo canales/tipos con alguna caja.
+  const cleanChannels = Object.fromEntries(
+    ['tienda', 'mostrador']
+      .map((ch) => [ch, Object.fromEntries(
+        ['cash', 'transfer']
+          .map((kind) => [kind, toAccountMap(channelAccounts?.[ch]?.[kind])])
+          .filter(([, map]) => Object.keys(map).length > 0),
+      )])
+      .filter(([, kinds]) => Object.keys(kinds).length > 0),
   )
 
   // "Publicar tienda" unifica ambos flags: /tienda exige catalog_enabled + store_enabled.
@@ -181,9 +241,17 @@ export async function saveStoreSettings({
       delivery_pickup: Boolean(deliveryPickup),
       delivery_shipping: Boolean(deliveryShipping),
       store_income_accounts: cleanAccounts,
+      ...(transferAccounts !== undefined && { store_transfer_accounts: cleanTransferAccounts }),
+      ...(channelAccounts !== undefined && channelColumnSupported !== false && { channel_accounts: cleanChannels }),
       store_ticker: clean(ticker),
+      // undefined = no tocar (p. ej. plan sin Elite): se omite del upsert.
+      ...(cardNumber !== undefined && {
+        store_card_number: String(cardNumber || '').replace(/\D/g, '') || null,
+        store_card_holder: clean(cardHolder),
+        store_card_bank: clean(cardBank),
+      }),
     }, { onConflict: 'user_id' })
-    .select(STORE_SETTINGS_COLUMNS)
+    .select(storeColumns())
     .single()
 
   if (error) throw error
@@ -203,7 +271,7 @@ export async function saveStorePublished({ businessId, published }) {
       catalog_enabled: Boolean(published),
       store_enabled: Boolean(published),
     }, { onConflict: 'user_id' })
-    .select(STORE_SETTINGS_COLUMNS)
+    .select(storeColumns())
     .single()
   if (error) throw error
   return data
@@ -252,7 +320,7 @@ export async function uploadProductImage({ businessId, productId, file }) {
 export async function listStoreOrders(businessId) {
   const { data: orders, error } = await supabase
     .from('catalog_orders')
-    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address, delivery_zone_label, shipping_fee, shipping_currency')
+    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address, delivery_zone_label, shipping_fee, shipping_currency, payment_method, payment_proof_url')
     .eq('business_id', businessId)
     .eq('source', 'tienda')
     .order('created_at', { ascending: false })

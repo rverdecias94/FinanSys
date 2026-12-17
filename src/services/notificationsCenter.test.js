@@ -36,6 +36,8 @@ import {
   countUnreadNotifications,
   getNotificationPreferences,
   saveNotificationPreferences,
+  getNotificationSound,
+  saveNotificationSound,
   markAllNotificationsRead,
   createBusinessNotification,
 } from './notificationsCenter'
@@ -59,6 +61,10 @@ describe('esquema ausente', () => {
     expect(await listNotifications({ businessId: 'b' })).toEqual({ available: false, items: [] })
     expect(await countUnreadNotifications({ businessId: 'b' })).toBe(0)
     expect(await getNotificationPreferences({ businessId: 'b' })).toEqual({ types: {} })
+    expect(await getNotificationSound({ userId: 'u', localEnabled: true })).toEqual({
+      available: false, enabled: true, persisted: false,
+    })
+    expect(await saveNotificationSound({ userId: 'u', enabled: true })).toEqual({ available: false })
   })
 
   it('otros errores sí se propagan', async () => {
@@ -96,6 +102,47 @@ describe('preferencias', () => {
     expect(await getNotificationPreferences({ businessId: 'b' })).toEqual({ types: { stock_low: false } })
     h.state.result = { data: null, error: null }
     expect(await getNotificationPreferences({ businessId: 'b' })).toEqual({ types: {} })
+  })
+})
+
+describe('sonido por usuario', () => {
+  it('lee el flag de user_settings', async () => {
+    h.state.result = { data: { notification_sound: true }, error: null }
+    expect(await getNotificationSound({ userId: 'u1' })).toEqual({
+      available: true, enabled: true, persisted: true,
+    })
+    expect(h.state.calls).toContainEqual(['from', 'user_settings'])
+    expect(h.state.calls).toContainEqual(['eq', 'user_id', 'u1'])
+  })
+
+  it('sin fila y sin caché no inventa un true', async () => {
+    h.state.result = { data: null, error: null }
+    expect(await getNotificationSound({ userId: 'u1' })).toEqual({
+      available: true, enabled: false, persisted: false,
+    })
+    expect(h.state.calls.some((c) => c[0] === 'upsert')).toBe(false)
+  })
+
+  it('sin fila y caché local en on siembra la cuenta', async () => {
+    h.state.result = { data: null, error: null }
+    expect(await getNotificationSound({ userId: 'u1', localEnabled: true })).toEqual({
+      available: true, enabled: true, persisted: true,
+    })
+    const upsert = h.state.calls.find((c) => c[0] === 'upsert')
+    expect(upsert[1]).toMatchObject({ user_id: 'u1', notification_sound: true })
+    expect(upsert[2]).toEqual({ onConflict: 'user_id' })
+  })
+
+  it('guarda con upsert por user_id', async () => {
+    await saveNotificationSound({ userId: 'u1', enabled: false })
+    const upsert = h.state.calls.find((c) => c[0] === 'upsert')
+    expect(upsert[1]).toMatchObject({ user_id: 'u1', notification_sound: false })
+    expect(upsert[2]).toEqual({ onConflict: 'user_id' })
+  })
+
+  it('sin usuario no consulta', async () => {
+    expect(await getNotificationSound({})).toEqual({ available: false, enabled: false, persisted: false })
+    expect(h.state.calls).toHaveLength(0)
   })
 })
 

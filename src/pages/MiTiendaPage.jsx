@@ -31,6 +31,7 @@ import {
   ARCHIVE_AFTER_DAYS, ORDERS_PAGE_SIZE, countOrdersByFilter, matchesOrderFilter, paginate,
 } from '@/utils/orderArchive'
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
+import OrderPaymentProof from '@/components/tienda/OrderPaymentProof'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
 import { useNotifications } from '@/context/NotificationsContext'
@@ -53,14 +54,14 @@ const ORDER_FILTERS = [
 ]
 
 // Total del pedido agrupado por moneda (no mezcla CUP y USD).
-function orderTotalsLabel(order) {
+// Total del pedido por moneda: solo productos. La mensajería es dinero de paso del mensajero
+// (no es ingreso del negocio) y se muestra aparte en la línea de entrega.
+function orderTotals(order) {
   const byCurrency = {}
   for (const item of order.items || []) {
     byCurrency[item.currency] = (byCurrency[item.currency] || 0) + Number(item.unit_price) * Number(item.quantity)
   }
-  return Object.entries(byCurrency)
-    .map(([currency, amount]) => formatCatalogPrice(amount, currency))
-    .join(' · ')
+  return Object.entries(byCurrency).map(([currency, amount]) => formatCatalogPrice(amount, currency))
 }
 
 // Tiempo transcurrido legible para escanear la cola de pedidos.
@@ -337,7 +338,7 @@ function StoreOrders({ businessId }) {
           {pageData.items.map((order) => {
             const statusInfo = ORDER_STATUS[order.status] || ORDER_STATUS.pending
             const isOpen = expanded.has(order.id)
-            const totals = orderTotalsLabel(order)
+            const totals = orderTotals(order)
             const count = order.items?.length || 0
             return (
               <div key={order.id}>
@@ -353,9 +354,17 @@ function StoreOrders({ businessId }) {
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-medium">{order.customer_name}</span>
                     <span className="mt-0.5 block truncate text-xs text-muted-foreground">
-                      {order.customer_contact} · {orderTimeAgo(order.created_at)} · {count} art.{totals ? ` · ${totals}` : ''}
+                      {order.customer_contact} · {orderTimeAgo(order.created_at)} · {count} art.
                     </span>
                   </span>
+                  {totals.length > 0 && (
+                    <span className="shrink-0 text-right leading-tight">
+                      <span className="block text-[10px] font-medium uppercase tracking-wide text-muted-foreground">Total pagado</span>
+                      {totals.map((t) => (
+                        <span key={t} className="block text-base font-extrabold tabular-nums sm:text-lg">{t}</span>
+                      ))}
+                    </span>
+                  )}
                   <Badge variant={statusInfo.variant} className="shrink-0">{statusInfo.label}</Badge>
                   <ChevronDown
                     className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${isOpen ? 'rotate-180' : ''}`}
@@ -383,7 +392,19 @@ function StoreOrders({ businessId }) {
                       ))}
                     </ul>
 
+                    {totals.length > 0 && (
+                      <div className="flex items-center justify-between gap-3 rounded-lg bg-primary/10 px-3 py-2.5">
+                        <span className="text-sm font-semibold">Total pagado</span>
+                        <span className="text-right">
+                          {totals.map((t) => (
+                            <span key={t} className="block text-xl font-extrabold tabular-nums text-primary">{t}</span>
+                          ))}
+                        </span>
+                      </div>
+                    )}
+
                     <OrderDeliveryLine order={order} />
+                    <OrderPaymentProof order={order} />
 
                     {order.notes && (
                       <p className="whitespace-pre-wrap break-words rounded-lg bg-background px-3 py-2 text-sm">

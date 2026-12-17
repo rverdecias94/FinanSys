@@ -1,8 +1,9 @@
 import { supabase } from '@/config/supabase'
 
 /**
- * Centro de notificaciones in-app (tablas `notifications` y `notification_preferences`).
- * Scope = negocio: `businessId` es el id del titular (BusinessContext.businessId).
+ * Centro de notificaciones in-app (tablas `notifications`, `notification_preferences`
+ * y `user_settings` para el sonido). Scope de la bandeja = negocio: `businessId` es
+ * el id del titular. El sonido es por usuario (`userId` = `auth.uid()`).
  */
 
 /** La tabla/función aún no existe en esta base (migración sin aplicar): no es un error de usuario. */
@@ -102,6 +103,57 @@ export async function saveNotificationPreferences({ businessId, types } = {}) {
       { onConflict: 'business_id' },
     )
   if (error) throw error
+}
+
+/**
+ * Sonido de avisos de este usuario. `localEnabled` cubre la caché / clave vieja
+ * para sembrar la fila la primera vez. Sin migración: `{ available: false }`.
+ */
+export async function getNotificationSound({ userId, localEnabled = false } = {}) {
+  if (!userId) return { available: false, enabled: false, persisted: false }
+  const { data, error } = await supabase
+    .from('user_settings')
+    .select('notification_sound')
+    .eq('user_id', userId)
+    .maybeSingle()
+  if (error) {
+    if (isMissingNotificationsSchema(error)) {
+      return { available: false, enabled: !!localEnabled, persisted: false }
+    }
+    throw error
+  }
+  if (data) {
+    return { available: true, enabled: data.notification_sound === true, persisted: true }
+  }
+  if (!localEnabled) {
+    return { available: true, enabled: false, persisted: false }
+  }
+  const saved = await saveNotificationSound({ userId, enabled: true })
+  return {
+    available: saved.available !== false,
+    enabled: true,
+    persisted: saved.available !== false,
+  }
+}
+
+/** Upsert del interruptor de sonido (RLS: solo la propia fila). */
+export async function saveNotificationSound({ userId, enabled } = {}) {
+  if (!userId) throw new Error('Falta el usuario')
+  const { error } = await supabase
+    .from('user_settings')
+    .upsert(
+      {
+        user_id: userId,
+        notification_sound: !!enabled,
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' },
+    )
+  if (error) {
+    if (isMissingNotificationsSchema(error)) return { available: false }
+    throw error
+  }
+  return { available: true }
 }
 
 /**

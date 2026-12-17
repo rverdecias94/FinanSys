@@ -1,4 +1,5 @@
 import { isValidCatalogSlug } from '@/utils/publicCatalog'
+import { isValidLocalPhone, localDigits, toStoredPhone } from '@/utils/phoneCu'
 
 // Formulario de Sitio Web agrupado por SECCIÓN. Cada sección se guarda sola con su
 // botón «Guardar cambios»: manda sus campos del formulario y, del resto, lo ya guardado.
@@ -6,9 +7,39 @@ export const SECTION_FIELDS = {
   basico: ['storeName', 'slug', 'whatsapp'], // paso 1 del asistente
   datos: ['storeName', 'slug', 'whatsapp', 'tagline', 'address', 'phone', 'email', 'hours', 'instagram', 'facebook'],
   entrega: ['deliveryPickup', 'deliveryShipping'],
-  cajas: ['incomeAccounts'],
+  cajas: ['incomeAccounts', 'transferAccounts', 'channelAccounts'],
+  cobros: ['cardNumber', 'cardHolder', 'cardBank'],
   avanzado: ['color', 'ticker', 'locationInput'],
 }
+
+// Canales de cobro (F2). Sin la migración `channel_accounts` el ajuste vuelve a ser solo por moneda.
+export const CHANNELS = ['tienda', 'mostrador']
+export const supportsChannels = (settings) => settings?.channel_accounts !== undefined
+
+const chanMap = (settings, channel, kind) => {
+  const m = settings?.channel_accounts?.[channel]?.[kind]
+  return m && typeof m === 'object' ? m : {}
+}
+
+// Lo que se edita por canal. Tienda web parte de lo ya vigente (su canal, o la configuración
+// por moneda de siempre); Mostrador vacío = «igual que la tienda web».
+export function channelFormFromSettings(s = {}) {
+  return {
+    tienda: {
+      cash: { ...(s.store_income_accounts || {}), ...chanMap(s, 'tienda', 'cash') },
+      transfer: { ...(s.store_transfer_accounts || {}), ...chanMap(s, 'tienda', 'transfer') },
+    },
+    mostrador: {
+      cash: { ...chanMap(s, 'mostrador', 'cash') },
+      transfer: { ...chanMap(s, 'mostrador', 'transfer') },
+    },
+  }
+}
+
+// Tarjeta: se guarda solo con dígitos (16); se muestra en grupos de 4.
+export const cardDigits = (v) => String(v || '').replace(/\D/g, '').slice(0, 16)
+export const isValidCardNumber = (v) => /^[0-9]{16}$/.test(cardDigits(v))
+export const formatCardNumber = (v) => cardDigits(v).replace(/(.{4})/g, '$1 ').trim()
 
 export function parseCoords(input) {
   if (!input?.trim()) return null
@@ -37,10 +68,10 @@ export function formFromSettings(s = {}) {
   return {
     storeName: s.store_name || '',
     slug: s.catalog_slug || '',
-    whatsapp: s.store_whatsapp || '',
+    whatsapp: localDigits(s.store_whatsapp),
     tagline: s.store_tagline || '',
     address: s.store_address || '',
-    phone: s.store_phone || '',
+    phone: localDigits(s.store_phone),
     email: s.store_email || '',
     hours: s.store_hours || '',
     instagram: s.store_instagram || '',
@@ -50,6 +81,11 @@ export function formFromSettings(s = {}) {
     deliveryPickup: s.delivery_pickup ?? true,
     deliveryShipping: s.delivery_shipping ?? false,
     incomeAccounts: s.store_income_accounts || {},
+    transferAccounts: s.store_transfer_accounts || {},
+    channelAccounts: channelFormFromSettings(s),
+    cardNumber: s.store_card_number || '',
+    cardHolder: s.store_card_holder || '',
+    cardBank: s.store_card_bank || '',
     locationInput: hasCoords ? `${Number(s.store_lat).toFixed(6)}, ${Number(s.store_lng).toFixed(6)}` : '',
   }
 }
@@ -75,8 +111,20 @@ function savedCoords(settings) {
 }
 
 function fieldChanged(key, form, settings) {
+  // Con canales, la tienda web se edita en `channelAccounts` (y arrastra el ajuste por moneda).
+  if (key === 'channelAccounts') {
+    if (!supportsChannels(settings)) return false
+    const saved = channelFormFromSettings(settings)
+    return CHANNELS.some((ch) => ['cash', 'transfer'].some((kind) => (
+      normalizeAccounts(form.channelAccounts?.[ch]?.[kind]) !== normalizeAccounts(saved[ch][kind])
+    )))
+  }
+  if ((key === 'incomeAccounts' || key === 'transferAccounts') && supportsChannels(settings)) return false
   if (key === 'incomeAccounts') {
     return normalizeAccounts(form.incomeAccounts) !== normalizeAccounts(settings?.store_income_accounts)
+  }
+  if (key === 'transferAccounts') {
+    return normalizeAccounts(form.transferAccounts) !== normalizeAccounts(settings?.store_transfer_accounts)
   }
   if (key === 'locationInput') {
     if (!form.locationInput.trim()) return Boolean(savedCoords(settings))
@@ -95,6 +143,12 @@ export function sectionError(section, form, settings) {
     if (form.slug !== '' && !isValidCatalogSlug(form.slug)) return 'slug'
     if (settings?.store_enabled && !form.slug) return 'slug-required'
   }
+  if (fields.includes('whatsapp') && form.whatsapp && !isValidLocalPhone(form.whatsapp)) return 'whatsapp'
+  if (fields.includes('phone') && form.phone && !isValidLocalPhone(form.phone)) return 'phone'
+  if (section === 'cobros') {
+    if (form.cardNumber && !isValidCardNumber(form.cardNumber)) return 'card'
+    if (form.cardNumber && !form.cardHolder.trim()) return 'card-holder'
+  }
   if (section === 'entrega' && !form.deliveryPickup && !form.deliveryShipping) return 'delivery'
   if (section === 'avanzado' && form.locationInput.trim() && !parseCoords(form.locationInput)) return 'coords'
   return null
@@ -106,15 +160,22 @@ export function buildSettingsPayload(section, form, settings, businessId) {
   const saved = formFromSettings(settings)
   const merged = { ...saved }
   for (const key of SECTION_FIELDS[section]) merged[key] = form[key]
+  // Con canales: la tienda web también fija el ajuste por moneda (base de Mostrador «igual que
+  // la tienda»). Otras secciones no tocan cajas: mandan lo guardado tal cual.
+  const withChannels = supportsChannels(settings) && SECTION_FIELDS[section].includes('channelAccounts')
   return {
     businessId,
     published: Boolean(settings?.store_enabled),
-    slug: merged.slug, storeName: merged.storeName, whatsapp: merged.whatsapp,
+    slug: merged.slug, storeName: merged.storeName, whatsapp: toStoredPhone(merged.whatsapp),
     color: merged.color, tagline: merged.tagline, address: merged.address,
-    phone: merged.phone, email: merged.email, hours: merged.hours,
+    phone: toStoredPhone(merged.phone), email: merged.email, hours: merged.hours,
     instagram: merged.instagram, facebook: merged.facebook,
     deliveryPickup: merged.deliveryPickup, deliveryShipping: merged.deliveryShipping,
-    incomeAccounts: merged.incomeAccounts, ticker: merged.ticker,
+    incomeAccounts: withChannels ? merged.channelAccounts.tienda.cash : merged.incomeAccounts,
+    transferAccounts: withChannels ? merged.channelAccounts.tienda.transfer : merged.transferAccounts,
+    ...(withChannels && { channelAccounts: merged.channelAccounts }),
+    ticker: merged.ticker,
+    cardNumber: merged.cardNumber, cardHolder: merged.cardHolder, cardBank: merged.cardBank,
   }
 }
 

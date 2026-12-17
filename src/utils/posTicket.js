@@ -139,6 +139,7 @@ export function changeFor(total, receivedText) {
 // `received` solo viaja en efectivo; `accountOverride` solo con las cajas elegidas a mano.
 export function buildCounterSaleArgs({
   lines, customer, note, method, label, received, accountOverride, localDate, clientUuid, cross,
+  proofUrl,
 }) {
   const overrides = {}
   for (const [currency, id] of Object.entries(accountOverride || {})) {
@@ -149,6 +150,11 @@ export function buildCounterSaleArgs({
     local_date: localDate,
   }
   if (method === 'other' && label?.trim()) payload.payment_label = label.trim()
+  // Transferencia: el servidor exige el comprobante (payment_kind) y lo adjunta a la transacción.
+  if (method === 'other' && proofUrl) {
+    payload.payment_kind = 'transfer'
+    payload.payment_proof_url = proofUrl
+  }
   if (customer?.id != null) payload.contact_id = customer.id
   if (note?.trim()) payload.note = note.trim()
   if (method !== 'other' && received && Object.keys(received).length) payload.received = received

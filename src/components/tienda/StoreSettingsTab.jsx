@@ -1,11 +1,11 @@
-import { Copy, ExternalLink, Settings, Store, Truck, Wallet, Sliders } from 'lucide-react'
+import { Copy, CreditCard, ExternalLink, Settings, Store, Truck, Wallet, Sliders } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { notify } from '@/services/notifications'
 import { SettingsSection, SectionSaveBar } from './SettingsSection'
-import { AvanzadoFields, CajasFields, DatosFields, EntregaFields } from './StoreSettingsFields'
+import { AvanzadoFields, CajasFields, CobrosFields, DatosFields, EntregaFields } from './StoreSettingsFields'
 
 const WARN_CLASS = 'rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-900/20 dark:text-amber-300'
 
@@ -24,7 +24,8 @@ export default function StoreSettingsTab({ sf, publish, storeUrl }) {
   const sections = [
     { id: 'datos', icon: Store, title: 'Datos', description: 'Nombre, enlace, WhatsApp y contacto', Fields: DatosFields },
     { id: 'entrega', icon: Truck, title: 'Entrega', description: 'Recogida, mensajería y zonas', Fields: EntregaFields },
-    { id: 'cajas', icon: Wallet, title: 'Cajas por moneda', description: 'Dónde se registra cada venta', Fields: CajasFields },
+    { id: 'cajas', icon: Wallet, title: sf.settings?.channel_accounts !== undefined ? 'Cajas por canal' : 'Cajas por moneda', description: 'Dónde se registra cada venta', Fields: CajasFields },
+    { id: 'cobros', icon: CreditCard, title: 'Cobros por transferencia', description: 'Tarjeta, titular y banco', Fields: CobrosFields },
     { id: 'avanzado', icon: Sliders, title: 'Avanzado', description: 'Color, cinta, banner y mapa', Fields: AvanzadoFields },
   ]
 

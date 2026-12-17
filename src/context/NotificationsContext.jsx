@@ -13,10 +13,13 @@ import {
   markNotificationsRead,
   markAllNotificationsRead,
   deleteReadNotifications,
+  getNotificationSound,
+  saveNotificationSound,
   isMissingNotificationsSchema,
 } from '@/services/notificationsCenter'
 import {
-  installAudioUnlock, isSoundEnabled, setSoundEnabled as persistSound, playNotificationSound,
+  installAudioUnlock, isSoundEnabled, setSoundEnabled as persistSound,
+  hydrateSoundFromCache, readSoundCache, playNotificationSound,
 } from '@/utils/notificationSound'
 import { pickArrivals } from '@/utils/notificationArrivals'
 import { canReceiveAnyNotification, resolveNotificationUrl } from '@/utils/notificationTypes'
@@ -52,11 +55,42 @@ export function NotificationsProvider({ children }) {
   const enabled = Boolean(userId && businessId && online && canReceive)
 
   const [realtimeOk, setRealtimeOk] = useState(false)
-  const [soundEnabled, setSoundEnabledState] = useState(() => isSoundEnabled())
+  const [soundEnabled, setSoundEnabledState] = useState(false)
   // Estado único del panel (popover desktop / hoja móvil): lo abren la campana, el ítem
   // «Notificaciones» del sidebar y el «+N más» del aviso de pagos.
   const [panelOpen, setPanelOpen] = useState(false)
   const seenRef = useRef(null)
+
+  // Caché local al cambiar de usuario (sin esperar a la red).
+  useEffect(() => {
+    setSoundEnabledState(hydrateSoundFromCache(userId))
+  }, [userId])
+
+  const soundKey = useMemo(() => ['user-settings', 'notification-sound', userId], [userId])
+  const soundQuery = useQuery({
+    queryKey: soundKey,
+    queryFn: () => getNotificationSound({ userId, localEnabled: readSoundCache(userId) }),
+    enabled: Boolean(userId && online),
+    staleTime: 60_000,
+    refetchOnWindowFocus: true,
+    meta: { silent: true },
+  })
+
+  const soundMutation = useMutation({
+    mutationFn: (on) => saveNotificationSound({ userId, enabled: on }),
+    onSuccess: (_res, on) => {
+      queryClient.setQueryData(soundKey, { available: true, enabled: on, persisted: true })
+    },
+    meta: { silent: true },
+  })
+  const persistSoundRemote = soundMutation.mutate
+
+  useEffect(() => {
+    const data = soundQuery.data
+    if (!userId || !data || data.available === false || soundMutation.isPending) return
+    persistSound(data.enabled, userId)
+    setSoundEnabledState(data.enabled)
+  }, [soundQuery.data, userId, soundMutation.isPending])
 
   const listKey = useMemo(() => ['notifications', 'list', businessId], [businessId])
   const unreadKey = useMemo(() => ['notifications', 'unread', businessId], [businessId])
@@ -211,9 +245,10 @@ export function NotificationsProvider({ children }) {
   )
 
   const setSoundEnabled = useCallback((on) => {
-    persistSound(on)
+    persistSound(on, userId)
     setSoundEnabledState(on)
-  }, [])
+    if (userId) persistSoundRemote(on)
+  }, [userId, persistSoundRemote])
 
   const value = useMemo(
     () => ({

@@ -8,8 +8,10 @@ import { Switch } from '@/components/ui/switch'
 import { uploadStoreBanner } from '@/services/store'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
-import { mapEmbedUrl, parseCoords } from '@/utils/storeSettingsForm'
+import { cardDigits, CHANNELS, formatCardNumber, mapEmbedUrl, parseCoords, supportsChannels } from '@/utils/storeSettingsForm'
 import ZonesEditor from './ZonesEditor'
+import PhoneCuInput from '@/components/common/PhoneCuInput'
+import { isValidLocalPhone } from '@/utils/phoneCu'
 
 const SELECT_CLASS =
   'h-11 w-full rounded-md border bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring'
@@ -60,14 +62,15 @@ export function BasicFields({ sf }) {
         <Label htmlFor="store-whatsapp">Número de WhatsApp</Label>
         <div className="flex items-center gap-2">
           <MessageCircle className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <Input
-            id="store-whatsapp"  type="tel" placeholder="+53 55555555" maxLength={20}
-            value={form.whatsapp} onChange={(e) => set('whatsapp', e.target.value)}
+          <PhoneCuInput
+            id="store-whatsapp" wrapperClassName="flex-1"
+            value={form.whatsapp} onChange={(v) => set('whatsapp', v)}
+            invalid={Boolean(form.whatsapp) && !isValidLocalPhone(form.whatsapp)}
           />
         </div>
-        <p className="text-xs text-muted-foreground">
-          Incluye el código de país. Los clientes podrán escribirte directamente.
-        </p>
+        {form.whatsapp && !isValidLocalPhone(form.whatsapp)
+          ? <p className="text-sm text-destructive">El número debe tener 8 dígitos.</p>
+          : <p className="text-xs text-muted-foreground">8 dígitos, sin el código de país (+53). Los clientes podrán escribirte directamente.</p>}
       </div>
     </>
   )
@@ -104,8 +107,11 @@ export function DatosFields({ sf }) {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-phone">Teléfono</Label>
-            <Input id="store-phone"  type="tel" maxLength={30} placeholder="+53 5555 5555"
-              value={form.phone} onChange={(e) => set('phone', e.target.value)} />
+            <PhoneCuInput id="store-phone" value={form.phone} onChange={(v) => set('phone', v)}
+              invalid={Boolean(form.phone) && !isValidLocalPhone(form.phone)} />
+            {form.phone && !isValidLocalPhone(form.phone) && (
+              <p className="text-sm text-destructive">El teléfono debe tener 8 dígitos (sin +53).</p>
+            )}
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="store-email">Correo</Label>
@@ -174,29 +180,38 @@ export function EntregaFields({ sf }) {
   )
 }
 
-export function CajasFields({ sf }) {
+const CHANNEL_LABELS = {
+  tienda: { title: 'Tienda web', hint: 'Pedidos aceptados', cash: (c) => `Automática (Efectivo ${c})`, transfer: (c) => `Automática (Banco ${c})` },
+  mostrador: { title: 'Mostrador', hint: 'Cobros en caja', cash: () => 'Igual que la tienda web', transfer: () => 'Igual que la tienda web' },
+}
+const KIND_LABELS = [['cash', 'Efectivo'], ['transfer', 'Transferencia']]
+
+function ChannelBlock({ channel, sf }) {
   const { form, set, accountCurrencies, accounts } = sf
+  const labels = CHANNEL_LABELS[channel]
+  const setMap = (kind, cur, value) => set('channelAccounts', {
+    ...form.channelAccounts,
+    [channel]: { ...form.channelAccounts[channel], [kind]: { ...form.channelAccounts[channel][kind], [cur]: value } },
+  })
   return (
-    <>
-      <p className="text-xs text-muted-foreground">
-        Al aceptar un pedido, la venta se registra como ingreso en la caja de su moneda.
-      </p>
-      {accountCurrencies.length === 0 ? (
-        <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-          Aún no tienes cajas. Se usará <strong>Efectivo</strong> por moneda cuando exista.
-        </p>
-      ) : (
-        <div className="space-y-3">
-          {accountCurrencies.map((cur) => (
-            <div key={cur} className="grid grid-cols-[4rem_1fr] items-center gap-3">
-              <Label htmlFor={`income-acc-${cur}`} className="font-normal">{cur}</Label>
+    <div className="min-w-0 space-y-2">
+      <div>
+        <h4 className="text-sm font-semibold">{labels.title}</h4>
+        <p className="text-xs text-muted-foreground">{labels.hint}</p>
+      </div>
+      {accountCurrencies.map((cur) => (
+        <div key={cur} className="min-w-0 space-y-2 rounded-lg border p-3">
+          <p className="text-sm font-semibold">{cur}</p>
+          {KIND_LABELS.map(([kind, label]) => (
+            <div key={kind} className="grid min-w-0 grid-cols-1 items-center gap-1.5 sm:grid-cols-[8rem_1fr] sm:gap-3">
+              <Label htmlFor={`${channel}-${kind}-${cur}`} className="font-normal text-muted-foreground">{label}</Label>
               <select
-                id={`income-acc-${cur}`}
+                id={`${channel}-${kind}-${cur}`}
                 className={SELECT_CLASS}
-                value={String(form.incomeAccounts[cur] ?? '')}
-                onChange={(e) => set('incomeAccounts', { ...form.incomeAccounts, [cur]: e.target.value })}
+                value={String(form.channelAccounts[channel][kind][cur] ?? '')}
+                onChange={(e) => setMap(kind, cur, e.target.value)}
               >
-                <option value="">Automática (Efectivo {cur})</option>
+                <option value="">{labels[kind](cur)}</option>
                 {accounts.filter((a) => a.currency_code === cur).map((a) => (
                   <option key={a.id} value={a.id}>{a.name}</option>
                 ))}
@@ -204,7 +219,107 @@ export function CajasFields({ sf }) {
             </div>
           ))}
         </div>
+      ))}
+    </div>
+  )
+}
+
+export function CajasFields({ sf }) {
+  const { form, set, accountCurrencies, accounts, settings } = sf
+  const byChannel = supportsChannels(settings) && form.channelAccounts
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        {byChannel
+          ? 'Elige en qué caja entra cada cobro según dónde se vende. Los cobros por transferencia (con comprobante) entran en la caja de transferencia, así ves por separado el efectivo y el banco.'
+          : 'Al aceptar un pedido, la venta se registra como ingreso en la caja de su moneda. Los cobros por transferencia (con comprobante) entran en la caja de transferencia, así ves por separado cuánto tienes en efectivo y cuánto en banco.'}
+      </p>
+      {accountCurrencies.length === 0 ? (
+        <p className="rounded-md bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          Aún no tienes cajas. Se usará <strong>Efectivo</strong> por moneda cuando exista.
+        </p>
+      ) : byChannel ? (
+        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
+          {CHANNELS.map((ch) => <ChannelBlock key={ch} channel={ch} sf={sf} />)}
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {accountCurrencies.map((cur) => (
+            <div key={cur} className="space-y-2 rounded-lg border p-3">
+              <p className="text-sm font-semibold">{cur}</p>
+              <div className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[8rem_1fr] sm:gap-3">
+                <Label htmlFor={`income-acc-${cur}`} className="font-normal text-muted-foreground">Efectivo</Label>
+                <select
+                  id={`income-acc-${cur}`}
+                  className={SELECT_CLASS}
+                  value={String(form.incomeAccounts[cur] ?? '')}
+                  onChange={(e) => set('incomeAccounts', { ...form.incomeAccounts, [cur]: e.target.value })}
+                >
+                  <option value="">Automática (Efectivo {cur})</option>
+                  {accounts.filter((a) => a.currency_code === cur).map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 items-center gap-1.5 sm:grid-cols-[8rem_1fr] sm:gap-3">
+                <Label htmlFor={`transfer-acc-${cur}`} className="font-normal text-muted-foreground">Transferencia</Label>
+                <select
+                  id={`transfer-acc-${cur}`}
+                  className={SELECT_CLASS}
+                  value={String(form.transferAccounts?.[cur] ?? '')}
+                  onChange={(e) => set('transferAccounts', { ...form.transferAccounts, [cur]: e.target.value })}
+                >
+                  <option value="">Automática (Banco {cur})</option>
+                  {accounts.filter((a) => a.currency_code === cur).map((a) => (
+                    <option key={a.id} value={a.id}>{a.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          ))}
+        </div>
       )}
+    </>
+  )
+}
+
+export function CobrosFields({ sf }) {
+  const { form, set } = sf
+  const err = sf.error('cobros')
+  return (
+    <>
+      <p className="text-xs text-muted-foreground">
+        Si indicas una tarjeta, tus clientes podrán pagar por transferencia: verán estos datos al pedir y
+        deberán adjuntar la foto del comprobante. <strong>Estos datos son públicos</strong> en tu tienda.
+        Déjalo vacío para no aceptar transferencias.
+      </p>
+      <div className="space-y-1.5">
+        <Label htmlFor="store-card-number">Número de tarjeta</Label>
+        <Input
+          id="store-card-number" inputMode="numeric" autoComplete="off" placeholder="9224 0000 0000 0000"
+          value={formatCardNumber(form.cardNumber)} aria-invalid={err === 'card'}
+          onChange={(e) => set('cardNumber', cardDigits(e.target.value))}
+        />
+        {err === 'card' && <p className="text-sm text-destructive">Debe tener 16 dígitos.</p>}
+      </div>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <Label htmlFor="store-card-holder">Titular</Label>
+          <Input
+            id="store-card-holder" maxLength={80} placeholder="Nombre del titular"
+            value={form.cardHolder} onChange={(e) => set('cardHolder', e.target.value)}
+            aria-invalid={err === 'card-holder'}
+          />
+          {err === 'card-holder' && <p className="text-sm text-destructive">Indica el titular de la tarjeta.</p>}
+        </div>
+        <div className="space-y-1.5">
+          <Label htmlFor="store-card-bank">Banco</Label>
+          <Input
+            id="store-card-bank" maxLength={60} placeholder="Ej: BPA, Metropolitano"
+            value={form.cardBank} onChange={(e) => set('cardBank', e.target.value)}
+          />
+        </div>
+      </div>
     </>
   )
 }

@@ -1,6 +1,7 @@
 /**
  * Sonido opcional de las notificaciones (Web Audio, sin archivos).
- * - APAGADO por defecto; se guarda por dispositivo en localStorage.
+ * - APAGADO por defecto. Fuente de verdad: `user_settings.notification_sound` (por usuario).
+ * - localStorage es caché de este navegador (arranque rápido / sin red), clave por userId.
  * - Los navegadores bloquean el audio hasta que el usuario interactúa con la página:
  *   si el contexto no arranca (autoplay), se omite en silencio. `installAudioUnlock`
  *   lo desbloquea con el primer clic/toque/tecla en cualquier parte (tras recargar la
@@ -10,17 +11,40 @@
 
 const KEY = 'gestia:notification-sound'
 
+function cacheKey(userId) {
+  return userId ? `${KEY}:${userId}` : KEY
+}
+
+let enabled = false
+
 export function isSoundEnabled() {
+  return enabled
+}
+
+/** Caché local de este usuario. Si aún no hay clave propia, lee la clave vieja (sin userId). */
+export function readSoundCache(userId) {
   try {
+    if (userId) {
+      const scoped = localStorage.getItem(cacheKey(userId))
+      if (scoped === '1') return true
+      if (scoped === '0') return false
+    }
     return localStorage.getItem(KEY) === '1'
   } catch {
     return false
   }
 }
 
-export function setSoundEnabled(on) {
+export function hydrateSoundFromCache(userId) {
+  enabled = readSoundCache(userId)
+  return enabled
+}
+
+export function setSoundEnabled(on, userId) {
+  enabled = !!on
   try {
-    localStorage.setItem(KEY, on ? '1' : '0')
+    localStorage.setItem(cacheKey(userId), enabled ? '1' : '0')
+    if (userId) localStorage.removeItem(KEY)
   } catch {
     // almacenamiento no disponible
   }
@@ -78,9 +102,9 @@ export async function playNotificationSound() {
   }
 }
 
-/** Suena solo si el usuario activó el sonido en este dispositivo. */
+/** Suena solo si el usuario activó el sonido (cuenta, no dispositivo). */
 export function playNotificationSoundIfEnabled() {
-  return isSoundEnabled() ? playNotificationSound() : Promise.resolve(false)
+  return enabled ? playNotificationSound() : Promise.resolve(false)
 }
 
 /**

@@ -40,11 +40,25 @@ describe('notificationSound', () => {
     delete window.AudioContext
   })
 
-  it('apagado por defecto y se recuerda por dispositivo', async () => {
+  it('apagado por defecto y la caché es por usuario', async () => {
     const s = await load()
     expect(s.isSoundEnabled()).toBe(false)
-    s.setSoundEnabled(true)
+    s.setSoundEnabled(true, 'u1')
     expect(s.isSoundEnabled()).toBe(true)
+    expect(s.readSoundCache('u1')).toBe(true)
+    expect(s.readSoundCache('u2')).toBe(false)
+    expect(s.hydrateSoundFromCache('u2')).toBe(false)
+    expect(s.isSoundEnabled()).toBe(false)
+    expect(s.hydrateSoundFromCache('u1')).toBe(true)
+  })
+
+  it('si no hay clave del usuario, lee la clave vieja del dispositivo', async () => {
+    localStorage.setItem('gestia:notification-sound', '1')
+    const s = await load()
+    expect(s.readSoundCache('u1')).toBe(true)
+    s.setSoundEnabled(true, 'u1')
+    expect(localStorage.getItem('gestia:notification-sound')).toBeNull()
+    expect(localStorage.getItem('gestia:notification-sound:u1')).toBe('1')
   })
 
   it('con el audio bloqueado no suena (y no rompe)', async () => {

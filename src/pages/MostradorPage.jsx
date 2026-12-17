@@ -32,7 +32,8 @@ import ShiftPanel from '@/components/mostrador/ShiftPanel'
 import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
-import { getPosContext } from '@/services/store'
+import { getPosContext, uploadPaymentProof } from '@/services/store'
+import ProofCapture from '@/components/common/ProofCapture'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
 import {
   buildCounterSaleArgs, buildLines, changeFor, crossPayment, cupPerUnit, defaultAccountId, exactTender,
@@ -399,6 +400,7 @@ function MobileTicketBar({ lines, totals, online, onOpenTicket, onCheckout }) {
 
 const METHODS = [
   { id: 'cash', label: 'Efectivo' },
+  { id: 'transfer', label: 'Transferencia' },
   { id: 'other', label: 'Otro' },
 ]
 
@@ -422,9 +424,10 @@ function AccountSelect({ id, label, currency, accounts, value, onChange }) {
 }
 
 function CheckoutDialog({
-  open, busy, totals, accounts, accountFor, onAccount, customer, fx, onClose, onConfirm,
+  open, busy, totals, accounts, accountFor, onAccount, customer, fx, online, onClose, onConfirm,
 }) {
   const [method, setMethod] = useState('cash')
+  const [proof, setProof] = useState(null) // comprobante de transferencia ya comprimido
   const [label, setLabel] = useState('')
   const [received, setReceived] = useState({}) // { [moneda]: texto }
   // Moneda con la que paga el cliente: null = cada moneda del ticket en la suya (flujo clásico).
@@ -442,7 +445,8 @@ function CheckoutDialog({
   const calc = totals.map(({ currency, amount }) => ({
     currency, amount, ...changeFor(amount, received[currency]),
   }))
-  const cashOk = method === 'other' || (cross ? xp.valid : calc.every((c) => c.valid))
+  const cashOk = method === 'other'
+    || (method === 'transfer' ? Boolean(proof) && online : (cross ? xp.valid : calc.every((c) => c.valid)))
   // Foco en el campo de lo que entrega el cliente (con el cursor activo) al abrir el cobro,
   // al cambiar de método o de moneda de pago.
   const firstCurrency = totals[0]?.currency
@@ -459,6 +463,7 @@ function CheckoutDialog({
   const confirm = () => onConfirm({
     method,
     label,
+    proof: method === 'transfer' ? proof : null,
     received: method === 'cash' && !cross
       ? Object.fromEntries(calc.map((c) => [c.currency, { received: c.received, change: c.change }]))
       : {},
@@ -479,7 +484,7 @@ function CheckoutDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Método de pago">
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Método de pago">
           {METHODS.map((m) => (
             <button
               key={m.id}
@@ -493,6 +498,26 @@ function CheckoutDialog({
             </button>
           ))}
         </div>
+
+        {method === 'transfer' && (
+          <div className="space-y-2">
+            <p className="text-xs font-medium text-muted-foreground">
+              Foto del comprobante <span className="text-destructive">*</span>
+            </p>
+            {online ? (
+              <ProofCapture
+                onChange={setProof}
+                disabled={busy}
+                label="Tomar foto del comprobante"
+                hint="Pídele al cliente la confirmación de su transferencia y fotografíala. Es obligatoria."
+              />
+            ) : (
+              <p className="rounded-lg border border-warning/40 bg-warning/5 px-3 py-2 text-sm text-muted-foreground">
+                Sin conexión no se puede adjuntar el comprobante. Cobra en efectivo u otro método, o espera a tener conexión.
+              </p>
+            )}
+          </div>
+        )}
 
         {method === 'other' && (
           <div className="space-y-1.5">
@@ -695,14 +720,20 @@ function CheckoutDialog({
                   </>
                 )}
 
-                <AccountSelect
-                  id={`pos-account-${c.currency}`}
-                  label="Entra en"
-                  currency={c.currency}
-                  accounts={accounts}
-                  value={accountFor(c.currency)}
-                  onChange={onAccount}
-                />
+                {method === 'transfer' ? (
+                  <p className="rounded-lg bg-muted px-3 py-2 text-xs text-muted-foreground">
+                    Entra en la caja de <strong>transferencia</strong> ({c.currency}), no en efectivo.
+                  </p>
+                ) : (
+                  <AccountSelect
+                    id={`pos-account-${c.currency}`}
+                    label="Entra en"
+                    currency={c.currency}
+                    accounts={accounts}
+                    value={accountFor(c.currency)}
+                    onChange={onAccount}
+                  />
+                )}
               </div>
             ))}
           </div>
@@ -998,11 +1029,29 @@ export default function MostradorPage() {
     if (addProduct(filtered[0])) setSearch('')
   }
 
-  const confirmPayment = async ({ method, label, received, cross }) => {
+  const proofUploadRef = useRef({ uuid: null, url: null }) // un reintento no re-sube la foto
+
+  const confirmPayment = async ({ method: pickedMethod, label: pickedLabel, received, cross, proof }) => {
     if (!checkout || paying) return
     setPaying(true)
     try {
       const offline = !onlineManager.isOnline()
+      // «Transferencia» viaja como método 'other' + etiqueta + comprobante adjunto.
+      const isTransfer = pickedMethod === 'transfer'
+      const method = isTransfer ? 'other' : pickedMethod
+      const label = isTransfer ? 'Transferencia' : pickedLabel
+      let proofUrl = null
+      if (isTransfer) {
+        if (offline) { notify.error('Sin conexión no se puede adjuntar el comprobante'); return }
+        if (!proof) { notify.error('Falta la foto del comprobante'); return }
+        if (proofUploadRef.current.uuid !== checkout.uuid) {
+          proofUploadRef.current = {
+            uuid: checkout.uuid,
+            url: await uploadPaymentProof({ businessId, blob: proof.blob, ext: proof.ext, type: proof.type }),
+          }
+        }
+        proofUrl = proofUploadRef.current.url
+      }
       // Sin conexión no hay gate de tasa ni refetch (quedarían esperando la red): cobrar en la moneda
       // del ticket no necesita tasa, y el cobro cruzado ya va acotado a la tasa de hoy guardada.
       if (!offline) {
@@ -1031,6 +1080,7 @@ export default function MostradorPage() {
           accountOverride,
           localDate: todayLocalIso(),
           clientUuid: checkout.uuid,
+          proofUrl,
         }),
         // Para poder explicar qué venta falló si el servidor la rechaza al sincronizar.
         summary: buildPosSaleSummary(lines, totals),
@@ -1287,6 +1337,7 @@ export default function MostradorPage() {
         onAccount={setAccount}
         customer={customer}
         fx={fxForCheckout}
+        online={online}
         onClose={() => setCheckout(null)}
         onConfirm={confirmPayment}
       />

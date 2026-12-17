@@ -6,13 +6,13 @@ import { listProductsForSelection } from '@/services/almacen'
 import { listContacts } from '@/services/contacts'
 import { listAccounts } from '@/services/accounts'
 import { getBusinessSettings } from '@/services/businessSettings'
-import { AccountBalancesCard } from '@/components/finanzas/AccountBalancesCard'
+import { AccountBalancesCard, OPEN_TRANSFER_EVENT } from '@/components/finanzas/AccountBalancesCard'
 import { TotalDrilldownDialog } from '@/components/finanzas/TotalDrilldownDialog'
 import { CategoryBudgetCard } from '@/components/finanzas/CategoryBudgetCard'
 import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { getCategoryBudgetStatus, currentMonthDate } from '@/services/categoryBudgets'
 import { Button } from '@/components/ui/button'
-import { Receipt, Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight, ChevronDown, MoreHorizontal, Repeat, Users, SlidersHorizontal, LayoutList, PieChart } from 'lucide-react'
+import { ArrowLeftRight, Receipt, Wallet, Plus, TrendingUp, TrendingDown, Pencil, Eye, Clock, ChevronRight, ChevronDown, MoreHorizontal, Repeat, Users, SlidersHorizontal, LayoutList, PieChart } from 'lucide-react'
 import { PendingSyncRow } from '@/components/common/PendingSyncRow'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
@@ -669,6 +669,17 @@ export default function FinanzasMejorado() {
             <Button onClick={handleCreate} className="order-first w-full justify-center sm:order-last sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Nuevo movimiento
+            </Button>
+          </PermissionGuard>
+
+          <PermissionGuard permission="finanzas.create">
+            <Button
+              variant="outline"
+              className="w-full justify-center sm:w-auto"
+              onClick={() => window.dispatchEvent(new Event(OPEN_TRANSFER_EVENT))}
+            >
+              <ArrowLeftRight className="mr-2 h-4 w-4" />
+              Transferir entre cajas
             </Button>
           </PermissionGuard>
 

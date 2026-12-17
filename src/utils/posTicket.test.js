@@ -165,6 +165,20 @@ describe('cobro en otra moneda', () => {
     expect(plain.payload.pay_currency).toBeUndefined()
     expect(plain.payload.received).toEqual({ CUP: 600 })
   })
+
+  it('transferencia: viaja el comprobante y payment_kind; sin comprobante no', () => {
+    const lines = [{ productId: 9, quantity: 1, unit_price: 600, currency: 'CUP' }]
+    const url = 'https://x.supabase.co/storage/v1/object/public/payment-proofs/b/u.webp'
+    const t = buildCounterSaleArgs({
+      lines, method: 'other', label: 'Transferencia', localDate: 'd', clientUuid: 'u', proofUrl: url,
+    })
+    expect(t.payload).toMatchObject({
+      payment_method: 'other', payment_label: 'Transferencia', payment_kind: 'transfer', payment_proof_url: url,
+    })
+    const o = buildCounterSaleArgs({ lines, method: 'other', label: 'Tarjeta', localDate: 'd', clientUuid: 'u' })
+    expect(o.payload.payment_proof_url).toBeUndefined()
+    expect(o.payload.payment_kind).toBeUndefined()
+  })
 })
 
 describe('posTicket: atajos de teclado', () => {
