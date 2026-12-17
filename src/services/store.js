@@ -29,7 +29,7 @@ export async function uploadPaymentProof({ businessId, blob, ext = 'webp', type 
 export async function submitStoreOrder({
   slug, customerName, customerContact, notes, items,
   deliveryMethod = 'pickup', deliveryAddress = null, deliveryZoneId = null,
-  paymentMethod = null, paymentProofUrl = null,
+  paymentMethod = null, paymentProofUrl = null, payments = null,
 }) {
   const { data, error } = await supabase.rpc('submit_public_catalog_order', {
     p_slug: slug,
@@ -47,6 +47,8 @@ export async function submitStoreOrder({
     p_delivery_zone_id: deliveryZoneId != null ? Number(deliveryZoneId) : null,
     p_payment_method: paymentMethod === 'transfer' ? 'transfer' : null,
     p_payment_proof_url: paymentMethod === 'transfer' ? paymentProofUrl : null,
+    // F3b: solo viaja si hay varias monedas con transferencia (sin esto, la RPC de siempre).
+    ...(payments ? { p_payments: payments } : {}),
   })
   if (error) throw error
   return data
@@ -317,14 +319,33 @@ export async function uploadProductImage({ businessId, productId, file }) {
   return url
 }
 
-export async function listStoreOrders(businessId) {
-  const { data: orders, error } = await supabase
+const ORDER_COLUMNS = 'id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address, delivery_zone_label, shipping_fee, shipping_currency, payment_method, payment_proof_url'
+
+// Cobros por moneda (F3b, migración 20270104). Sin la columna se lee como antes.
+let paymentsColumnSupported = null
+const isMissingPaymentsColumn = (error) => (
+  error?.code === '42703' || error?.code === 'PGRST204' || /payments/.test(error?.message || '')
+)
+
+function fetchStoreOrders(businessId, columns) {
+  return supabase
     .from('catalog_orders')
-    .select('id, order_number, customer_name, customer_contact, notes, status, source, created_at, delivery_method, delivery_address, delivery_zone_label, shipping_fee, shipping_currency, payment_method, payment_proof_url')
+    .select(columns)
     .eq('business_id', businessId)
     .eq('source', 'tienda')
     .order('created_at', { ascending: false })
     .limit(200)
+}
+
+export async function listStoreOrders(businessId) {
+  let { data: orders, error } = await fetchStoreOrders(
+    businessId, paymentsColumnSupported === false ? ORDER_COLUMNS : `${ORDER_COLUMNS}, payments`)
+  if (error && paymentsColumnSupported !== false && isMissingPaymentsColumn(error)) {
+    paymentsColumnSupported = false
+    ;({ data: orders, error } = await fetchStoreOrders(businessId, ORDER_COLUMNS))
+  } else if (!error && paymentsColumnSupported === null) {
+    paymentsColumnSupported = true
+  }
 
   if (error) throw error
   if (!orders?.length) return []

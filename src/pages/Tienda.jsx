@@ -12,6 +12,9 @@ import ProofCapture from '@/components/common/ProofCapture'
 import PhoneCuInput from '@/components/common/PhoneCuInput'
 import { toStoredPhone } from '@/utils/phoneCu'
 import { getStore, submitStoreOrder, uploadPaymentProof } from '@/services/store'
+import {
+  buildOrderPayment, cartCurrencies, methodFor, missingProofCurrencies, paymentWhatsappLines, transferCurrencies,
+} from '@/utils/storePayments'
 import { formatCardNumber } from '@/utils/storeSettingsForm'
 import {
   describeCartChanges, formatStoreQty, isAtMax, isMeasureProduct, lowStockLabel, lowStockQty, productMaxQty,
@@ -480,9 +483,10 @@ export default function Tienda() {
   const [deliveryMunicipio, setDeliveryMunicipio] = useState('')
   const [deliveryZonaId, setDeliveryZonaId] = useState('')
   const [orderResult, setOrderResult] = useState(null)
-  const [paymentMethod, setPaymentMethod] = useState('cash')
-  const [proof, setProof] = useState(null)
-  const proofUrlRef = useRef(null) // evita re-subir la misma foto si el envío del pedido se reintenta
+  // Cobro por moneda del carrito (F3b): método y comprobante de cada una.
+  const [payMethods, setPayMethods] = useState({})
+  const [proofs, setProofs] = useState({})
+  const proofUrlsRef = useRef({}) // evita re-subir la misma foto si el envío del pedido se reintenta
 
   const data = storeQuery.data
   const products = useMemo(() => data?.products || [], [data])
@@ -588,23 +592,41 @@ export default function Tienda() {
     updateQty(product, Math.min(1, productMaxQty(product)))
   }, [updateQty])
 
+  const currencies = useMemo(() => cartCurrencies(summary.totals), [summary.totals])
+
+  const setCurrencyMethod = useCallback((currency, method) => {
+    setPayMethods((prev) => ({ ...prev, [currency]: method }))
+  }, [])
+  const setCurrencyProof = useCallback((currency, p) => {
+    setProofs((prev) => ({ ...prev, [currency]: p }))
+    delete proofUrlsRef.current[currency]
+  }, [])
+  const missingProofs = useMemo(
+    () => missingProofCurrencies(currencies, payMethods, proofs),
+    [currencies, payMethods, proofs],
+  )
+
   const orderMutation = useMutation({
     mutationFn: async () => {
       const pay = data?.payment
-      let paymentProofUrl = null
-      if (paymentMethod === 'transfer') {
-        if (!pay?.business_id || !proof) {
-          throw Object.assign(new Error('Adjunta la foto del comprobante de la transferencia.'), { code: '22023' })
+      const urls = {}
+      for (const currency of transferCurrencies(currencies, payMethods)) {
+        const photo = proofs[currency]
+        if (!pay?.business_id || !photo) {
+          throw Object.assign(new Error(currencies.length > 1
+            ? `Adjunta la foto del comprobante de la transferencia en ${currency}.`
+            : 'Adjunta la foto del comprobante de la transferencia.'), { code: '22023' })
         }
-        if (!proofUrlRef.current) {
-          proofUrlRef.current = await uploadPaymentProof({
-            businessId: pay.business_id, blob: proof.blob, ext: proof.ext, type: proof.type,
+        if (!proofUrlsRef.current[currency]) {
+          proofUrlsRef.current[currency] = await uploadPaymentProof({
+            businessId: pay.business_id, blob: photo.blob, ext: photo.ext, type: photo.type,
           })
         }
-        paymentProofUrl = proofUrlRef.current
+        urls[currency] = proofUrlsRef.current[currency]
       }
+      const { payments, paymentMethod, paymentProofUrl } = buildOrderPayment(currencies, payMethods, urls)
       return submitStoreOrder({
-      paymentMethod, paymentProofUrl,
+      paymentMethod, paymentProofUrl, payments,
       slug,
       customerName,
       customerContact: toStoredPhone(customerContact),
@@ -621,7 +643,13 @@ export default function Tienda() {
         snapshot: {
           lines: summary.lines,
           totals: summary.totals,
-          payment: { method: paymentMethod, proofUrl: proofUrlRef.current },
+          payment: {
+            entries: currencies.map((currency) => ({
+              currency,
+              method: methodFor(payMethods, currency),
+              proofUrl: proofUrlsRef.current[currency] ?? null,
+            })),
+          },
           name: customerName,
           contact: toStoredPhone(customerContact),
           notes,
@@ -635,9 +663,9 @@ export default function Tienda() {
           },
         },
       })
-      setPaymentMethod('cash')
-      setProof(null)
-      proofUrlRef.current = null
+      setPayMethods({})
+      setProofs({})
+      proofUrlsRef.current = {}
       setCart({})
       setCartNotice('')
       setCustomerName('')
@@ -678,9 +706,7 @@ export default function Tienda() {
       snap.delivery?.method === 'shipping'
         ? `Entrega: Mensajería${snap.delivery.address ? ` — ${snap.delivery.address}` : ''}`
         : 'Entrega: Recogida en tienda',
-      snap.payment?.method === 'transfer'
-        ? `Pago: Transferencia (comprobante: ${snap.payment.proofUrl})`
-        : '',
+      ...paymentWhatsappLines(snap.payment),
       snap.delivery?.method === 'shipping' && snap.delivery.zoneLabel
         ? `Zona: ${snap.delivery.zoneLabel}`
         : '',
@@ -1055,10 +1081,11 @@ export default function Tienda() {
           deliveryZonaId={deliveryZonaId}
           setDeliveryZonaId={setDeliveryZonaId}
           payment={data.payment}
-          paymentMethod={paymentMethod}
-          setPaymentMethod={setPaymentMethod}
-          onProofChange={(p) => { setProof(p); proofUrlRef.current = null }}
-          hasProof={Boolean(proof)}
+          currencies={currencies}
+          payMethods={payMethods}
+          setCurrencyMethod={setCurrencyMethod}
+          onProofChange={setCurrencyProof}
+          missingProofs={missingProofs}
           cartNotice={cartNotice}
           onDismissNotice={() => setCartNotice('')}
           submitError={submitError}
@@ -1161,7 +1188,7 @@ function DeliveryOption({ active, icon: Icon, label, onClick }) {
   )
 }
 
-function PaymentSection({ payment, method, setMethod, onProofChange }) {
+export function PaymentSection({ payment, currencies = [], methods, setMethod, onProofChange }) {
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(payment.card_number)
@@ -1170,39 +1197,53 @@ function PaymentSection({ payment, method, setMethod, onProofChange }) {
       notify.error('No se pudo copiar', { description: 'Selecciona y copia el número mostrado.' })
     }
   }
+  const multi = currencies.length > 1
+  const list = currencies.length ? currencies : ['']
+  const firstTransfer = list.find((c) => methodFor(methods, c) === 'transfer')
+  const cardInfo = (
+    <div className="tienda-accent-soft space-y-1 rounded-xl px-3.5 py-3 text-sm">
+      <p className="tienda-muted text-xs font-medium uppercase tracking-wide">Transfiere a esta tarjeta</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="tienda-ink min-w-0 break-all text-base font-bold tabular-nums">{formatCardNumber(payment.card_number)}</p>
+        <button
+          type="button" onClick={copy} aria-label="Copiar número de tarjeta"
+          className="tienda-btn-outline flex h-9 shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
+        >
+          <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copiar
+        </button>
+      </div>
+      {payment.holder && <p className="tienda-ink">Titular: <strong>{payment.holder}</strong></p>}
+      {payment.bank && <p className="tienda-ink">Banco: <strong>{payment.bank}</strong></p>}
+    </div>
+  )
   return (
     <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
-      <p className="tienda-ink text-sm font-medium">¿Cómo vas a pagar?</p>
-      <div className="grid grid-cols-2 gap-2">
-        <DeliveryOption active={method === 'cash'} icon={Wallet} label="Efectivo" onClick={() => setMethod('cash')} />
-        <DeliveryOption active={method === 'transfer'} icon={CreditCard} label="Transferencia" onClick={() => setMethod('transfer')} />
-      </div>
-      {method === 'transfer' && (
-        <div className="space-y-3">
-          <div className="tienda-accent-soft space-y-1 rounded-xl px-3.5 py-3 text-sm">
-            <p className="tienda-muted text-xs font-medium uppercase tracking-wide">Transfiere a esta tarjeta</p>
-            <div className="flex items-center justify-between gap-2">
-              <p className="tienda-ink min-w-0 break-all text-base font-bold tabular-nums">{formatCardNumber(payment.card_number)}</p>
-              <button
-                type="button" onClick={copy} aria-label="Copiar número de tarjeta"
-                className="tienda-btn-outline flex h-9 shrink-0 items-center gap-1.5 px-3 text-xs font-semibold"
-              >
-                <Copy className="h-3.5 w-3.5" aria-hidden="true" /> Copiar
-              </button>
+      <p className="tienda-ink text-sm font-medium">{multi ? '¿Cómo vas a pagar cada moneda?' : '¿Cómo vas a pagar?'}</p>
+      {list.map((currency) => {
+        const method = methodFor(methods, currency)
+        return (
+          <div key={currency || 'single'} className={multi ? 'space-y-2 rounded-xl border p-3' : 'space-y-2'} style={multi ? { borderColor: 'var(--store-border)' } : undefined}>
+            {multi && <p className="tienda-ink text-sm font-semibold">Pagas en {currency}</p>}
+            <div className="grid grid-cols-2 gap-2">
+              <DeliveryOption active={method === 'cash'} icon={Wallet} label="Efectivo" onClick={() => setMethod(currency, 'cash')} />
+              <DeliveryOption active={method === 'transfer'} icon={CreditCard} label="Transferencia" onClick={() => setMethod(currency, 'transfer')} />
             </div>
-            {payment.holder && <p className="tienda-ink">Titular: <strong>{payment.holder}</strong></p>}
-            {payment.bank && <p className="tienda-ink">Banco: <strong>{payment.bank}</strong></p>}
+            {method === 'transfer' && currency === firstTransfer && cardInfo}
+            {method === 'transfer' && (
+              <div className="space-y-1.5">
+                <p className="tienda-ink text-sm font-medium">
+                  Foto del comprobante{multi ? ` en ${currency}` : ''} <span className="text-red-600">*</span>
+                </p>
+                <ProofCapture
+                  onChange={(p) => onProofChange(currency, p)}
+                  label="Tomar foto del comprobante"
+                  hint="Haz la transferencia y toma una captura o foto de la confirmación. Es obligatorio para enviar el pedido."
+                />
+              </div>
+            )}
           </div>
-          <div className="space-y-1.5">
-            <p className="tienda-ink text-sm font-medium">Foto del comprobante <span className="text-red-600">*</span></p>
-            <ProofCapture
-              onChange={onProofChange}
-              label="Tomar foto del comprobante"
-              hint="Haz la transferencia y toma una captura o foto de la confirmación. Es obligatorio para enviar el pedido."
-            />
-          </div>
-        </div>
-      )}
+        )
+      })}
     </div>
   )
 }
@@ -1214,7 +1255,7 @@ function CartBody({
   deliveryMethod, setDeliveryMethod, deliveryAddress, setDeliveryAddress,
   zones = [], deliverySummary, deliveryMunicipio, setDeliveryMunicipio,
   deliveryZonaId, setDeliveryZonaId,
-  payment, paymentMethod, setPaymentMethod, onProofChange, hasProof,
+  payment, currencies = [], payMethods, setCurrencyMethod, onProofChange, missingProofs = [],
   cartNotice, onDismissNotice, submitError, submitting, onSubmit,
 }) {
   const inputCls = 'tienda-ink h-11 w-full rounded-xl border bg-white px-3.5 text-[15px] outline-none placeholder:text-stone-400'
@@ -1466,8 +1507,8 @@ function CartBody({
             {/* Forma de pago */}
             {payment?.card_number && (
               <PaymentSection
-                payment={payment} method={paymentMethod} setMethod={setPaymentMethod}
-                onProofChange={onProofChange}
+                payment={payment} currencies={currencies} methods={payMethods}
+                setMethod={setCurrencyMethod} onProofChange={onProofChange}
               />
             )}
 
@@ -1511,7 +1552,7 @@ function CartBody({
             <button
               type="submit"
               className="tienda-btn flex h-12 w-full items-center justify-center gap-2 text-sm disabled:opacity-50"
-              disabled={submitting || (paymentMethod === 'transfer' && !hasProof)}
+              disabled={submitting || missingProofs.length > 0}
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {submitting ? 'Enviando…' : 'Enviar pedido'}
