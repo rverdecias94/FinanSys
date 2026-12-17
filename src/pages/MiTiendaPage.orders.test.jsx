@@ -31,6 +31,7 @@ vi.mock('@/services/store', () => ({
   getStoreSettings: vi.fn(() => Promise.resolve(settingsRef.value)),
   listStoreOrders: vi.fn().mockResolvedValue([]),
   listStoreAccounts: vi.fn().mockResolvedValue([]),
+  registerOrderCourierIn: vi.fn(), payOrderCourier: vi.fn(), listOrderCourierMoves: vi.fn().mockResolvedValue([]),
   listStoreZones: vi.fn().mockResolvedValue([]),
   saveStoreSettings: vi.fn(),
   saveStorePublished: vi.fn(),

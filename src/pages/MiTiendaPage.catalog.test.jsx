@@ -51,6 +51,7 @@ vi.mock('@/services/store', () => ({
   getStoreSettings: vi.fn().mockResolvedValue({ store_enabled: false, catalog_slug: '', store_income_accounts: {} }),
   listStoreOrders: vi.fn().mockResolvedValue([]),
   listStoreAccounts: vi.fn().mockResolvedValue([]),
+  registerOrderCourierIn: vi.fn(), payOrderCourier: vi.fn(), listOrderCourierMoves: vi.fn().mockResolvedValue([]),
   listStoreZones: vi.fn().mockResolvedValue([]),
   saveStoreSettings: vi.fn(),
   saveStorePublished: vi.fn(), uploadStoreBanner: vi.fn(), uploadProductImage: vi.fn(),
