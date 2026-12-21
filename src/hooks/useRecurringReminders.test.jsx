@@ -10,7 +10,7 @@ const svc = vi.hoisted(() => ({
   resolveReminder: vi.fn(async () => {}),
   snoozeReminder: vi.fn(async () => {}),
   postponeReminder: vi.fn(async () => {}),
-  runRecurringNow: vi.fn(async () => 1),
+  runRecurringCatchup: vi.fn(async () => ({ created: 1, first_tx: 1, dates: [], more: false })),
   listUnreadAutoNotifications: vi.fn(async () => []),
   markAutoNotificationsRead: vi.fn(async () => {}),
 }))

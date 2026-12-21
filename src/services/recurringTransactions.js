@@ -275,6 +275,26 @@ export async function runRecurringNow(id) {
   return data
 }
 
+/**
+ * Registra un recordatorio recurrente. Si estaba vencido, registra también los días/periodos
+ * omitidos (uno por ocurrencia, cada uno en su fecha). Devuelve { created, first_tx, dates, more }.
+ * Si la RPC aún no existe (migración sin aplicar) cae al registro de siempre (un solo movimiento).
+ */
+export async function runRecurringCatchup(id) {
+  const { data, error } = await supabase.rpc('run_recurring_catchup', {
+    p_id: id,
+    p_today: todayLocalIso(),
+  })
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') {
+      const txId = await runRecurringNow(id)
+      return { created: txId == null ? 0 : 1, first_tx: txId, dates: [], more: false }
+    }
+    throw error
+  }
+  return data || { created: 0, first_tx: null, dates: [], more: false }
+}
+
 // ── Recordatorios ────────────────────────────────────────────
 
 /** Plantillas en modo recordatorio vencidas hoy o antes. */

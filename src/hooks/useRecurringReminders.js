@@ -12,11 +12,12 @@ import {
   resolveReminder,
   snoozeReminder,
   postponeReminder,
-  runRecurringNow,
+  runRecurringCatchup,
   listUnreadAutoNotifications,
   markAutoNotificationsRead,
 } from '@/services/recurringTransactions'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { catchupMessage } from '@/utils/recurringCatchup'
 import { createBusinessNotification } from '@/services/notificationsCenter'
 import { buildRecurringDueNotification } from '@/utils/clientNotifications'
 import { playNotificationSoundIfEnabled } from '@/utils/notificationSound'
@@ -214,13 +215,13 @@ export function useRecurringReminders({ notificationsReady = false, notification
 
   const handleRegister = async (reminderId, recurringId) => {
     try {
-      const txId = await runRecurringNow(recurringId)
+      const result = await runRecurringCatchup(recurringId)
       await resolveReminder(reminderId, { userId, businessId })
-      if (txId != null) {
-        notify.success('Pago registrado')
-      } else {
-        notify.info('Ese movimiento ya estaba anotado.')
-      }
+      const msg = catchupMessage(result)
+      if (msg.kind === 'success') notify.success(msg.text)
+      else notify.info(msg.text)
+      // Si el tope dejó días por recuperar, vuelve a evaluar las plantillas para crear el siguiente aviso.
+      if (result?.more) templatesDayRef.current = null
       invalidateFinance()
     } catch (err) {
       notify.error(getSupabaseErrorMessage(err))
