@@ -55,6 +55,7 @@ import {
   serializeRecurringPayload,
 } from '@/offline/optimisticRecurring'
 import { monthlySalaryProjection } from '@/utils/salaryProjection'
+import { weekdaysLabel } from '@/utils/weekdays'
 
 function formatNextRun(value) {
   if (!value) return '—'
@@ -507,7 +508,11 @@ export const RecurringPanel = forwardRef(function RecurringPanel({
                         <div className="min-w-0 space-y-1">
                           <div className="font-medium break-words">{item.description}</div>
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <Badge variant="outline">{FREQUENCY_LABELS[item.frequency] || item.frequency}</Badge>
+                            <Badge variant="outline">
+                              {item.frequency === 'daily' && weekdaysLabel(item.weekdays)
+                                ? weekdaysLabel(item.weekdays)
+                                : (FREQUENCY_LABELS[item.frequency] || item.frequency)}
+                            </Badge>
                             <Badge variant="secondary">{item.category}</Badge>
                             {isSalary && <Badge variant="outline">Salario</Badge>}
                             {!item.is_active && <Badge variant="outline">Pausada</Badge>}

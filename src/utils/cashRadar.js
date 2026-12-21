@@ -3,6 +3,8 @@
  * Combina: saldo actual + recurrentes activas + CxC/CxP por vencimiento.
  */
 
+import { snapToWeekday } from '@/utils/weekdays'
+
 export function roundMoney(n) {
   const v = Number(n)
   if (!Number.isFinite(v)) return 0
@@ -30,9 +32,12 @@ function addDays(date, n) {
   return d
 }
 
-function advanceRecurring(date, frequency) {
-  const d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
-  if (frequency === 'daily') d.setDate(d.getDate() + 1)
+function advanceRecurring(date, frequency, weekdays = null) {
+  let d = new Date(date.getFullYear(), date.getMonth(), date.getDate())
+  if (frequency === 'daily') {
+    d.setDate(d.getDate() + 1)
+    d = snapToWeekday(d, weekdays)
+  }
   else if (frequency === 'weekly') d.setDate(d.getDate() + 7)
   else if (frequency === 'biweekly') d.setDate(d.getDate() + 14)
   else if (frequency === 'monthly') d.setMonth(d.getMonth() + 1)
@@ -72,7 +77,7 @@ export function expandRecurringOccurrences(recurring, startDate, endDate) {
         id: recurring.id,
       })
     }
-    cursor = advanceRecurring(cursor, recurring.frequency)
+    cursor = advanceRecurring(cursor, recurring.frequency, recurring.weekdays)
   }
   return out
 }

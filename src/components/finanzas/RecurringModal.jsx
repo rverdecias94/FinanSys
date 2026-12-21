@@ -41,6 +41,15 @@ import { CategoryCombobox } from '@/components/finanzas/CategoryCombobox'
 import { FREQUENCY_LABELS } from '@/services/recurringTransactions'
 import { pickDefaultAccount } from '@/services/accounts'
 
+import {
+  WEEKDAY_OPTIONS,
+  WEEKDAYS_MON_FRI,
+  normalizeWeekdays,
+  snapToWeekday,
+  weekdaysLabel,
+} from '@/utils/weekdays'
+
+const ALL_DAYS = [1, 2, 3, 4, 5, 6, 7]
 const AMOUNT_RE = /^\d{1,12}(\.\d{1,2})?$/
 
 const formSchema = z.object({
@@ -52,6 +61,7 @@ const formSchema = z.object({
   currency: z.string().min(1, 'Elige la moneda'),
   category: z.string().min(1, 'Elige la categoría'),
   frequency: z.enum(['daily', 'weekly', 'biweekly', 'monthly', 'yearly'], { message: 'Elige cada cuánto se repite' }),
+  weekdays: z.array(z.number()).optional(),
   next_run: z.date({ required_error: 'Indica la fecha del primer pago', invalid_type_error: 'Indica la fecha del primer pago' }),
   payment_method: z.string().optional(),
   contact_id: z.string().optional(),
@@ -119,6 +129,7 @@ export function RecurringModal({
       currency: defaultCurrency,
       category: '',
       frequency: 'monthly',
+      weekdays: ALL_DAYS,
       next_run: new Date(),
       payment_method: '',
       contact_id: '',
@@ -132,6 +143,7 @@ export function RecurringModal({
     },
   })
 
+  const frequency = form.watch('frequency')
   const type = form.watch('type')
   const currency = form.watch('currency')
   const executionMode = form.watch('execution_mode')
@@ -166,6 +178,7 @@ export function RecurringModal({
         currency: item.currency || defaultCurrency,
         category: item.category || '',
         frequency: item.frequency || 'monthly',
+        weekdays: normalizeWeekdays(item.weekdays) || ALL_DAYS,
         next_run: parseLocalDate(item.next_run) || new Date(),
         payment_method: item.payment_method || '',
         contact_id: item.contact_id != null ? String(item.contact_id) : '',
@@ -197,6 +210,7 @@ export function RecurringModal({
         currency: defaultCurrency,
         category: payrollPreset ? 'Nómina' : '',
         frequency: payrollPreset ? 'biweekly' : 'monthly',
+        weekdays: ALL_DAYS,
         next_run: new Date(),
         payment_method: '',
         contact_id: payrollPreset ? preContact : '',
@@ -224,6 +238,13 @@ export function RecurringModal({
 
   const handleSubmit = (values) => {
     if (isDateInClosedPeriod(values.next_run, closedThrough)) return
+    if (values.frequency === 'daily' && (values.weekdays || []).length === 0) {
+      form.setError('weekdays', { type: 'required', message: 'Elige al menos un día de la semana' })
+      return
+    }
+    const weekdays = values.frequency === 'daily' ? normalizeWeekdays(values.weekdays) : null
+    // Primer pago: si la fecha cae en un día no elegido, pasa al siguiente día elegido.
+    const firstRun = weekdays ? snapToWeekday(values.next_run, weekdays) : values.next_run
     const ctx = contextualRecurringErrors(values, {
       needsAccount: accountsForCurrency.length > 0,
       payroll: payrollPreset,
@@ -241,7 +262,10 @@ export function RecurringModal({
       currency: values.currency,
       category: values.category,
       frequency: values.frequency,
-      next_run: toIsoDate(values.next_run),
+      weekdays,
+      // Si la plantilla tenía días y ya no (todos los días u otra frecuencia), se limpian en la base.
+      clear_weekdays: !weekdays && normalizeWeekdays(item?.weekdays) != null,
+      next_run: toIsoDate(firstRun),
       payment_method: values.payment_method || null,
       contact_id: values.contact_id ? Number(values.contact_id) : null,
       account_id: values.account_id ? Number(values.account_id) : null,
@@ -406,6 +430,58 @@ export function RecurringModal({
                 )}
               />
             </div>
+
+            {frequency === 'daily' && (
+              <FormField
+                control={form.control}
+                name="weekdays"
+                render={({ field }) => {
+                  const selected = field.value || []
+                  const toggle = (n) => {
+                    const next = selected.includes(n) ? selected.filter((d) => d !== n) : [...selected, n]
+                    field.onChange(next.sort((a, b) => a - b))
+                  }
+                  return (
+                    <FormItem>
+                      <FormLabel>¿Qué días de la semana?</FormLabel>
+                      <div role="group" aria-label="Días de la semana" className="grid grid-cols-7 gap-1.5">
+                        {WEEKDAY_OPTIONS.map((d) => {
+                          const on = selected.includes(d.value)
+                          return (
+                            <button
+                              key={d.value}
+                              type="button"
+                              aria-pressed={on}
+                              aria-label={d.name}
+                              onClick={() => toggle(d.value)}
+                              className={`flex h-11 min-w-0 items-center justify-center rounded-lg border text-sm font-semibold transition-colors ${
+                                on
+                                  ? 'border-primary bg-primary text-primary-foreground'
+                                  : 'border-border bg-background text-muted-foreground hover:border-primary/40'
+                              }`}
+                            >
+                              {d.short}
+                            </button>
+                          )
+                        })}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" variant="outline" size="sm" onClick={() => field.onChange([...WEEKDAYS_MON_FRI])}>
+                          Lunes a viernes
+                        </Button>
+                        <Button type="button" variant="outline" size="sm" onClick={() => field.onChange([...ALL_DAYS])}>
+                          Todos los días
+                        </Button>
+                      </div>
+                      <FormDescription>
+                        {weekdaysLabel(selected) ? `Solo se anota: ${weekdaysLabel(selected)}.` : 'Se anota todos los días.'}
+                      </FormDescription>
+                      <FormMessage />
+                    </FormItem>
+                  )
+                }}
+              />
+            )}
 
             <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2">
               <FormField

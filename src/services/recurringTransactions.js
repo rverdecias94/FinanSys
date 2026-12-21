@@ -58,6 +58,7 @@ export async function createRecurringTransaction(payload, userId, businessId) {
     execution_mode: payload.execution_mode === 'reminder' ? 'reminder' : 'auto',
     execution_time: payload.execution_time || null,
   }
+  if (payload.weekdays) dbPayload.weekdays = payload.weekdays
 
   const row = await withCrud({ action: 'create', table: 'recurring_transactions' }, async () => {
     const { data, error } = await supabase
@@ -124,6 +125,7 @@ export async function updateRecurringTransaction(id, payload, userId, businessId
     execution_mode: payload.execution_mode === 'reminder' ? 'reminder' : 'auto',
     execution_time: payload.execution_time || null,
   }
+  if ('weekdays' in payload) dbPayload.weekdays = payload.weekdays
 
   const data = await withCrud({ action: 'update', table: 'recurring_transactions' }, async () => {
     const { data: row, error } = await supabase

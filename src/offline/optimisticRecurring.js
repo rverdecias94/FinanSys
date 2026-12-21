@@ -1,4 +1,5 @@
 // Parches optimistas para plantillas de recurrentes (array plano en React Query).
+import { normalizeWeekdays } from '@/utils/weekdays'
 
 const isRecurringQuery = (query) =>
   Array.isArray(query.queryKey) && query.queryKey[0] === 'recurring-transactions'
@@ -28,6 +29,11 @@ export function serializeRecurringPayload(payload = {}) {
     execution_mode: payload.execution_mode === 'reminder' ? 'reminder' : 'auto',
     execution_time: payload.execution_time || null,
   }
+  const weekdays = payload.frequency === 'daily' ? normalizeWeekdays(payload.weekdays) : null
+  // `weekdays` solo viaja si hay días elegidos, o `null` explícito al quitarlos (clear_weekdays):
+  // así un entorno sin la migración sigue guardando como siempre.
+  if (weekdays) out.weekdays = weekdays
+  else if (payload.clear_weekdays) out.weekdays = null
   return JSON.parse(JSON.stringify(out))
 }
 

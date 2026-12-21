@@ -1,4 +1,5 @@
 import { isNominaCategory } from '@/utils/payrollCategory'
+import { normalizeWeekdays } from '@/utils/weekdays'
 
 /**
  * Proyección mensual orientativa de plantillas activas categoría Nómina.
@@ -9,8 +10,9 @@ export function monthlySalaryProjection(items = []) {
     if (item?.is_active === false) return acc
     if (!isNominaCategory(item?.category, item?.notes)) return acc
     const amt = Number(item.amount) || 0
+    const wd = normalizeWeekdays(item.weekdays)
     const factor =
-      item.frequency === 'daily' ? 30 :
+      item.frequency === 'daily' ? (wd ? (wd.length * 52) / 12 : 30) :
       item.frequency === 'weekly' ? 4 :
       item.frequency === 'biweekly' ? 2 :
       item.frequency === 'yearly' ? 1 / 12 : 1
