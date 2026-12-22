@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { DailyFxRateModal } from './DailyFxRateModal'
+import { fetchEltoqueRates } from '@/services/eltoqueRates'
 
 vi.mock('@/hooks/useSession', () => ({
   useSession: () => ({ session: { user: { id: 'u1' } } }),
@@ -34,6 +35,10 @@ vi.mock('@/services/exchangeRates', () => ({
     CUP: { units_per_base: 800, effective_date: '2026-01-01' },
   }),
   upsertExchangeRate: vi.fn().mockResolvedValue({}),
+}))
+vi.mock('@/services/eltoqueRates', () => ({
+  fetchEltoqueRates: vi.fn().mockRejectedValue(new Error('sin red')),
+  eltoqueStatusText: () => 'Tasas actualizadas desde El Toque',
 }))
 vi.mock('@/utils/dailyFxReminder', async () => {
   const actual = await vi.importActual('@/utils/dailyFxReminder')
@@ -108,5 +113,13 @@ describe('DailyFxRateModal', () => {
     await waitFor(() => {
       expect(screen.queryByText(/A cuánto está el CUP hoy/i)).not.toBeInTheDocument()
     })
+  })
+
+  it('rellena los campos con las tasas de El Toque y avisa en la vista', async () => {
+    fetchEltoqueRates.mockResolvedValueOnce({ rates: { USD: 970 }, source: 'api', stale: false })
+    renderModal()
+    expect(await screen.findByText(/Tasas actualizadas desde El Toque/i)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByLabelText(/1 USD = ¿cuántos CUP/i)).toHaveValue(970))
+    expect(screen.getByText(/El Toque: 970 CUP/i)).toBeInTheDocument()
   })
 })

@@ -19,6 +19,7 @@ import { useCurrency } from '@/context/CurrencyContext'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { getBusinessSettings, patchBusinessFxSettings } from '@/services/businessSettings'
 import { getExchangeRates, upsertExchangeRate } from '@/services/exchangeRates'
+import { eltoqueStatusText, fetchEltoqueRates } from '@/services/eltoqueRates'
 import {
   normalizeFxSettings,
   shouldShowDailyFxModal,
@@ -31,9 +32,10 @@ import {
   fxCupNeedsBaseCupRate,
   fxCupPromptCurrencies,
   fxCupStorageCodesForCheck,
+  fxEffectiveBase,
   fxCupStoredFromDisplay,
 } from '@/utils/fxPrompt'
-import { ArrowLeftRight } from 'lucide-react'
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 /**
@@ -55,13 +57,13 @@ export function DailyFxRateModal({
   const today = todayLocalIso()
   const required = Boolean(requiredGate)
 
-  const defaultCode = useMemo(
-    () => businessCurrencies.find((c) => c.is_default)?.code,
-    [businessCurrencies],
-  )
   const activeCodes = useMemo(
     () => businessCurrencies.map((c) => c.code).filter(Boolean),
     [businessCurrencies],
+  )
+  const defaultCode = useMemo(
+    () => fxEffectiveBase(businessCurrencies.find((c) => c.is_default)?.code, activeCodes),
+    [businessCurrencies, activeCodes],
   )
 
   const promptCodes = useMemo(
@@ -103,8 +105,13 @@ export function DailyFxRateModal({
   const fx = normalizeFxSettings(settingsQuery.data?.fx)
   const rates = ratesQuery.data || {}
 
+  // Día en que se guardó la tasa en esta sesión: el aviso suave no vuelve a abrirse hoy
+  // aunque la comprobación de tasas tarde en refrescarse.
+  const [savedDay, setSavedDay] = useState(null)
+
   const softOpen =
     !required &&
+    savedDay !== today &&
     shouldShowDailyFxModal({
       reminderEnabled: fx.daily_fx_reminder,
       lastPromptDate: fx.last_fx_prompt_date,
@@ -126,10 +133,23 @@ export function DailyFxRateModal({
 
   const [drafts, setDrafts] = useState({})
   const [confirmed, setConfirmed] = useState(false)
+  // Campos que el usuario escribió a mano: la respuesta de El Toque no los pisa.
+  const [touched, setTouched] = useState({})
+
+  // Tasas de El Toque: el servidor devuelve su caché del día o consulta la API una sola vez.
+  const eltoqueQuery = useQuery({
+    queryKey: ['eltoqueRates', today],
+    queryFn: fetchEltoqueRates,
+    enabled: open && online,
+    staleTime: 10 * 60_000,
+    retry: 1,
+  })
+  const eltoqueRates = eltoqueQuery.data?.rates
 
   useEffect(() => {
     if (!open) {
       setConfirmed(false)
+      setTouched({})
       return
     }
     const seed = {}
@@ -138,8 +158,23 @@ export function DailyFxRateModal({
     }
     setDrafts(seed)
     setConfirmed(false)
+    setTouched({})
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, required, defaultCode, orderedPromptCodes.join(',')])
+
+  // Al llegar las tasas de El Toque se rellena cada campo con su valor.
+  useEffect(() => {
+    if (!open || !eltoqueRates) return
+    setDrafts((prev) => {
+      const next = { ...prev }
+      for (const code of orderedPromptCodes) {
+        const v = Number(eltoqueRates[code])
+        if (!touched[code] && Number.isFinite(v) && v > 0) next[code] = String(v)
+      }
+      return next
+    })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, eltoqueRates])
 
   const saveMutation = useMutation({
     mutationFn: async () => {
@@ -173,6 +208,7 @@ export function DailyFxRateModal({
       queryClient.invalidateQueries({ queryKey: ['exchangeRatesHistory'] })
       queryClient.invalidateQueries({ queryKey: ['dashboard'] })
       queryClient.invalidateQueries({ queryKey: ['configuracion', 'general-settings'] })
+      setSavedDay(today)
       toast.success('Tasa del día guardada')
       if (required) onRequiredSatisfied?.()
     },
@@ -235,6 +271,38 @@ export function DailyFxRateModal({
             </div>
           )}
 
+          {online && (
+            <div
+              role="status"
+              className={`flex items-start gap-2 rounded-md border px-3 py-2 text-xs ${
+                eltoqueQuery.isError || eltoqueQuery.data?.stale
+                  ? 'border-warning/30 bg-warning/10'
+                  : 'border-success/30 bg-success/10'
+              }`}
+            >
+              {eltoqueQuery.isLoading ? (
+                <>
+                  <Loader2 className="mt-0.5 h-3.5 w-3.5 shrink-0 animate-spin" />
+                  <span>Consultando las tasas de El Toque…</span>
+                </>
+              ) : eltoqueQuery.isError ? (
+                <>
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+                  <span>No se pudieron obtener las tasas de El Toque. Escríbelas a mano.</span>
+                </>
+              ) : (
+                <>
+                  {eltoqueQuery.data?.stale ? (
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
+                  ) : (
+                    <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+                  )}
+                  <span>{eltoqueStatusText(eltoqueQuery.data)}</span>
+                </>
+              )}
+            </div>
+          )}
+
           {orderedPromptCodes.map((code) => (
             <div key={code} className="grid gap-1.5">
               <Label htmlFor={`daily-fx-${code}`} className="text-sm">
@@ -251,10 +319,16 @@ export function DailyFxRateModal({
                 value={drafts[code] ?? ''}
                 onChange={(e) => {
                   setDrafts((d) => ({ ...d, [code]: e.target.value }))
+                  setTouched((t) => ({ ...t, [code]: true }))
                   setConfirmed(false)
                 }}
                 aria-label={fxCupLabel(code)}
               />
+              {eltoqueRates?.[code] > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  El Toque: {Number(eltoqueRates[code]).toLocaleString('es-CU', { maximumFractionDigits: 2 })} CUP
+                </p>
+              )}
             </div>
           ))}
 
