@@ -324,6 +324,11 @@ export function DailyFxRateModal({
                 }}
                 aria-label={fxCupLabel(code)}
               />
+              {eltoqueQuery.isSuccess && !(eltoqueRates?.[code] > 0) && (
+                <p className="text-xs text-muted-foreground">
+                  El Toque no publica esta moneda por ahora: escribe la tasa a mano.
+                </p>
+              )}
               {eltoqueRates?.[code] > 0 && (
                 <p className="text-xs text-muted-foreground">
                   El Toque: {Number(eltoqueRates[code]).toLocaleString('es-CU', { maximumFractionDigits: 2 })} CUP

@@ -122,4 +122,14 @@ describe('DailyFxRateModal', () => {
     await waitFor(() => expect(screen.getByLabelText(/1 USD = ¿cuántos CUP/i)).toHaveValue(970))
     expect(screen.getByText(/El Toque: 970 CUP/i)).toBeInTheDocument()
   })
+
+  it('avisa cuando El Toque no publica una moneda activa', async () => {
+    currencyState.businessCurrencies = [
+      { code: 'USD', is_default: true },
+      { code: 'CAD', is_default: false },
+    ]
+    fetchEltoqueRates.mockResolvedValueOnce({ rates: { USD: 970 }, source: 'cache', stale: false })
+    renderModal()
+    expect(await screen.findByText(/El Toque no publica esta moneda/i)).toBeInTheDocument()
+  })
 })

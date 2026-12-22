@@ -1,7 +1,9 @@
 import { createContext, useContext, useEffect, useState } from 'react'
 import { supabase } from '@/config/supabase'
 import { useSession } from '@/hooks/useSession'
+import { useQueryClient } from '@tanstack/react-query'
 import { useBusiness } from '@/context/BusinessContext'
+import { patchBusinessFxSettings } from '@/services/businessSettings'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { toast } from 'sonner'
 import { logAction } from '@/services/auditLogger'
@@ -13,6 +15,7 @@ export function CurrencyProvider({ children }) {
   const { session } = useSession()
   const { businessId, isOwner } = useBusiness()
   const { subscription } = useSubscription()
+  const queryClient = useQueryClient()
   const [availableCurrencies, setAvailableCurrencies] = useState([])
   const [businessCurrencies, setBusinessCurrencies] = useState([])
   const [loading, setLoading] = useState(true)
@@ -115,6 +118,12 @@ export function CurrencyProvider({ children }) {
           details: { currency_code: currencyCode },
           area: 'Configuración'
         })
+        // Moneda nueva = falta su tasa: se reabre el aviso de la tasa del día aunque
+        // hoy se hubiera pulsado «Más tarde». No bloquea la activación si falla.
+        try {
+          await patchBusinessFxSettings(session.user.id, businessId, { last_fx_prompt_date: null })
+          queryClient.invalidateQueries({ queryKey: ['configuracion', 'general-settings'] })
+        } catch { /* sin efecto: el aviso saldrá la próxima vez */ }
       } else {
         // Deactivate (remove)
         // Check if it's the default one
