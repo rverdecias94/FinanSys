@@ -558,7 +558,7 @@ Reglas:
       const used = Number(usagePreview?.calc_queries_used || 0)
       const limit = Number(usagePreview?.calc_queries_limit || 0)
       if (!usagePreview?.ai_tools) {
-        return jsonResponse({ error: 'Las herramientas de IA requieren el plan Ultra' }, 403)
+        return jsonResponse({ error: 'Las herramientas de IA requieren un plan de pago (Negocio o Élite)' }, 403)
       }
       if (limit > 0 && used >= limit) {
         return jsonResponse({ error: 'Cupo de consultas del asistente agotado este mes' }, 403)
