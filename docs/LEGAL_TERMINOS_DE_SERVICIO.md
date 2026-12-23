@@ -26,8 +26,8 @@ El Servicio incluye, entre otras, las siguientes funcionalidades:
 - **Reportes:** flujo de efectivo, antigüedad de saldos, posición financiera y otros informes, con exportación a PDF, Excel y Word.
 - **Configuración:** datos del negocio, monedas, equipo de trabajo y roles/permisos.
 - **Auditoría:** registro de las acciones realizadas en la cuenta (qué se hizo, quién y cuándo). Acceso en Plan Premium (y superiores).
-- **Copiloto (Plan Ultra):** asistente sobre un resumen de tus datos, importación de comprobantes (OCR en tu dispositivo) y escenarios. Al usarlo, parte del contenido de esa acción se envía a un proveedor de IA externo (ver Política de Privacidad).
-- **Planes Gratuito, Premium y Ultra** con distintos límites y funciones.
+- **Copiloto (planes Negocio y Élite, con cupos mensuales distintos):** asistente sobre un resumen de tus datos, importación de comprobantes (OCR en tu dispositivo) y escenarios. Al usarlo, parte del contenido de esa acción se envía a un proveedor de IA externo (ver Política de Privacidad).
+- **Planes Inicial, Negocio y Élite** con distintos límites y funciones.
 
 Podemos modificar, añadir, suspender o discontinuar funciones del Servicio en cualquier momento. Cuando un cambio sea relevante, procuraremos avisarte con antelación razonable.
 
@@ -49,7 +49,7 @@ Podemos modificar, añadir, suspender o discontinuar funciones del Servicio en c
 
 ## 4. Planes, límites y uso justo
 
-4.1. GESTIA ofrece un **Plan Gratuito**, un **Plan Premium** y un **Plan Ultra**. Cada plan tiene límites de uso (por ejemplo: número de transacciones por mes, productos, áreas de inventario, monedas activas, miembros de equipo y, en Ultra, cupos mensuales de Copiloto) que se muestran de forma actualizada dentro de la aplicación, en **Configuración › Planes**.
+4.1. GESTIA ofrece un **Plan Inicial**, un **Plan Negocio** y un **Plan Élite**. Cada plan tiene límites de uso (por ejemplo: número de transacciones por mes, productos, áreas de inventario, monedas activas, miembros de equipo y cupos mensuales de Copiloto/OCR) que se muestran de forma actualizada dentro de la aplicación, en **Configuración › Planes**.
 
 4.2. A título informativo, el Plan Gratuito actualmente contempla límites como: 40 transacciones por mes, 40 productos, 5 áreas de inventario, 1 moneda activa y sin miembros de equipo adicionales. El Plan Premium amplía o elimina estos límites (por ejemplo, hasta 5 miembros de equipo). **Los valores vigentes son siempre los indicados dentro de la aplicación** y pueden variar.
 
