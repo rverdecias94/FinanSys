@@ -35,7 +35,7 @@ const FINANCE_CATEGORIES = [
   'Mantenimiento', 'Suministros', 'Seguros', 'Otros Gastos',
 ]
 
-type AiAction = 'extract_document' | 'parse_calc' | 'ask_business'
+type AiAction = 'extract_document' | 'ask_business'
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -79,7 +79,7 @@ function friendlyOpenRouterError(status: number, payload: Record<string, unknown
   const lower = raw.toLowerCase()
 
   if (status === 429 || lower.includes('rate limit')) {
-    return 'El asistente está saturado ahora. Espera 1–2 minutos y reintenta; no es el cupo Ultra de GESTIA.'
+    return 'El asistente está saturado ahora. Espera 1–2 minutos y reintenta; no es tu cupo del Copiloto.'
   }
   if (status === 402 || lower.includes('credit') || lower.includes('insufficient')) {
     return 'El servicio de IA no tiene capacidad disponible ahora. Reintenta más tarde o contacta soporte.'
@@ -111,7 +111,7 @@ async function openRouterOnce(
       Authorization: `Bearer ${apiKey}`,
       'Content-Type': 'application/json',
       'HTTP-Referer': Deno.env.get('OPENROUTER_SITE_URL') || 'https://gestia.app',
-      'X-Title': 'GESTIA Herramientas Ultra',
+      'X-Title': 'GESTIA Copiloto',
     },
     body: JSON.stringify({
       model,
@@ -179,7 +179,7 @@ async function callOpenRouter(messages: unknown[], model: string) {
   }
 
   throw new Error(
-    `${lastErr} Si se repite, espera 1–2 minutos; no es el cupo Ultra de GESTIA.`,
+    `${lastErr} Si se repite, espera 1–2 minutos; no es tu cupo del Copiloto.`,
   )
 }
 
@@ -428,7 +428,6 @@ async function buildBusinessSnapshot(supabase: SupabaseClient, ownerId: string) 
       action: l.action,
       resource: l.resource,
       area: l.area,
-      user: l.user_email,
       at: l.created_at,
     }))
   }
@@ -466,7 +465,7 @@ serve(async (req) => {
     const action = body?.action as AiAction
     const businessId = body?.businessId || null
 
-    if (action !== 'extract_document' && action !== 'parse_calc' && action !== 'ask_business') {
+    if (action !== 'extract_document' && action !== 'ask_business') {
       return jsonResponse({ error: 'Acción no soportada' }, 400)
     }
 
@@ -483,13 +482,22 @@ serve(async (req) => {
 
       const pages = Math.max(1, Math.min(20, Number(body?.pageCount) || Math.ceil(text.length / 2500) || 1))
 
-      const { data: quota, error: quotaError } = await supabase.rpc('consume_ai_quota', {
-        p_kind: 'doc_pages',
-        p_units: pages,
+      // Comprobar cupo SIN consumir aún: si el modelo falla, no se cobran páginas.
+      const { data: usagePreview, error: usageErr } = await supabase.rpc('get_ai_usage', {
         p_business_id: businessId,
       })
-      if (quotaError) {
-        return jsonResponse({ error: quotaError.message || 'Cupo insuficiente' }, 403)
+      if (usageErr) {
+        return jsonResponse({ error: usageErr.message || 'No se pudo leer el cupo' }, 403)
+      }
+      if (!usagePreview?.ai_tools) {
+        return jsonResponse({ error: 'Las herramientas de IA requieren un plan de pago (Negocio o Élite)' }, 403)
+      }
+      {
+        const usedPages = Number(usagePreview?.doc_pages_used || 0)
+        const limitPages = Number(usagePreview?.doc_pages_limit || 0)
+        if (limitPages > 0 && usedPages + pages > limitPages) {
+          return jsonResponse({ error: 'Cupo de páginas de importación agotado este mes' }, 403)
+        }
       }
 
       const system = `Eres un extractor contable para PYMES hispanohablantes (LatAm/Cuba).
@@ -503,18 +511,36 @@ Reglas:
 - No inventes montos si no aparecen; usa null.
 - El texto puede venir de OCR con errores; interpreta con sentido común pero no inventes cifras.`
 
-      const ai = await callOpenRouter(
-        [
-          { role: 'system', content: system },
-          { role: 'user', content: `Extrae las operaciones de este texto de comprobante/factura:\n\n${text}` },
-        ],
-        TEXT_MODEL,
-      )
+      let ai: { text: string; modelUsed: string }
+      try {
+        ai = await callOpenRouter(
+          [
+            { role: 'system', content: system },
+            { role: 'user', content: `Extrae las operaciones de este texto de comprobante/factura:\n\n${text}` },
+          ],
+          TEXT_MODEL,
+        )
+      } catch (orErr) {
+        const msg = orErr instanceof Error ? orErr.message : 'El modelo no respondió'
+        return jsonResponse({
+          error: msg || 'El modelo no respondió. Espera un minuto y pulsa Reintentar.',
+        }, 502)
+      }
+
+      // Consumir cupo SOLO si el modelo respondió (igual que ask_business).
+      const { data: quota, error: quotaError } = await supabase.rpc('consume_ai_quota', {
+        p_kind: 'doc_pages',
+        p_units: pages,
+        p_business_id: businessId,
+      })
+      if (quotaError) {
+        console.error('consume_ai_quota falló tras extraer documento:', quotaError.message)
+      }
 
       const parsed = extractJson(ai.text) as { rows?: unknown[] }
       const rows = Array.isArray(parsed?.rows) ? parsed.rows : Array.isArray(parsed) ? parsed : []
 
-      return jsonResponse({ rows, quota, pages, model: ai.modelUsed })
+      return jsonResponse({ rows, quota: quota || usagePreview, pages, model: ai.modelUsed })
     }
 
     if (action === 'ask_business') {
@@ -576,13 +602,25 @@ Reglas DURAS:
 6. sources debe listar solo dominios que realmente usaste del snapshot.
 7. Los campos answer y next_step SIEMPRE en español.
 8. HISTÓRICO: snapshot.history.years[].by_month tiene ingresos/gastos por mes (año actual y anterior). "Facturación" / "cuánto se facturó" = income_by_currency. Si el mes existe con has_activity=false o montos vacíos, responde 0 (no digas que "no hay datos del snapshot"). snapshot.month es solo el mes en curso; para otros meses usa history.
-9. Si preguntan por un mes fuera de history.years, dilo y sugiere Reportes en la app.`
+9. Si preguntan por un mes fuera de history.years, dilo y sugiere Reportes en la app.
+10. Puedes apoyarte en los mensajes previos de la conversación para entender preguntas de seguimiento (p. ej. "¿y el mes anterior?"), pero los números SIEMPRE salen del SNAPSHOT actual, nunca de mensajes viejos.`
+
+      const historyMessages = (Array.isArray(body?.history) ? body.history : [])
+        .filter((h: { role?: string; text?: string }) =>
+          h && (h.role === 'user' || h.role === 'assistant') &&
+          typeof h.text === 'string' && h.text.trim().length > 0)
+        .slice(-6)
+        .map((h: { role: string; text: string }) => ({
+          role: h.role === 'user' ? 'user' : 'assistant',
+          content: String(h.text).slice(0, 1500),
+        }))
 
       let ai: { text: string; modelUsed: string }
       try {
         ai = await callOpenRouter(
           [
             { role: 'system', content: system },
+            ...historyMessages,
             {
               role: 'user',
               content: `SNAPSHOT del negocio (JSON):\n${JSON.stringify(snapshot)}\n\nPregunta del usuario:\n${question}`,
@@ -643,69 +681,8 @@ Reglas DURAS:
       })
     }
 
-    // parse_calc (legado): se mantiene por compatibilidad
-    const { data: quota, error: quotaError } = await supabase.rpc('consume_ai_quota', {
-      p_kind: 'calc_queries',
-      p_units: 1,
-      p_business_id: businessId,
-    })
-    if (quotaError) {
-      return jsonResponse({ error: quotaError.message || 'Cupo insuficiente' }, 403)
-    }
-
-    const question = String(body?.question || '').trim()
-    if (!question) return jsonResponse({ error: 'Pregunta vacía' }, 400)
-
-    const context = body?.context || {}
-    const system = `Eres un parser de calculadora financiera para GESTIA (NO eres un chat libre).
-${SPANISH_RULE}
-Responde SOLO JSON válido (sin markdown).
-
-Si la pregunta ENCaja en un modo, responde:
-{"mode":"affordability"|"fx"|"margin"|"collection","params":{...},"confidence":0.0-1.0}
-
-Modos permitidos (únicos):
-- affordability: ¿me alcanza para pagar X? params {expenses:[{label,amount,currency}]}
-- fx: convertir dinero. params {amount, fromCurrency, toCurrency}
-- margin: margen/ganancia de venta. params {cost, sellPrice, quantity, currency}
-- collection: escenario de cobro de CxC vencida. params {percent, currency}
-
-Si NO encaja, responde:
-{"mode":"unsupported","reason":"frase corta en español","suggestion":"usa el Asistente de Herramientas para preguntas de inventario, bitácora o reportes"}
-
-Reglas: reason/suggestion/labels siempre en español. No inventes modos.`
-
-    const ai = await callOpenRouter(
-      [
-        { role: 'system', content: system },
-        {
-          role: 'user',
-          content: `Contexto del negocio: ${JSON.stringify(context)}\nPregunta del usuario: ${question}`,
-        },
-      ],
-      TEXT_MODEL,
-    )
-
-    const parsed = extractJson(ai.text) as Record<string, unknown>
-    const mode = String(parsed?.mode || '')
-    const confidence = Number(parsed?.confidence)
-    if (
-      mode !== 'unsupported' &&
-      Number.isFinite(confidence) &&
-      confidence < 0.45
-    ) {
-      return jsonResponse({
-        parsed: {
-          mode: 'unsupported',
-          reason: 'No estoy seguro de cómo mapear esa pregunta.',
-          suggestion: 'Usa el Asistente para preguntas libres sobre tu negocio.',
-        },
-        quota,
-        model: ai.modelUsed,
-      })
-    }
-
-    return jsonResponse({ parsed, quota, model: ai.modelUsed })
+    // Solo se soportan extract_document y ask_business (el guard de arriba lo garantiza).
+    return jsonResponse({ error: 'Acción no soportada' }, 400)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error interno'
     return jsonResponse({ error: message }, 500)

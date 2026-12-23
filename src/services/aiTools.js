@@ -35,24 +35,8 @@ export async function extractDocumentFromText({ text, pageCount, businessId }) {
   return data
 }
 
-/** Interpreta una pregunta en español hacia un modo/params de calculadora (legado). */
-export async function parseCalculatorQuestion({ question, context, businessId }) {
-  const { data, error } = await supabase.functions.invoke('ai-tools', {
-    body: {
-      action: 'parse_calc',
-      businessId: businessId || null,
-      question,
-      context: context || {},
-    },
-  })
-
-  if (error) throw new Error(error.message || 'Error al llamar a la herramienta IA')
-  if (data?.error) throw new Error(data.error)
-  return data
-}
-
 /** Pregunta al asistente de negocio (snapshot del cliente + respuesta grounded). */
-export async function askBusinessQuestion({ question, businessId, userId }) {
+export async function askBusinessQuestion({ question, businessId, userId, history }) {
   const trimmed = String(question || '').trim()
   if (!trimmed) throw new Error('Escribe una pregunta')
 
@@ -72,6 +56,8 @@ export async function askBusinessQuestion({ question, businessId, userId }) {
       action: 'ask_business',
       businessId: businessId || null,
       question: trimmed,
+      // Últimos turnos para dar memoria al chat (preguntas de seguimiento)
+      history: Array.isArray(history) ? history : null,
       // Preferimos snapshot del cliente (evita fallos de schema en la Edge)
       snapshot: snapshotPayload?.snapshot || null,
       sources: snapshotPayload?.sources || null,
@@ -112,7 +98,7 @@ export async function askBusinessQuestion({ question, businessId, userId }) {
     const msg = (detail || fallback || '').trim()
     if (!msg || /non-2xx|failed to (send|fetch)/i.test(msg)) {
       throw new Error(
-        'No pude responder ahora. Espera unos segundos y pulsa Reintentar (no consume tu cupo Ultra).'
+        'No pude responder ahora. Espera unos segundos y pulsa Reintentar (no consume tu cupo).'
       )
     }
     if (/openrouter|modelo free|:free|provider returned|models' array/i.test(msg)) {

@@ -152,7 +152,6 @@ export async function buildClientBusinessSnapshot({ userId, businessId }) {
       action: l.action,
       resource: l.resource,
       area: l.area,
-      user: l.user_email,
       at: l.created_at,
     }))
     sources.push('bitacora')

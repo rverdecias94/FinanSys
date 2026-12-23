@@ -167,7 +167,7 @@ export function DocumentReader({ onQuotaChange }) {
           type: row.type,
           payment_method: 'Efectivo',
           status: 'paid',
-          notes: row.contact_name ? `Contacto sugerido: ${row.contact_name}` : 'Importado con Copiloto Ultra',
+          notes: row.contact_name ? `Contacto sugerido: ${row.contact_name}` : 'Importado con Copiloto',
         }, userId, businessId)
         txCount += 1
 

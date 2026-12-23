@@ -305,7 +305,14 @@ export function BusinessAssistant({ onQuotaChange }) {
     schedulePersist(baseMessages)
     scrollToEnd()
     try {
-      const data = await askBusinessQuestion({ question, businessId, userId })
+      // Memoria: manda los últimos turnos reales (sin bienvenida ni errores),
+      // excluyendo la pregunta actual (va aparte con el snapshot).
+      const history = baseMessages
+        .filter((m) => m.id !== 'welcome' && !m.error && m.text && (m.role === 'user' || m.role === 'assistant'))
+        .slice(0, -1)
+        .slice(-6)
+        .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text) }))
+      const data = await askBusinessQuestion({ question, businessId, userId, history })
       const assistantMsg = {
         id: crypto.randomUUID(),
         role: 'assistant',
@@ -570,7 +577,7 @@ export function BusinessAssistant({ onQuotaChange }) {
           </div>
           <p className="text-xs text-muted-foreground flex items-start gap-1.5">
             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Cada pregunta gasta 1 consulta del cupo Ultra de este negocio. Puedes borrar conversaciones desde Historial.
+            Cada pregunta gasta 1 consulta de tu cupo mensual del Copiloto. Puedes borrar conversaciones desde Historial.
           </p>
         </CardContent>
       </Card>
