@@ -326,7 +326,7 @@ export function DailyFxRateModal({
               />
               {eltoqueQuery.isSuccess && !(eltoqueRates?.[code] > 0) && (
                 <p className="text-xs text-muted-foreground">
-                  El Toque no publica esta moneda por ahora: escribe la tasa a mano.
+                  La API de El Toque no incluye esta moneda: escribe la tasa a mano.
                 </p>
               )}
               {eltoqueRates?.[code] > 0 && (

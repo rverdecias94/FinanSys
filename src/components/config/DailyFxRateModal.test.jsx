@@ -130,6 +130,6 @@ describe('DailyFxRateModal', () => {
     ]
     fetchEltoqueRates.mockResolvedValueOnce({ rates: { USD: 970 }, source: 'cache', stale: false })
     renderModal()
-    expect(await screen.findByText(/El Toque no publica esta moneda/i)).toBeInTheDocument()
+    expect(await screen.findByText(/La API de El Toque no incluye esta moneda/i)).toBeInTheDocument()
   })
 })
