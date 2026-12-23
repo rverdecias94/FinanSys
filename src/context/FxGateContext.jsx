@@ -15,7 +15,7 @@ import {
   todayLocalIso,
 } from '@/utils/dailyFxReminder'
 import { DailyFxRateModal } from '@/components/config/DailyFxRateModal'
-import { fxCupPromptCurrencies, fxCupStorageCodesForCheck } from '@/utils/fxPrompt'
+import { fxCupPromptCurrencies, fxCupStorageCodesForCheck, fxEffectiveBase } from '@/utils/fxPrompt'
 
 const FxGateContext = createContext(null)
 
@@ -32,7 +32,11 @@ export function FxGateProvider({ children }) {
   const userId = session?.user?.id
 
   const defaultCode = useMemo(
-    () => businessCurrencies.find((c) => c.is_default)?.code,
+    () =>
+      fxEffectiveBase(
+        businessCurrencies.find((c) => c.is_default)?.code,
+        businessCurrencies.map((c) => c.code).filter(Boolean),
+      ),
     [businessCurrencies]
   )
   const ratedCurrencyCodes = useMemo(() => {

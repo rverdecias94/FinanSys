@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
 import { Calendar } from '@/components/ui/calendar'
+import { DeactivateCurrencyDialog } from '@/components/config/DeactivateCurrencyDialog'
 import { useCurrency } from '@/context/CurrencyContext'
 import { useBusiness } from '@/context/BusinessContext'
 import { useSubscription } from '@/context/SubscriptionContext'
@@ -92,6 +93,8 @@ export function CurrenciesPanel() {
   const { session } = useSession()
   const queryClient = useQueryClient()
   const userId = session?.user?.id
+  const [deactivating, setDeactivating] = useState(null)
+  const [deactivateBusy, setDeactivateBusy] = useState(false)
 
   const planId = subscription?.plan_id || 'free'
   const isFree = planId !== 'premium' && planId !== 'ultra'
@@ -307,7 +310,11 @@ export function CurrenciesPanel() {
                         id={`activar-${curr.code}`}
                         checked={isActive}
                         disabled={!isOwner}
-                        onCheckedChange={(checked) => toggleCurrency(curr.code, checked)}
+                        onCheckedChange={(checked) => {
+                          if (checked) toggleCurrency(curr.code, true)
+                          else if (isDefault) toggleCurrency(curr.code, false)
+                          else setDeactivating(curr.code)
+                        }}
                       />
                     </div>
                   </div>
@@ -324,7 +331,7 @@ export function CurrenciesPanel() {
 
       {/* Tipos de cambio: siempre 1 moneda = ¿cuántos CUP? */}
       {defaultCode && promptCodes.length > 0 && (
-        <Card>
+        <Card id="tipos-cambio" className="scroll-mt-20">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <ArrowLeftRight className="h-5 w-5" />
@@ -426,6 +433,24 @@ export function CurrenciesPanel() {
           </CardContent>
         </Card>
       )}
+
+      <DeactivateCurrencyDialog
+        code={deactivating}
+        userId={userId}
+        businessId={businessId}
+        loading={deactivateBusy}
+        onCancel={() => setDeactivating(null)}
+        onConfirm={async () => {
+          setDeactivateBusy(true)
+          try {
+            await toggleCurrency(deactivating, false)
+            queryClient.invalidateQueries({ queryKey: ['exchangeRates'] })
+          } finally {
+            setDeactivateBusy(false)
+            setDeactivating(null)
+          }
+        }}
+      />
     </div>
   )
 }

@@ -164,16 +164,4 @@ export function formatBadgeCount(n) {
   return v > 99 ? '99+' : String(v)
 }
 
-/**
- * Destino real de una notificación. Los avisos de pedidos de la tienda (nuevos o ya
- * guardados con '/mi-tienda') abren la pestaña de PEDIDOS del Sitio Web, no Configuración.
- * La ruta antigua '/mi-tienda' (avisos guardados) se traduce a '/sitio-web'.
- */
-export function resolveNotificationUrl(n) {
-  const url = n?.action_url
-  if (!url) return null
-  if (typeof n.type === 'string' && n.type.startsWith('store_order') && url === '/mi-tienda') {
-    return '/sitio-web?tab=orders'
-  }
-  return url.replace(/^\/mi-tienda(?=$|[?#])/, '/sitio-web')
-}
+export { resolveNotificationUrl } from '@/utils/notificationDeepLinks'

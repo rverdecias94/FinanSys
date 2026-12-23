@@ -1,0 +1,37 @@
+# Consejo de auditoría GESTIA — 04 Desarrollo (2026-12-14, solo lectura)
+
+## Métricas medidas
+- `npm run lint`: exit 0, **0 errores / 0 warnings** (.eslintrc.cjs con `eslint:recommended` + react + react-hooks; 73 `eslint-disable` en src: 66 `react/prop-types`, 6 `react-hooks/exhaustive-deps`, 1 `no-case-declarations`).
+- `npx vitest run`: **171 archivos pasan, 937 tests pasan, 5 skipped, 0 fallos** (130 s). `finanzas.integration.test.js` se auto-omite sin sesión ("No active session"), es decir, no prueba nada real.
+- `npm run build`: OK. Chunks: index 595.8 kB (gzip 177.7), index 457.8 kB (118.5), **export-vendor 1,502.6 kB (gzip 461.5; lazy, fuera del precache, CacheFirst)**, charts 398.8 kB, supabase 170.8 kB, router 166.1 kB, Reportes 106.6 kB, CSS 122 kB. Aviso Rollup de >500 kB y 2 avisos de import dinámico+estático (`reportInstances.js`, `exchangeRates.js`) que anulan el code-splitting.
+- 5 coincidencias TODO/FIXME (todas falsos positivos: "TODO" = "todo" en español), 0 `console.log` en src (no test).
+- 184 archivos en `supabase/migrations` (7 sin prefijo de fecha); 22 031 líneas en pages+services; sin cobertura configurada.
+
+## Hallazgos
+
+**DEV-01 (Media) CLAUDE.md desactualizado respecto al código.** `src/AppMejorado.jsx` y `ReportesMejorado.jsx` NO existen (`find src -name "*Mejorado*"` solo lista Almacen/Configuracion/Cuentas/Finanzas/Inventario/Logs). `firebase`, `moment`, `react-datepicker` y `react-scripts` ya no están en package.json (0 imports). Solo quedan `flatpickr`+`react-flatpickr` (1 uso, `components/ui/calendar.jsx:4`) junto a `date-fns` (40 archivos): 2 librerías de fecha. Esfuerzo S: corregir §2, §3 y §6 de CLAUDE.md; decidir si flatpickr se sustituye por el calendario de date-fns/Radix.
+
+**DEV-02 (Media) Documentación de migraciones "pendiente" falsa.** CLAUDE.md §5.9 y §5.10 dicen `20261213_sale_quota` y `20261214_warehouse_receipt_report` pendientes de aplicar; `list_migrations` de prod muestra `sale_quota` (20261213024715) y `warehouse_receipt_report` (20261213034818) aplicadas. Riesgo: alguien las vuelve a aplicar o desconfía del cupo. S.
+
+**DEV-03 (Media) Historial de migraciones no reproducible.** Los nombres/versiones de prod no coinciden con los archivos del repo (p. ej. repo `20261213_sale_quota.sql` vs prod versión `20261213024715 sale_quota`; archivos `20240201_*` figuran en prod como `20260201071931`); 7 archivos sin fecha (`rbac_hardening_v2.sql`, `downgrade_wizard_*`…) y 184 archivos frente a ~150 registros en prod. `supabase db push`/branch nuevo no reconstruiría la BD con seguridad; las migraciones "aplicadas a mano" dependen de que cada una sea idempotente. Esfuerzo L: dump de esquema actual como baseline + convención de versión = timestamp de prod.
+
+**DEV-04 (Media-Alta) Fecha UTC en tasas de cambio (Cuba UTC-5).** `src/services/exchangeRates.js:35` (`upsertExchangeRate` sin `effective_date`) y `:92` (`getRateForDate` sin fecha) usan `new Date().toISOString().slice(0,10)`. Escenario: a las 20:00 hora Cuba el día UTC ya es mañana → la tasa se guarda con fecha de mañana y `getRateForDate` busca "mañana", mientras el gate `ensureTodayFx` (usa `todayLocalIso`) cree que falta la de hoy o sella tasa equivocada. Otros usos menores: `almacen.js:997` (tendencia 30 días del KPI mueve movimientos al día siguiente de noche), `periodCutoff.js:43` (solo fallback). Violación de la regla de zona horaria de la memoria. Esfuerzo S: usar `todayLocalIso()`/`parseCalendarDate`. Hay `fx` tests pero ninguno cubre horario nocturno.
+
+**DEV-05 (Media) Topes de 1000 filas en estadísticas.** `services/salesStats.js:5,41,59` `.limit(1000)` con 2× días (hasta 180 días con periodo 90). Un negocio activo del Mostrador (>5-6 tickets/día en líneas anidadas cuentan por transacción, no por línea) trunca silenciosamente el periodo anterior, deformando "Vs. periodo anterior"; solo se avisa con `truncated`. Además el filtro `.gte('date', prevStart.toISOString())` compara ISO con columna posiblemente date-only (verificar tipo). Otras paginaciones manuales a 1000 (`almacen.js:830,864`, `finanzas.js:480`, `auditLogs.js:72`) están en bucle correcto, no verificado en profundidad. Esfuerzo M: agregar en SQL (RPC con group by) en vez de traer filas.
+
+**DEV-06 (Media) Bundle de arranque grande.** Dos chunks `index` (596 kB + 458 kB ≈ 1,05 MB, ~296 kB gzip) más charts/supabase/router cargan en el primer arranque; `vite.config.js:68-70` reconoce que sube `maximumFileSizeToCacheInBytes` a 4 MiB "hasta resolver el code-splitting". Los avisos de imports mixtos (`exchangeRates.js` importado dinámica y estáticamente en 12 módulos; `reportInstances.js` en `Reportes.jsx`) hacen inútil el `import()`. En móvil de gama baja en Cuba es el mayor coste de carga. Esfuerzo M: analizar con rollup-plugin-visualizer y quitar imports dinámicos redundantes.
+
+**DEV-07 (Media) Archivos monolíticos.** `MiTiendaPage.jsx` 1890 líneas, `Tienda.jsx` 1436, `MostradorPage.jsx` 1214, `Reportes.jsx` 1208, `services/finanzas.js` 1077, `almacen.js` 1021. Difíciles de testear (hay tests de `MiTiendaPage` y utilidades puras, no de MostradorPage) y propensos a regresión. Esfuerzo L, incremental.
+
+**DEV-08 (Media) Cobertura de flujos críticos desigual.** Existen tests de utilidades de dinero/stock (`posTicket`, `storeStock`, `transactionTax`, `replacementPricing`, `finanzas.sale/createTransaction.idempotent`, `BusinessContext`). Faltan pruebas ejecutables de RPC: `register_counter_sale`, `accept_store_order`, `reverse_sale` (cupo) y RLS solo se probaron a mano (DO-block con rollback, según CLAUDE.md); los tests de integración se omiten sin sesión. Un cambio de SQL no tiene red de seguridad automática. Duplicación cliente/SQL: `saleQuota.js` vs `private.product_sellable_qty`, `notificationTypes` vs `notification_default_enabled()`; solo notificaciones tiene test que lee el .sql. Esfuerzo M: pgTAP o tests con PGlite (ya usado en local) para cupo y venta.
+
+**DEV-09 (Baja-Media) Caché persistida con staleTime Infinity.** `Dashboard.jsx:120` y `MiTiendaPage.jsx:1460` usan `staleTime: Infinity`; con `CACHE_BUSTER='gestia-rq-v9'` (`queryPersister.js:33`, 7 días de maxAge). Cada cambio de forma exige subir el valor manualmente (la nota salta de v7 a v9 sin v8 documentado); un olvido deja datos viejos hasta 7 días offline. Riesgo humano, no bug actual. Mitigación S: test que falle si cambian las claves/forma sin subir versión, o ligar el buster a `__APP_VERSION__`.
+
+**DEV-10 (Baja) Detección de capacidad por migración (`supportsXxx`).** `supportsPreparedProducts` (`services/preparedProducts.js:34`), `supportsReceiptReportFields`, `isMissingStatsRpc` degradan la UI si falta una migración. Sirve a entornos no migrados pero es código muerto en prod (todas aplicadas), añade consultas de sondeo y ya causó un bug (cacheó `false`, motivo del buster v9). Esfuerzo S/M: retirar los guards de migraciones ya en prod y quedarse con el contrato único.
+
+## Verificado sin hallazgo
+- Lint limpio; sin `console.log`; `acceptPendingInvitations` cubierto por test.
+- WMS FEFO/ubicaciones ocultos por decisión E1; no se encontró cableado parcial en lo revisado (no auditado a fondo).
+- Outbox: 19 `setMutationDefaults` con retry solo por errores de red; no se revisaron condiciones de carrera entre updates encolados del mismo producto (no verificado).
+
+No verificado: accesibilidad en código (aria/labels), N+1 en servicios, consistencia de códigos de permiso (`warehouse.*`/`inventory.*` vs `finanzas.*` sigue mezclando idiomas según CLAUDE.md §4).

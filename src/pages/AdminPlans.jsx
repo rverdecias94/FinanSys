@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -31,8 +32,22 @@ import { BillingConfigCard } from '@/components/admin/BillingConfigCard'
 import { AdminPushCard } from '@/components/admin/AdminPushCard'
 import { BusinessMetricsPanel } from '@/components/admin/BusinessMetricsPanel'
 
+const ADMIN_TABS = ['requests', 'businesses', 'team', 'metrics']
+
 export default function AdminPlans() {
   const qc = useQueryClient()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const adminTab = useMemo(() => {
+    const t = searchParams.get('tab')
+    return ADMIN_TABS.includes(t) ? t : 'requests'
+  }, [searchParams])
+  const setAdminTab = (tab) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('tab', tab)
+      return next
+    }, { replace: true })
+  }
 
   // --- Solicitudes ---
   const [status, setStatus] = useState('pending')
@@ -162,7 +177,7 @@ export default function AdminPlans() {
         </div>
       </div>
 
-      <Tabs defaultValue="requests">
+      <Tabs value={adminTab} onValueChange={setAdminTab}>
         <TabsList>
           <TabsTrigger value="requests">Solicitudes</TabsTrigger>
           <TabsTrigger value="businesses">Negocios</TabsTrigger>
@@ -170,11 +185,11 @@ export default function AdminPlans() {
           <TabsTrigger value="metrics">Métricas</TabsTrigger>
         </TabsList>
 
-        <TabsContent value="metrics">
+        <TabsContent value="metrics" className="scroll-mt-20">
           <BusinessMetricsPanel />
         </TabsContent>
 
-        <TabsContent value="requests">
+        <TabsContent value="requests" id="admin-solicitudes" className="scroll-mt-20">
           <Card>
             <CardHeader className="space-y-3">
               <CardTitle>Solicitudes de cambio de plan · {totalCount} registros</CardTitle>
@@ -234,7 +249,7 @@ export default function AdminPlans() {
           </Card>
         </TabsContent>
 
-        <TabsContent value="businesses">
+        <TabsContent value="businesses" id="admin-negocios" className="scroll-mt-20">
           <Card>
             <CardHeader className="space-y-3">
               <CardTitle>Negocios · {bizTotal} registros</CardTitle>

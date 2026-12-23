@@ -216,7 +216,7 @@ export function TeamManagement() {
   )
 
   return (
-    <Card>
+    <Card id="equipo-miembros" className="scroll-mt-20">
       <CardHeader>
         <CardTitle>Usuarios con acceso</CardTitle>
         <CardDescription>

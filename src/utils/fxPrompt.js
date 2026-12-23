@@ -44,6 +44,20 @@ export function fxCupPromptCurrencies(_baseCode, activeCodes = []) {
   })
 }
 
+/**
+ * Moneda base efectiva para guardar/comprobar tasas.
+ * Si no hay principal entre las activas (p. ej. se desactivó o cambió de moneda),
+ * se usa CUP si está activa y, si no, la primera activa. Así lo que se guarda
+ * coincide SIEMPRE con lo que se comprueba y el aviso no se queda abierto.
+ */
+export function fxEffectiveBase(defaultCode, activeCodes = []) {
+  const d = code(defaultCode)
+  if (d) return d
+  const active = (activeCodes || []).map(code).filter(Boolean)
+  if (active.includes(FX_ANCHOR)) return FX_ANCHOR
+  return active[0] || ''
+}
+
 /** Siempre anclado a CUP. Nunca usa la moneda principal como denominador. */
 export function fxCupLabel(foreignCode) {
   const f = code(foreignCode)

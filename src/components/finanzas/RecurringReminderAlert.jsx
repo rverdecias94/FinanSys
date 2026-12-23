@@ -97,12 +97,12 @@ function ReminderCard({
       <section
         role="group"
         aria-label={`Recordatorio de pago: ${description}`}
-        className="pointer-events-auto flex w-full shrink-0 items-center gap-2 rounded-2xl border border-warning/40 bg-card p-2 pl-3 text-card-foreground shadow-lg motion-safe:animate-in motion-safe:fade-in-0"
+        className="pointer-events-auto flex w-full shrink-0 items-center gap-2 rounded-2xl border border-warning/40 bg-[color-mix(in_srgb,hsl(var(--warning))_5%,hsl(var(--background)))] p-2 pl-3 text-card-foreground motion-safe:animate-in motion-safe:fade-in-0"
       >
         <Bell className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-medium leading-tight">{description}</p>
-          <p className="truncate text-xs text-muted-foreground">
+          <p className="truncate text-xs text-foreground/75">
             {amountText && <span className="font-semibold tabular-nums text-destructive">− {amountText}</span>}
             {amountText && ' · '}Vencía el {formattedDue}
           </p>
@@ -125,7 +125,7 @@ function ReminderCard({
     <section
       role="group"
       aria-label={`Recordatorio de pago: ${description}`}
-      className="pointer-events-auto w-full shrink-0 rounded-2xl border border-warning/40 bg-card p-3 text-card-foreground shadow-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4"
+      className="pointer-events-auto w-full shrink-0 rounded-2xl border border-warning/40 bg-[color-mix(in_srgb,hsl(var(--warning))_5%,hsl(var(--background)))] p-3 text-card-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4"
     >
       <div className="flex items-center gap-2.5">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-warning/15">
@@ -133,7 +133,7 @@ function ReminderCard({
         </span>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold leading-tight">Recordatorio de pago</p>
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">Vencía el {formattedDue}</p>
+          <p className="mt-0.5 truncate text-xs text-foreground/75">Vencía el {formattedDue}</p>
         </div>
         <button
           type="button"
@@ -160,11 +160,11 @@ function ReminderCard({
         )}
       </div>
 
-      <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-muted/50 px-3 py-2">
+      <div className="mt-2.5 flex items-center justify-between gap-3 rounded-xl border border-warning/25 bg-card px-3 py-2">
         <div className="min-w-0">
           <p className="truncate text-sm font-medium leading-snug">{description}</p>
           {contactName && (
-            <p className="truncate text-xs text-muted-foreground">{contactName}</p>
+            <p className="truncate text-xs text-foreground/75">{contactName}</p>
           )}
         </div>
         {amountText && (
@@ -350,12 +350,12 @@ export function RecurringReminderAlert({
           <button
             type="button"
             onClick={onOpenCenter}
-            className="pointer-events-auto h-9 shrink-0 self-center rounded-full border border-warning/40 bg-card px-4 text-xs font-semibold text-foreground shadow-lg transition-colors hover:bg-muted"
+            className="pointer-events-auto h-9 shrink-0 self-center rounded-full border border-warning/40 bg-[color-mix(in_srgb,hsl(var(--warning))_5%,hsl(var(--background)))] px-4 text-xs font-semibold text-foreground transition-colors hover:bg-muted"
           >
             +{extra} más · ver en la campana
           </button>
         ) : (
-          <p className="pointer-events-auto shrink-0 self-center rounded-full border border-warning/40 bg-card px-4 py-2 text-xs font-semibold text-muted-foreground shadow-lg">
+          <p className="pointer-events-auto shrink-0 self-center rounded-full border border-warning/40 bg-[color-mix(in_srgb,hsl(var(--warning))_5%,hsl(var(--background)))] px-4 py-2 text-xs font-semibold text-foreground/75">
             +{extra} más
           </p>
         ))}

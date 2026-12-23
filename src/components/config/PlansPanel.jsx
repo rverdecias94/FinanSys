@@ -227,7 +227,7 @@ export function PlansPanel() {
   const billingCurrency = pricing?.premium?.currency || pricing?.ultra?.currency || 'USD'
 
   return (
-    <div className="space-y-6">
+    <div id="plan-estado" className="scroll-mt-20 space-y-6">
       <div>
         <h3 className="text-lg font-medium">Planes</h3>
         <p className="text-sm text-muted-foreground">

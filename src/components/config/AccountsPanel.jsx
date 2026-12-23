@@ -120,12 +120,14 @@ export function AccountsPanel() {
       setType('cash')
       setBoxGroup('')
     },
+    meta: { silentError: true },
     onError: (err) => toast.error(err?.message || 'No se pudo crear la cuenta'),
   })
 
   const toggleMutation = useMutation({
     mutationFn: ({ id, is_active }) => setAccountActive(id, is_active, userId, businessId),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['accounts'] }),
+    meta: { silentError: true },
     onError: () => toast.error('No se pudo actualizar la cuenta'),
   })
 
@@ -136,6 +138,7 @@ export function AccountsPanel() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       setEditing(null)
     },
+    meta: { silentError: true },
     onError: (err) => toast.error(err?.code === '23505' ? 'Ya existe una caja con ese nombre en esa moneda' : (err?.message || 'No se pudo renombrar')),
   })
 
@@ -145,6 +148,7 @@ export function AccountsPanel() {
       queryClient.invalidateQueries({ queryKey: ['accounts'] })
       setDeleteTarget(null)
     },
+    meta: { silentError: true },
     onError: (err) => { setDeleteTarget(null); toast.error(err?.message || 'No se pudo eliminar la caja') },
   })
 
@@ -260,7 +264,7 @@ export function AccountsPanel() {
   )
 
   return (
-    <Card>
+    <Card id="cuentas-caja">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Wallet className="h-5 w-5" />

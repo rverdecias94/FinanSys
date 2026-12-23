@@ -96,3 +96,11 @@ describe('fx CUP-centric', () => {
     expect(fxCupStorageCodesForCheck(['USD', 'EUR'], 'USD').sort()).toEqual(['CUP', 'EUR'])
   })
 })
+
+import { fxEffectiveBase as _fxEffectiveBase } from './fxPrompt'
+describe('fxEffectiveBase', () => {
+  it('usa la principal si existe', () => expect(_fxEffectiveBase('usd', ['USD', 'EUR'])).toBe('USD'))
+  it('sin principal prefiere CUP', () => expect(_fxEffectiveBase(undefined, ['USD', 'CUP'])).toBe('CUP'))
+  it('sin principal ni CUP usa la primera activa', () => expect(_fxEffectiveBase(undefined, ['USD', 'EUR'])).toBe('USD'))
+  it('sin monedas devuelve vacío', () => expect(_fxEffectiveBase(undefined, [])).toBe(''))
+})

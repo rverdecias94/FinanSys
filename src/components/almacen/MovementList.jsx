@@ -68,7 +68,7 @@ export function MovementList({
   }
 
   return (
-    <div className="space-y-4">
+    <div id="almacen-movimientos" className="scroll-mt-20 space-y-4">
       {/* Filtros */}
       <div className="flex flex-col sm:flex-row gap-4 justify-between items-start sm:items-center">
         <div className="flex flex-col sm:flex-row gap-2 w-full sm:w-auto">

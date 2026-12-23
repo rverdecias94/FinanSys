@@ -1,4 +1,5 @@
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { notificationActionUrl } from '@/utils/notificationDeepLinks'
 
 /**
  * Textos y claves de idempotencia de los avisos que se detectan en el cliente.
@@ -15,7 +16,7 @@ export function buildPlanCycleNotification({ paymentState, daysUntilDue, planNam
       severity: 'warning',
       title: days > 0 ? `Tu plan ${planName} vence en ${days} ${days === 1 ? 'día' : 'días'}` : `Tu plan ${planName} vence hoy`,
       body: 'Renueva a tiempo para no perder tus funciones.',
-      actionUrl: '/cuenta/plan',
+      actionUrl: notificationActionUrl('plan_cycle'),
       dedupeKey: `plan_cycle:due_soon:${today}`,
       requiredPermission: 'config.view',
     }
@@ -26,7 +27,7 @@ export function buildPlanCycleNotification({ paymentState, daysUntilDue, planNam
       severity: 'critical',
       title: 'Pago vencido: estás en período de gracia',
       body: `Regulariza el pago para no perder el plan ${planName}.`,
-      actionUrl: '/cuenta/plan',
+      actionUrl: notificationActionUrl('plan_cycle'),
       dedupeKey: `plan_cycle:grace:${today}`,
       requiredPermission: 'config.view',
     }
@@ -37,7 +38,7 @@ export function buildPlanCycleNotification({ paymentState, daysUntilDue, planNam
       severity: 'critical',
       title: 'Tu plan fue bloqueado por falta de pago',
       body: 'Renueva para recuperar el acceso completo.',
-      actionUrl: '/cuenta/plan',
+      actionUrl: notificationActionUrl('plan_cycle'),
       dedupeKey: `plan_cycle:blocked:${today}`,
       requiredPermission: 'config.view',
     }
@@ -58,7 +59,7 @@ export function buildRecurringDueNotification(reminder) {
     severity: 'warning',
     title: `Pago por registrar: ${rec.description || 'pago recurrente'}`,
     body: [rec.contact?.name, amount].filter(Boolean).join(' · ') || null,
-    actionUrl: '/finanzas',
+    actionUrl: notificationActionUrl('recurring_due'),
     // Un aviso por recordatorio y vencimiento; aplazarlo no genera otro.
     dedupeKey: `recurring_due:${reminder.id}:${reminder.due_date || ''}`,
     requiredPermission: 'finanzas.view',
