@@ -1281,6 +1281,14 @@ export default function MostradorPage() {
           Mostrador
         </h1>
         <div className="flex shrink-0 items-center gap-2">
+          {(isOwner || hasPermission('finanzas.view')) && (
+            <Button type="button" variant="outline" size="sm" className="gap-1.5" asChild>
+              <Link to="/mostrador/ventas">
+                <Receipt className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Ventas</span>
+              </Link>
+            </Button>
+          )}
           {isOwner && isNegocio && (
             <Button type="button" variant="outline" size="sm" className="gap-1.5" asChild>
               <Link to="/mostrador/ajustes">
