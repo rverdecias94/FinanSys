@@ -45,7 +45,7 @@ import {
   parseAmount, posShortcut, ticketItemCount, totalsByCurrency,
 } from '@/utils/posTicket'
 import {
-  buildReceipt, downloadPosReceiptPdf, receiptFolio, receiptText, whatsappShareUrl,
+  buildReceipt, downloadPosReceiptPdf, folioShortNumber, receiptFolio, receiptText, whatsappShareUrl,
 } from '@/utils/posReceipt'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { stockUnitShort } from '@/utils/stockUnit'
@@ -845,7 +845,11 @@ function ReceiptDialog({ receipt, onClose }) {
           )}
           <DialogTitle>{receipt.pending ? 'Venta guardada sin conexión' : 'Venta cobrada'}</DialogTitle>
           <DialogDescription>
-            Ticket <span className="font-semibold text-foreground">{receiptFolio(receipt)}</span>
+            {receipt.pending ? (
+              <>Ticket <span className="font-semibold text-foreground">PENDIENTE</span></>
+            ) : (
+              <>Venta <span className="font-semibold text-foreground">{folioShortNumber(receipt.folio)}</span> · {receiptFolio(receipt)}</>
+            )}
             {receipt.customerName ? ` · ${receipt.customerName}` : ''}
           </DialogDescription>
         </DialogHeader>
@@ -977,8 +981,6 @@ export default function MostradorPage() {
 
   // Mostrador: planes Negocio (premium) y Élite (ultra). El Sitio Web sigue siendo solo Élite.
   const canUsePos = isPaidPlanId(subscription?.plan_id)
-  // Negocio no tiene Sitio Web: configura su catálogo y cajas desde aquí (solo el titular).
-  const isNegocio = subscription?.plan_id === 'premium'
 
   // Una sola lectura acotada por pos.use (un Cajero no tiene SELECT directo sobre products/accounts).
   const contextQuery = useQuery({
@@ -1289,7 +1291,7 @@ export default function MostradorPage() {
               </Link>
             </Button>
           )}
-          {isOwner && isNegocio && (
+          {isOwner && (
             <Button type="button" variant="outline" size="sm" className="gap-1.5" asChild>
               <Link to="/mostrador/ajustes">
                 <Settings className="h-4 w-4" aria-hidden="true" />
@@ -1318,8 +1320,8 @@ export default function MostradorPage() {
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Catálogo */}
         <section className="min-w-0 space-y-4" aria-label="Productos a la venta">
-          <div className="grid gap-2 sm:grid-cols-2">
-            <div className="relative min-w-0">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-12">
+            <div className="relative min-w-0 md:col-span-4">
               <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input
                 ref={searchRef}
@@ -1342,7 +1344,7 @@ export default function MostradorPage() {
                 </button>
               )}
             </div>
-            <div className="flex min-w-0 gap-2">
+            <div className="flex min-w-0 gap-2 md:col-span-8">
             <div className="relative min-w-0 flex-1">
               <ScanBarcode className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
               <Input

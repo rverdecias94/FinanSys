@@ -4,6 +4,7 @@ import { BarChart3, ShoppingCart, Store } from 'lucide-react'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useBusiness } from '@/context/BusinessContext'
 import { usePermissions } from '@/context/PermissionContext'
+import { useSubscription } from '@/context/SubscriptionContext'
 import StoreStatsPanel from '@/components/tienda/StoreStatsPanel'
 import PosStatsPanel from '@/components/mostrador/PosStatsPanel'
 import { statsTabsFor } from '@/utils/statsAccess'
@@ -21,8 +22,10 @@ const TAB_LABELS = {
 export default function EstadisticasPage() {
   const { businessId } = useBusiness()
   const { isOwner, hasPermission, loading } = usePermissions()
+  const { subscription } = useSubscription()
+  const isElite = subscription?.plan_id === 'ultra'
   const [params, setParams] = useSearchParams()
-  const tabs = statsTabsFor({ isOwner, hasPermission })
+  const tabs = statsTabsFor({ isOwner, hasPermission, isElite })
   const active = tabs.includes(params.get('tab')) ? params.get('tab') : tabs[0]
 
   const changeTab = useCallback((tab) => {
@@ -46,7 +49,9 @@ export default function EstadisticasPage() {
           Estadísticas
         </h1>
         <p className="mt-2 text-sm text-muted-foreground">
-          Cómo se vende por el Sitio Web y por el Mostrador.
+          {tabs.includes('store')
+            ? 'Cómo se vende por el Sitio Web y por el Mostrador.'
+            : 'Cómo se vende por el Mostrador.'}
         </p>
       </div>
 

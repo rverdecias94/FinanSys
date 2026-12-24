@@ -47,6 +47,12 @@ const payLabel = (p) => `${p.method === 'transfer' ? 'Transferencia' : 'Efectivo
 // Folio a mostrar: el real, o «PENDIENTE» si la venta aún no se confirmó en el servidor.
 export const receiptFolio = (r) => r.folio || (r.pending ? 'PENDIENTE' : '—')
 
+// Número corto y memorable para la UI: «R-000008» → «#8». El folio oficial se conserva aparte.
+export function folioShortNumber(folio) {
+  const m = String(folio ?? '').match(/(\d+)\s*$/)
+  return m ? `#${Number(m[1])}` : ''
+}
+
 const PENDING_NOTE = 'Pendiente de sincronizar: el folio y el stock se confirman al reconectar.'
 
 const methodText = (r) => (r.payments ? 'Varios cobros' : r.method === 'other' ? (r.label || 'Otro método') : 'Efectivo')

@@ -12,6 +12,10 @@ vi.mock('@/context/PermissionContext', () => ({
   }),
 }))
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ businessId: 'biz-1' }) }))
+const sub = { plan: 'premium' }
+vi.mock('@/context/SubscriptionContext', () => ({
+  useSubscription: () => ({ subscription: { plan_id: sub.plan } }),
+}))
 vi.mock('@/components/tienda/StoreStatsPanel', () => ({
   default: ({ isOwner }) => <div>panel-sitio owner={String(isOwner)}</div>,
 }))
@@ -31,29 +35,41 @@ function renderAt(url = '/estadisticas') {
 }
 
 describe('EstadisticasPage', () => {
-  beforeEach(() => { Object.assign(perms, { isOwner: false, codes: [], loading: false }) })
+  beforeEach(() => { Object.assign(perms, { isOwner: false, codes: [], loading: false }); sub.plan = 'premium' })
 
-  it('el titular ve las dos pestañas y puede cambiar a Mostrador', async () => {
+  it('el titular Élite ve las dos pestañas y puede cambiar a Mostrador', async () => {
     perms.isOwner = true
+    sub.plan = 'ultra'
     renderAt()
     expect(screen.getByText(/panel-sitio owner=true/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('tab', { name: /Mostrador/ }))
     expect(await screen.findByText('panel-mostrador')).toBeInTheDocument()
   })
 
-  it('un administrador (team.manage + finanzas.view) ve las dos y Sitio Web va por la función segura', () => {
+  it('el titular Negocio no ve «Sitio Web»: solo Mostrador, sin barra de pestañas', () => {
+    perms.isOwner = true
+    sub.plan = 'premium'
+    renderAt()
+    expect(screen.queryAllByRole('tab')).toHaveLength(0)
+    expect(screen.getByText('panel-mostrador')).toBeInTheDocument()
+    expect(screen.queryByText(/panel-sitio/)).not.toBeInTheDocument()
+  })
+
+  it('un administrador Élite (team.manage + finanzas.view) ve las dos y Sitio Web va por la función segura', () => {
     perms.codes = ['team.manage', 'finanzas.view']
+    sub.plan = 'ultra'
     renderAt()
     expect(screen.getAllByRole('tab')).toHaveLength(2)
     expect(screen.getByText(/panel-sitio owner=false/)).toBeInTheDocument()
   })
 
-  it('team.manage sin finanzas.view: solo Sitio Web, sin barra de pestañas', () => {
-    perms.codes = ['team.manage']
-    renderAt('/estadisticas?tab=pos')
+  it('team.manage con finanzas.view en Negocio: solo Mostrador', () => {
+    perms.codes = ['team.manage', 'finanzas.view']
+    sub.plan = 'premium'
+    renderAt()
     expect(screen.queryAllByRole('tab')).toHaveLength(0)
-    expect(screen.getByText(/panel-sitio/)).toBeInTheDocument()
-    expect(screen.queryByText('panel-mostrador')).not.toBeInTheDocument()
+    expect(screen.getByText('panel-mostrador')).toBeInTheDocument()
+    expect(screen.queryByText(/panel-sitio/)).not.toBeInTheDocument()
   })
 
   it('sin team.manage redirige al inicio', () => {

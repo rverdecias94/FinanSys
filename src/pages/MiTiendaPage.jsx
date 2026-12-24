@@ -1047,7 +1047,7 @@ export function MostradorAjustesPage() {
   const settingsQuery = useQuery({
     queryKey: settingsKey,
     queryFn: () => getStoreSettings(businessId),
-    enabled: Boolean(businessId && isOwner && isNegocio),
+    enabled: Boolean(businessId && isOwner && (isNegocio || isElite)),
   })
 
   const handleSettingsSaved = useCallback((data) => {
@@ -1061,9 +1061,9 @@ export function MostradorAjustesPage() {
       </div>
     )
   }
-  // Élite configura catálogo y cajas desde el Sitio Web; Inicial no tiene Mostrador.
-  if (isElite) return <Navigate to="/sitio-web" replace />
-  if (!isNegocio) return <Navigate to="/mostrador" replace />
+  // Negocio y Élite configuran aquí las cajas y el catálogo del Mostrador (config separada
+  // de la del Sitio Web). Inicial no tiene Mostrador.
+  if (!isNegocio && !isElite) return <Navigate to="/mostrador" replace />
 
   const settings = settingsQuery.data
 

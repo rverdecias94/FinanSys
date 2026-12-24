@@ -35,6 +35,9 @@ export default function StoreSettingsTab({ sf, publish, storeUrl, limited = fals
   ]
   const sections = limited ? allSections.filter((s) => s.id === 'cajas') : allSections
   const defaultSection = limited ? 'cajas' : 'datos'
+  // Config de cajas separada por completo: en el Mostrador (limited) solo su caja; en el
+  // Sitio Web solo la de la tienda web. Quien tenga ambos (Élite) configura cada una aparte.
+  const cajasChannels = limited ? ['mostrador'] : ['tienda']
 
   return (
     <div className="space-y-4">
@@ -85,7 +88,7 @@ export default function StoreSettingsTab({ sf, publish, storeUrl, limited = fals
         return (
           <SettingsSection key={id} id={`ajustes-${id}`} icon={icon} title={title} description={description}
             dirty={dirty} defaultOpen={openSection ? id === openSection : id === defaultSection}>
-            <Fields sf={sf} />
+            <Fields sf={sf} channels={id === 'cajas' ? cajasChannels : undefined} />
             <SectionSaveBar dirty={dirty} saving={sf.saving} blocked={Boolean(sf.error(id))} onSave={() => sf.save(id)} />
           </SettingsSection>
         )

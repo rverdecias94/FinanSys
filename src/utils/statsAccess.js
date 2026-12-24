@@ -8,10 +8,16 @@ export function canAccessStats({ isOwner, hasPermission }) {
   return Boolean(isOwner || hasPermission(STATS_ACCESS_PERMISSION))
 }
 
-/** Pestañas que esa persona puede ver (los datos del Mostrador salen de Finanzas). */
-export function statsTabsFor({ isOwner, hasPermission }) {
+/**
+ * Pestañas que esa persona puede ver.
+ * - «Sitio Web» (store): solo si el negocio tiene web, es decir plan Élite (`isElite`).
+ *   El plan Negocio no tiene Sitio Web, así que no ve esa pestaña.
+ * - «Mostrador» (pos): titular o `finanzas.view` (sus cifras salen de Finanzas).
+ */
+export function statsTabsFor({ isOwner, hasPermission, isElite = false }) {
   if (!canAccessStats({ isOwner, hasPermission })) return []
-  const tabs = ['store']
+  const tabs = []
+  if (isElite) tabs.push('store')
   if (isOwner || hasPermission('finanzas.view')) tabs.push('pos')
   return tabs
 }

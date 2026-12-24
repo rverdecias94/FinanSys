@@ -3,12 +3,14 @@ import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
 import {
-  Ban, ChevronDown, ChevronLeft, Loader2, Printer, Receipt, Share2,
+  Ban, ChevronDown, ChevronLeft, Loader2, Printer, Receipt, Search, Share2, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
+import { ResponsiveListing, LISTING_MOBILE_PAGE_SIZE } from '@/components/common/ResponsiveListing'
 import { useBusiness } from '@/context/BusinessContext'
 import { usePermissions } from '@/context/PermissionContext'
 import { listCounterSales } from '@/services/posSales'
@@ -16,18 +18,37 @@ import { getPosContext } from '@/services/store'
 import { reverseSale } from '@/services/finanzas'
 import { groupCounterSales, buildSaleReceipt } from '@/utils/posSalesHistory'
 import {
-  downloadPosReceiptPdf, receiptFolio, receiptText, whatsappShareUrl,
+  downloadPosReceiptPdf, folioShortNumber, receiptText, whatsappShareUrl,
 } from '@/utils/posReceipt'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { formatLineQty } from '@/utils/posTicket'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 
-const PAGE_SIZE = 10
+const STATE_FILTERS = [
+  { key: 'all', label: 'Todas' },
+  { key: 'active', label: 'Activas' },
+  { key: 'void', label: 'Anuladas' },
+]
+
+// Filtra por estado y por texto (número corto «#8», folio o cliente).
+function matchesFilters(ticket, query, estado) {
+  if (estado === 'active' && ticket.voided) return false
+  if (estado === 'void' && !ticket.voided) return false
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const num = folioShortNumber(ticket.folio).toLowerCase()
+  return (
+    String(ticket.folio || '').toLowerCase().includes(q)
+    || num.includes(q)
+    || num.replace('#', '').includes(q)
+    || String(ticket.customer || '').toLowerCase().includes(q)
+  )
+}
 
 function TotalsLine({ totals, voided }) {
   if (!totals.length) return <span className="text-sm text-muted-foreground">—</span>
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-0.5">
       {totals.map((t) => (
         <span
           key={t.currency}
@@ -69,9 +90,9 @@ function SaleCard({ ticket, businessName, storeWhatsapp, canVoid, onVoid }) {
         className="flex w-full items-start justify-between gap-3 text-left"
         aria-expanded={open}
       >
-        <div className="min-w-0 space-y-1">
+        <div className="min-w-0 space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-semibold tracking-tight">{receiptFolio(receipt)}</span>
+            <span className="text-base font-bold tracking-tight">Venta {folioShortNumber(ticket.folio)}</span>
             {ticket.voided && (
               <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-medium text-destructive">
                 Anulada
@@ -79,7 +100,7 @@ function SaleCard({ ticket, businessName, storeWhatsapp, canVoid, onVoid }) {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {when}
+            {ticket.folio || '—'} · {when}
             {ticket.customer ? ` · ${ticket.customer}` : ''}
           </p>
         </div>
@@ -140,6 +161,7 @@ function SaleCard({ ticket, businessName, storeWhatsapp, canVoid, onVoid }) {
  * Historial de ventas del Mostrador (Fase 3): independiente de los Pedidos del Sitio Web.
  * Lo ve el titular o un miembro con `finanzas.view` (el cajero no lee transactions).
  * Anular reutiliza reverse_sale y requiere finanzas.edit + warehouse.move (o ser titular).
+ * Listado uniforme: paginado en desktop, scroll infinito en móvil (15 por bloque).
  */
 export default function MostradorVentasPage() {
   const { businessId, isOwner } = useBusiness()
@@ -149,7 +171,8 @@ export default function MostradorVentasPage() {
   const canView = isOwner || hasPermission('finanzas.view')
   const canVoid = isOwner || (hasPermission('finanzas.edit') && hasPermission('warehouse.move'))
 
-  const [visible, setVisible] = useState(PAGE_SIZE)
+  const [query, setQuery] = useState('')
+  const [estado, setEstado] = useState('all')
   const [toVoid, setToVoid] = useState(null)
 
   const salesQuery = useQuery({
@@ -164,7 +187,11 @@ export default function MostradorVentasPage() {
     staleTime: 5 * 60 * 1000,
   })
 
-  const tickets = useMemo(() => groupCounterSales(salesQuery.data?.rows), [salesQuery.data])
+  const allTickets = useMemo(() => groupCounterSales(salesQuery.data?.rows), [salesQuery.data])
+  const tickets = useMemo(
+    () => allTickets.filter((t) => matchesFilters(t, query, estado)),
+    [allTickets, query, estado],
+  )
 
   const voidMutation = useMutation({
     mutationFn: async (ticket) => {
@@ -182,8 +209,29 @@ export default function MostradorVentasPage() {
 
   const businessName = ctxQuery.data?.business_name
   const storeWhatsapp = ctxQuery.data?.store_whatsapp || ''
-
   const onVoid = useCallback((ticket) => setToVoid(ticket), [])
+
+  const renderItem = useCallback(
+    (t) => (
+      <SaleCard
+        ticket={t}
+        businessName={businessName}
+        storeWhatsapp={storeWhatsapp}
+        canVoid={canVoid}
+        onVoid={onVoid}
+      />
+    ),
+    [businessName, storeWhatsapp, canVoid, onVoid],
+  )
+
+  // El agrupado por folio es en cliente; ResponsiveListing solo rebana el array ya filtrado.
+  const listQueryFn = useCallback(
+    ({ page, pageSize }) => Promise.resolve({
+      data: tickets.slice((page - 1) * pageSize, page * pageSize),
+      count: tickets.length,
+    }),
+    [tickets],
+  )
 
   if (!canView) {
     return (
@@ -192,6 +240,8 @@ export default function MostradorVentasPage() {
       </div>
     )
   }
+
+  const hasAny = allTickets.length > 0
 
   return (
     <div className="space-y-6 animate-in fade-in duration-500">
@@ -202,14 +252,12 @@ export default function MostradorVentasPage() {
             Volver al Mostrador
           </Link>
         </Button>
-        <div className="flex items-center justify-between gap-3">
-          <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
-            <div className="rounded-lg bg-primary/10 p-2">
-              <Receipt className="h-8 w-8 text-primary" aria-hidden="true" />
-            </div>
-            Ventas del Mostrador
-          </h1>
-        </div>
+        <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
+          <div className="rounded-lg bg-primary/10 p-2">
+            <Receipt className="h-8 w-8 text-primary" aria-hidden="true" />
+          </div>
+          Ventas del Mostrador
+        </h1>
         <p className="text-sm text-muted-foreground">
           Las ventas cobradas en persona. Los pedidos del Sitio Web se gestionan aparte.
         </p>
@@ -223,37 +271,61 @@ export default function MostradorVentasPage() {
         <p className="rounded-md bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
           No se pudo cargar el historial. Recarga la página para intentarlo de nuevo.
         </p>
-      ) : tickets.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-border bg-card/40 px-4 py-12 text-center">
-          <Receipt className="mx-auto mb-3 h-10 w-10 text-muted-foreground/60" aria-hidden="true" />
-          <p className="font-medium">Aún no hay ventas en el Mostrador</p>
-          <p className="mt-1 text-sm text-muted-foreground">Cuando cobres una venta aparecerá aquí.</p>
-        </div>
       ) : (
-        <div className="space-y-3">
-          {tickets.slice(0, visible).map((t) => (
-            <SaleCard
-              key={t.key}
-              ticket={t}
-              businessName={businessName}
-              storeWhatsapp={storeWhatsapp}
-              canVoid={canVoid}
-              onVoid={onVoid}
-            />
-          ))}
-          {visible < tickets.length && (
-            <div className="pt-1 text-center">
-              <Button type="button" variant="outline" onClick={() => setVisible((v) => v + PAGE_SIZE)}>
-                Cargar más ({tickets.length - visible})
-              </Button>
+        <>
+          {hasAny && (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                <Input
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Buscar por número o cliente…"
+                  className="h-11 pl-9 pr-9"
+                  inputMode="search"
+                  aria-label="Buscar venta"
+                />
+                {query && (
+                  <button
+                    type="button"
+                    onClick={() => setQuery('')}
+                    aria-label="Limpiar búsqueda"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                )}
+              </div>
+              <div className="flex shrink-0 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Filtrar por estado">
+                {STATE_FILTERS.map((f) => (
+                  <button
+                    key={f.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={estado === f.key}
+                    onClick={() => setEstado(f.key)}
+                    className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:flex-none ${
+                      estado === f.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
             </div>
           )}
-          {salesQuery.data?.truncated && (
-            <p className="text-center text-xs text-muted-foreground">
-              Se muestran las ventas más recientes.
-            </p>
-          )}
-        </div>
+
+          <ResponsiveListing
+            queryKey={['counter-sales-view', businessId, query, estado, salesQuery.dataUpdatedAt]}
+            queryFn={listQueryFn}
+            enabled={canView}
+            renderItem={renderItem}
+            getItemKey={(t) => t.key}
+            emptyIcon={Receipt}
+            emptyMessage={hasAny ? 'No hay ventas que coincidan con el filtro.' : 'Aún no hay ventas en el Mostrador. Cuando cobres una venta aparecerá aquí.'}
+            mobilePageSize={LISTING_MOBILE_PAGE_SIZE}
+          />
+        </>
       )}
 
       <Dialog open={Boolean(toVoid)} onOpenChange={(v) => { if (!v) setToVoid(null) }}>

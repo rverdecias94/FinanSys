@@ -1,5 +1,14 @@
 import { describe, it, expect } from 'vitest'
-import { buildReceipt, receiptFolio, receiptText } from './posReceipt'
+import { buildReceipt, folioShortNumber, receiptFolio, receiptText } from './posReceipt'
+
+describe('folioShortNumber', () => {
+  it('convierte el folio en un número corto y memorable', () => {
+    expect(folioShortNumber('R-000008')).toBe('#8')
+    expect(folioShortNumber('REC-000123')).toBe('#123')
+    expect(folioShortNumber('')).toBe('')
+    expect(folioShortNumber(null)).toBe('')
+  })
+})
 
 const base = {
   lines: [{ name: 'Refresco', quantity: 2, unit_price: 5, currency: 'USD', amount: 10 }],

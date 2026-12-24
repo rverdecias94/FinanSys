@@ -12,6 +12,8 @@ vi.mock('@/services/notifications', () => ({
   getSupabaseErrorMessage: (e) => String(e?.message || e),
 }))
 
+vi.mock('@/hooks/useIsMobile', () => ({ useIsMobile: () => false }))
+
 const ctx = vi.hoisted(() => ({ owner: false, can: () => false }))
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ businessId: 'b1', isOwner: ctx.owner }) }))
 vi.mock('@/context/PermissionContext', () => ({ usePermissions: () => ({ hasPermission: ctx.can }) }))

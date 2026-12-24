@@ -182,7 +182,7 @@ export function EntregaFields({ sf }) {
 
 const CHANNEL_LABELS = {
   tienda: { title: 'Tienda web', hint: 'Pedidos aceptados', cash: (c) => `Automática (Efectivo ${c})`, transfer: (c) => `Automática (Banco ${c})` },
-  mostrador: { title: 'Mostrador', hint: 'Cobros en caja', cash: () => 'Igual que la tienda web', transfer: () => 'Igual que la tienda web' },
+  mostrador: { title: 'Mostrador', hint: 'Cobros en caja', cash: (c) => `Automática (Efectivo ${c})`, transfer: (c) => `Automática (Banco ${c})` },
 }
 const KIND_LABELS = [['cash', 'Efectivo'], ['transfer', 'Transferencia']]
 
@@ -224,14 +224,16 @@ function ChannelBlock({ channel, sf }) {
   )
 }
 
-export function CajasFields({ sf }) {
+export function CajasFields({ sf, channels = CHANNELS }) {
   const { form, set, accountCurrencies, accounts, settings } = sf
   const byChannel = supportsChannels(settings) && form.channelAccounts
+  // Config separada: cada pantalla pasa su propio canal (Mostrador o Tienda web).
+  const shown = channels.filter((ch) => CHANNELS.includes(ch))
   return (
     <>
       <p className="text-xs text-muted-foreground">
         {byChannel
-          ? 'Elige en qué caja entra cada cobro según dónde se vende. Los cobros por transferencia (con comprobante) entran en la caja de transferencia, así ves por separado el efectivo y el banco.'
+          ? 'Elige en qué caja entra cada cobro. Los cobros por transferencia (con comprobante) entran en la caja de transferencia, así ves por separado el efectivo y el banco.'
           : 'Al aceptar un pedido, la venta se registra como ingreso en la caja de su moneda. Los cobros por transferencia (con comprobante) entran en la caja de transferencia, así ves por separado cuánto tienes en efectivo y cuánto en banco.'}
       </p>
       {accountCurrencies.length === 0 ? (
@@ -239,8 +241,8 @@ export function CajasFields({ sf }) {
           Aún no tienes cajas. Se usará <strong>Efectivo</strong> por moneda cuando exista.
         </p>
       ) : byChannel ? (
-        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
-          {CHANNELS.map((ch) => <ChannelBlock key={ch} channel={ch} sf={sf} />)}
+        <div className={`grid min-w-0 grid-cols-1 gap-5 ${shown.length > 1 ? 'lg:grid-cols-2' : ''}`}>
+          {shown.map((ch) => <ChannelBlock key={ch} channel={ch} sf={sf} />)}
         </div>
       ) : (
         <div className="space-y-3">
