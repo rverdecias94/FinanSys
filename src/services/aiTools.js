@@ -36,8 +36,8 @@ export async function extractDocumentFromText({ text, pageCount, businessId }) {
 }
 
 /**
- * Interruptor de la fase 2 (parse_question). Con VITE_ASSISTANT_PARSE=off el
- * asistente vuelve a mandar las preguntas no reconocidas directo a ask_business.
+ * Interruptor de parse_question. Con VITE_ASSISTANT_PARSE=off el asistente
+ * solo responde lo que reconoce sin IA.
  */
 const ASSISTANT_PARSE_ENABLED = import.meta.env?.VITE_ASSISTANT_PARSE !== 'off'
 
@@ -77,10 +77,38 @@ function withIntent(answer, match, flags) {
   return { ...answer, ...flags, intent: match.intent, params: match.params }
 }
 
+/** Mensaje de error de una llamada a la Edge Function (cuerpo JSON o texto). */
+async function readInvokeError(error) {
+  let detail = ''
+  try {
+    const ctx = error?.context
+    if (ctx) {
+      if (typeof ctx.json === 'function') {
+        const body = await ctx.json()
+        detail = typeof body?.error === 'string' ? body.error : (body?.error?.message || '')
+      } else if (typeof ctx.text === 'function') {
+        const raw = await ctx.text()
+        try {
+          const body = JSON.parse(raw)
+          detail = typeof body?.error === 'string' ? body.error : ''
+        } catch {
+          detail = raw
+        }
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return String(detail || error?.message || '').trim()
+}
+
+/** Errores que el usuario debe ver tal cual (cupo, plan, sesión). */
+const USER_FACING_ERROR_RE = /cupo|plan de pago|requieren un plan|sesi[oó]n inv[aá]lida|no autenticado/i
+
 /**
  * Pide a la IA solo la intención y sus parámetros, y responde con plantillas.
- * Devuelve null para que la pregunta siga a ask_business (IA no disponible,
- * función sin desplegar, intención 'otra' o que no encaja con la frase).
+ * Devuelve la respuesta, o { notUnderstood: 'unknown' | 'unavailable' } si la
+ * IA no la entiende o no responde. Lanza el error si es de cupo, plan o sesión.
  */
 export async function answerWithParsedIntent({ question, businessId, snapshot, lastIntent, ctx = {} }) {
   let data
@@ -94,127 +122,71 @@ export async function answerWithParsedIntent({ question, businessId, snapshot, l
         last_intent: lastIntent?.intent ? { intent: lastIntent.intent, params: lastIntent.params || {} } : null,
       },
     })
-    if (res.error || res.data?.error) return null
+    const fromData = typeof res.data?.error === 'string' ? res.data.error : ''
+    const msg = fromData || (res.error ? await readInvokeError(res.error) : '')
+    if (msg && USER_FACING_ERROR_RE.test(msg)) throw new Error(msg)
+    if (res.error || fromData) return { notUnderstood: 'unavailable' }
     data = res.data
-  } catch {
-    return null
+  } catch (err) {
+    if (USER_FACING_ERROR_RE.test(String(err?.message || ''))) throw err
+    return { notUnderstood: 'unavailable' }
   }
-  if (!data || data.intent === 'otra') return null
+  if (!data || data.intent === 'otra') return { notUnderstood: 'unknown' }
 
   const { validateIntent, intentFitsQuestion } = await import('@/utils/assistantIntents')
   const match = validateIntent(data)
-  if (!match || !intentFitsQuestion(match, question)) return null
+  if (!match || !intentFitsQuestion(match, question)) return { notUnderstood: 'unknown' }
 
   const answer = await resolveIntentAnswer(match, snapshot, { ...ctx, businessId, useFallback: true })
-  if (!answer?.answer) return null
+  if (!answer?.answer) return { notUnderstood: 'unknown' }
   return withIntent(answer, match, { local: false, interpreted: true, quota: data.quota })
 }
 
-/** Pregunta al asistente de negocio (snapshot del cliente + respuesta grounded). */
+/**
+ * Pregunta al asistente del negocio (chat híbrido, fase 4).
+ * 1) Detector local + plantillas (sin IA ni cupo).
+ * 2) Si no la reconoce, la IA solo interpreta el texto (parse_question).
+ * 3) Si tampoco, responde que no la entiende y ofrece ejemplos.
+ * Los datos del negocio nunca salen hacia la IA: las cifras se calculan aquí.
+ */
 export async function askBusinessQuestion({
-  question, businessId, userId, history, lastIntent = null, baseCurrency = null, isElite = false,
+  question, businessId, userId, lastIntent = null, baseCurrency = null, isElite = false,
 }) {
   const trimmed = String(question || '').trim()
   if (!trimmed) throw new Error('Escribe una pregunta')
 
-  let snapshotPayload = null
+  let snapshot = null
   try {
     const { buildClientBusinessSnapshot } = await import('@/services/businessSnapshot')
-    snapshotPayload = await buildClientBusinessSnapshot({
+    const payload = await buildClientBusinessSnapshot({
       userId: userId || null,
       businessId: businessId || null,
     })
+    snapshot = payload?.snapshot || null
   } catch (err) {
     console.warn('Snapshot cliente incompleto:', err?.message)
   }
+  if (!snapshot) {
+    throw new Error('No pude leer los datos de tu negocio ahora. Revisa tu conexión y pulsa Reintentar.')
+  }
 
-  // Fase 1 del chat híbrido: las preguntas frecuentes se responden aquí, sin IA
-  // y sin gastar cupo. Si el detector duda o falta el dato, sigue a la IA.
   const ctx = { userId: userId || null, businessId: businessId || null, baseCurrency, isElite }
-  if (snapshotPayload?.snapshot) {
-    try {
-      const { detectIntent } = await import('@/utils/assistantIntents')
-      const match = detectIntent(trimmed, { lastIntent })
-      const local = match ? await resolveIntentAnswer(match, snapshotPayload.snapshot, ctx) : null
-      if (local?.answer) {
-        return withIntent(local, match, { local: true })
-      }
-    } catch (err) {
-      console.warn('Respuesta local del asistente falló; se usa la IA:', err?.message)
-    }
+  const [{ detectIntent }, { notUnderstoodAnswer }] = await Promise.all([
+    import('@/utils/assistantIntents'),
+    import('@/utils/assistantAnswers'),
+  ])
 
-    // Fase 2: la IA solo interpreta la pregunta (sin ver tus datos) y el
-    // resultado se calcula aquí. Si no la entiende, sigue a ask_business.
-    if (ASSISTANT_PARSE_ENABLED) {
-      const parsed = await answerWithParsedIntent({
-        question: trimmed,
-        businessId,
-        snapshot: snapshotPayload.snapshot,
-        lastIntent,
-        ctx,
-      })
-      if (parsed) return parsed
-    }
+  const match = detectIntent(trimmed, { lastIntent })
+  if (match) {
+    const local = await resolveIntentAnswer(match, snapshot, ctx)
+    if (local?.answer) return withIntent(local, match, { local: true })
   }
 
-  const { data, error } = await supabase.functions.invoke('ai-tools', {
-    body: {
-      action: 'ask_business',
-      businessId: businessId || null,
-      question: trimmed,
-      // Últimos turnos para dar memoria al chat (preguntas de seguimiento)
-      history: Array.isArray(history) ? history : null,
-      // Preferimos snapshot del cliente (evita fallos de schema en la Edge)
-      snapshot: snapshotPayload?.snapshot || null,
-      sources: snapshotPayload?.sources || null,
-    },
-  })
+  if (!ASSISTANT_PARSE_ENABLED) return { ...notUnderstoodAnswer('unknown'), local: true }
 
-  const fromData =
-    typeof data?.error === 'string'
-      ? data.error
-      : (data?.error?.message || null)
-
-  if (fromData && String(fromData).trim()) {
-    throw new Error(String(fromData).trim())
-  }
-
-  if (error) {
-    let detail = ''
-    try {
-      const ctx = error.context
-      if (ctx) {
-        if (typeof ctx.json === 'function') {
-          const body = await ctx.json()
-          detail = typeof body?.error === 'string' ? body.error : (body?.error?.message || '')
-        } else if (typeof ctx.text === 'function') {
-          const raw = await ctx.text()
-          try {
-            const body = JSON.parse(raw)
-            detail = typeof body?.error === 'string' ? body.error : ''
-          } catch {
-            detail = raw
-          }
-        }
-      }
-    } catch {
-      // ignore
-    }
-    const fallback = (error.message || '').trim()
-    const msg = (detail || fallback || '').trim()
-    if (!msg || /non-2xx|failed to (send|fetch)/i.test(msg)) {
-      throw new Error(
-        'No pude responder ahora. Espera unos segundos y pulsa Reintentar (no consume tu cupo).'
-      )
-    }
-    if (/openrouter|modelo free|:free|provider returned|models' array/i.test(msg)) {
-      throw new Error(
-        'El asistente no está disponible en este momento. Espera un minuto y pulsa Reintentar.'
-      )
-    }
-    throw new Error(msg)
-  }
-  return data
+  const parsed = await answerWithParsedIntent({ question: trimmed, businessId, snapshot, lastIntent, ctx })
+  if (parsed?.notUnderstood) return { ...notUnderstoodAnswer(parsed.notUnderstood), local: true }
+  return parsed
 }
 
 /** Lee un .txt / .csv como texto plano. */

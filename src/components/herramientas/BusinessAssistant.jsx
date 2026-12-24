@@ -308,18 +308,11 @@ export function BusinessAssistant({ onQuotaChange }) {
     schedulePersist(baseMessages)
     scrollToEnd()
     try {
-      // Memoria: manda los últimos turnos reales (sin bienvenida ni errores),
-      // excluyendo la pregunta actual (va aparte con el snapshot).
-      const history = baseMessages
-        .filter((m) => m.id !== 'welcome' && !m.error && m.text && (m.role === 'user' || m.role === 'assistant'))
-        .slice(0, -1)
-        .slice(-6)
-        .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text) }))
       // Última intención respondida, para seguimientos ("¿y el mes anterior?")
       const lastWithIntent = [...baseMessages].reverse().find((m) => m.role === 'assistant' && m.intent)
       const lastIntent = lastWithIntent ? { intent: lastWithIntent.intent, params: lastWithIntent.params || {} } : null
       const data = await askBusinessQuestion({
-        question, businessId, userId, history, lastIntent, baseCurrency, isElite,
+        question, businessId, userId, lastIntent, baseCurrency, isElite,
       })
       const assistantMsg = {
         id: crypto.randomUUID(),

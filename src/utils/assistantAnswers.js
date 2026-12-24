@@ -462,6 +462,70 @@ function formatDay(key) {
   return `${d} de ${MONTH_NAMES[m - 1]}`
 }
 
+function answerSummary(snap, now) {
+  const lines = []
+  if (!snap.finanzas_error) {
+    const cash = nonZeroEntries(snap.balances)
+    if (cash.length) lines.push(`• Caja: ${cash.map(([c, a]) => formatMoney(a, c)).join(' y ')}.`)
+    const month = monthData(snap, now.getFullYear(), now.getMonth() + 1, now)
+    if (month) {
+      const codes = [...new Set([...nonZeroEntries(month.income), ...nonZeroEntries(month.expense)].map(([c]) => c))]
+      if (codes.length) {
+        const parts = codes.map((c) => `${formatMoney(num(month.income[c]), c)} de ingresos y ${formatMoney(num(month.expense[c]), c)} de gastos`)
+        lines.push(`• ${capitalize(periodLabel(now.getFullYear(), now.getMonth() + 1))}: ${parts.join('; ')}.`)
+      } else {
+        lines.push(`• ${capitalize(periodLabel(now.getFullYear(), now.getMonth() + 1))}: sin movimientos todavía.`)
+      }
+    }
+    const accounts = (rows, label) => {
+      const list = (rows || []).filter((r) => num(r.total) > 0)
+      if (!list.length) return
+      const text = list.map((r) => {
+        const c = String(r.currency || '').toUpperCase()
+        return `${formatMoney(r.total, c)}${num(r.overdue) > 0 ? ` (${formatMoney(r.overdue, c)} vencido)` : ''}`
+      }).join(' y ')
+      lines.push(`• ${label}: ${text}.`)
+    }
+    accounts(snap.accounts_receivable, 'Por cobrar')
+    accounts(snap.accounts_payable, 'Por pagar')
+  }
+  const wh = snap.warehouse
+  if (wh && !wh.error) {
+    const low = Math.max(num(wh.low_stock_count), (wh.low_stock || []).length)
+    lines.push(low ? `• Stock bajo: ${low === 1 ? '1 producto' : `${low} productos`}.` : '• Stock: ningún producto bajo el mínimo.')
+  }
+  if (!lines.length) return null
+  return {
+    answer: `Así va tu negocio ahora:\n${lines.join('\n')}`,
+    sources: ['finanzas', 'cxc', 'cxp', 'almacen'].filter((s) => s !== 'almacen' || (wh && !wh.error)),
+    next_step: 'Para los próximos días, mira el Radar.',
+  }
+}
+
+const NOT_UNDERSTOOD_CHOICES = [
+  { label: '¿Cuánto tengo en caja?', question: '¿Cuánto tengo en caja?' },
+  { label: '¿Cuánto gasté este mes?', question: '¿Cuánto gasté este mes?' },
+  { label: '¿Cuánto me deben?', question: '¿Cuánto me deben?' },
+  { label: '¿Cómo va mi negocio?', question: '¿Cómo va mi negocio?' },
+]
+
+/**
+ * Respuesta cuando ni el detector ni la IA entienden la pregunta (fase 4:
+ * ya no hay respuesta libre de la IA). reason 'unavailable' = la IA no respondió.
+ */
+export function notUnderstoodAnswer(reason = 'unknown') {
+  const answer = reason === 'unavailable'
+    ? 'Ahora no pude interpretar esa pregunta. Prueba de nuevo en un momento, o elige una de estas, que respondo al instante:'
+    : 'Esa pregunta todavía no sé responderla. Puedo contestarte cosas como estas:'
+  return {
+    answer,
+    sources: [],
+    next_step: 'También entiendo comparaciones de meses, gastos por categoría, conversiones, margen y la proyección del Radar.',
+    choices: NOT_UNDERSTOOD_CHOICES,
+    clarify: true,
+  }
+}
+
 /**
  * @param {{ intent: string, params: object }} match
  * @param {object} snapshot snapshot de services/businessSnapshot.js
@@ -480,6 +544,7 @@ export function answerIntent(match, snapshot, opts = {}) {
     case 'margen': return answerMargin(params)
     case 'cobro_cxc': return answerCollection(params, snapshot)
     case 'proyeccion_caja': return answerProjection(params, extra)
+    case 'resumen': return answerSummary(snapshot, now)
     case 'saldo_caja': return answerBalance(params, snapshot)
     case 'movimientos_mes': return answerMonthlyMoves(params, snapshot, now)
     case 'me_deben': return answerAccounts(snapshot.accounts_receivable, 'receivable')
@@ -505,6 +570,7 @@ const FALLBACK_PLACES = {
   margen: 'Escenarios',
   cobro_cxc: 'Por cobrar',
   proyeccion_caja: 'el Radar',
+  resumen: 'el Panel General',
 }
 
 /**

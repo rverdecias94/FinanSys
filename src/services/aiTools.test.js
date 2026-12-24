@@ -50,33 +50,42 @@ describe('askBusinessQuestion (chat híbrido)', () => {
     expect(r.quota).toEqual({ calc_queries_used: 3 })
   })
 
-  it('si la IA dice "otra", sigue a ask_business', async () => {
-    invoke
-      .mockResolvedValueOnce({ data: { intent: 'otra', params: {} }, error: null })
-      .mockResolvedValueOnce({ data: { answer: 'Respuesta IA', sources: [] }, error: null })
+  it('si la IA dice "otra", responde que no la entiende, sin IA libre', async () => {
+    invoke.mockResolvedValueOnce({ data: { intent: 'otra', params: {} }, error: null })
     const r = await askBusinessQuestion({ question: '¿Cómo puedo vender más en enero?', businessId: 'b1' })
-    expect(actions()).toEqual(['parse_question', 'ask_business'])
-    expect(r.answer).toBe('Respuesta IA')
+    expect(actions()).toEqual(['parse_question'])
+    expect(r.answer).toBe('Esa pregunta todavía no sé responderla. Puedo contestarte cosas como estas:')
+    expect(r.choices.length).toBeGreaterThan(0)
   })
 
-  it('si parse_question falla (p. ej. sin desplegar), sigue a ask_business', async () => {
-    invoke
-      .mockResolvedValueOnce({ data: { error: 'Acción no soportada' }, error: null })
-      .mockResolvedValueOnce({ data: { answer: 'Respuesta IA', sources: [] }, error: null })
-    const r = await askBusinessQuestion({ question: 'Resumen raro de mi negocio', businessId: 'b1' })
-    expect(actions()).toEqual(['parse_question', 'ask_business'])
-    expect(r.answer).toBe('Respuesta IA')
+  it('si parse_question falla, avisa y ofrece ejemplos', async () => {
+    invoke.mockResolvedValueOnce({ data: null, error: new Error('Edge Function returned a non-2xx status code') })
+    const r = await askBusinessQuestion({ question: 'Algo raro que no entiendo', businessId: 'b1' })
+    expect(actions()).toEqual(['parse_question'])
+    expect(r.answer).toContain('Ahora no pude interpretar esa pregunta')
+  })
+
+  it('el cupo agotado se muestra como error', async () => {
+    invoke.mockResolvedValueOnce({ data: { error: 'Cupo de consultas del asistente agotado este mes' }, error: null })
+    await expect(askBusinessQuestion({ question: 'Con cuánta plata cuento', businessId: 'b1' }))
+      .rejects.toThrow('Cupo de consultas del asistente agotado este mes')
   })
 
   it('descarta una intención que no encaja con la frase', async () => {
-    invoke
-      .mockResolvedValueOnce({
-        data: { intent: 'movimientos_mes', params: { year: 2026, month: 12, kind: 'expense', currency: null } },
-        error: null,
-      })
-      .mockResolvedValueOnce({ data: { answer: 'Respuesta IA', sources: [] }, error: null })
-    await askBusinessQuestion({ question: 'Lo que se fue en comida este mes', businessId: 'b1' })
-    expect(actions()).toEqual(['parse_question', 'ask_business'])
+    invoke.mockResolvedValueOnce({
+      data: { intent: 'movimientos_mes', params: { year: 2026, month: 12, kind: 'expense', currency: null } },
+      error: null,
+    })
+    const r = await askBusinessQuestion({ question: 'Lo que se fue en comida este mes', businessId: 'b1' })
+    expect(actions()).toEqual(['parse_question'])
+    expect(r.answer).toContain('todavía no sé responderla')
+  })
+
+  it('nunca llama a ask_business ni manda el snapshot', async () => {
+    invoke.mockResolvedValue({ data: { intent: 'otra' }, error: null })
+    await askBusinessQuestion({ question: 'Algo que no entiendo bien', businessId: 'b1' })
+    expect(actions()).not.toContain('ask_business')
+    for (const call of invoke.mock.calls) expect(call[1].body).not.toHaveProperty('snapshot')
   })
 
   it('si falta el dato, responde sin volver a la IA', async () => {
@@ -108,7 +117,6 @@ describe('askBusinessQuestion (fase 3)', () => {
 
   it('manda la intención anterior a parse_question', async () => {
     invoke.mockResolvedValueOnce({ data: { intent: 'otra' }, error: null })
-      .mockResolvedValueOnce({ data: { answer: 'Respuesta IA', sources: [] }, error: null })
     await askBusinessQuestion({
       question: '¿y comparado con lo normal?',
       businessId: 'b1',
@@ -122,5 +130,15 @@ describe('askBusinessQuestion (fase 3)', () => {
     expect(r.clarify).toBe(true)
     expect(r.intent).toBeUndefined()
     expect(r.choices).toHaveLength(2)
+  })
+})
+
+describe('askBusinessQuestion (fase 4)', () => {
+  it('resumen del negocio sin IA', async () => {
+    const r = await askBusinessQuestion({ question: '¿Cómo va mi negocio?', businessId: 'b1' })
+    expect(invoke).not.toHaveBeenCalled()
+    expect(r.intent).toBe('resumen')
+    expect(r.answer).toContain('Así va tu negocio ahora:')
+    expect(r.answer).toContain('• Caja: 1000,00 USD.')
   })
 })

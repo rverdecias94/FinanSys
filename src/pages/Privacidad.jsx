@@ -13,7 +13,7 @@ const resumen = [
   { ok: false, text: 'No vendemos tus datos.' },
   { ok: false, text: 'No mostramos publicidad ni usamos rastreadores publicitarios de terceros.' },
   { ok: false, text: 'No usamos herramientas de analítica de terceros (como Google Analytics).' },
-  { ok: true, text: 'En los planes Negocio y Élite, solo cuando usas Copiloto enviamos a un proveedor de IA la pregunta o el texto del comprobante que tú eliges, junto con un resumen acotado de tu negocio (saldos, totales, stock bajo, etc.). El OCR de fotos se hace en tu dispositivo; no enviamos la imagen.' },
+  { ok: true, text: 'En los planes Negocio y Élite, solo cuando usas Copiloto enviamos a un proveedor de IA el texto de tu pregunta (solo si el asistente no la reconoce por sí mismo) o el texto del comprobante que tú eliges. No le enviamos tus saldos, movimientos ni otros datos del negocio: las cifras de las respuestas se calculan en GESTIA. El OCR de fotos se hace en tu dispositivo; no enviamos la imagen.' },
   { ok: false, text: 'No recogemos ni almacenamos datos de tarjetas de crédito o débito.' },
 ]
 
@@ -35,7 +35,7 @@ const subprocesadores = [
   },
   {
     nombre: 'OpenRouter (OpenRouter, Inc.)',
-    uso: 'Solo planes Negocio y Élite y solo bajo tu acción: enruta la pregunta o el texto del comprobante (más un resumen acotado del negocio) a un modelo de lenguaje. No enviamos fotos ni archivos completos; el OCR corre en tu navegador. No usamos esos datos para publicidad.',
+    uso: 'Solo planes Negocio y Élite y solo bajo tu acción: enruta a un modelo de lenguaje el texto de tu pregunta (cuando el asistente no la reconoce por sí mismo, junto con el tipo de la pregunta anterior para entender seguimientos) o el texto del comprobante. No enviamos los datos de tu negocio, fotos ni archivos completos; el OCR corre en tu navegador. No usamos esos datos para publicidad.',
     lugar: 'EE. UU. / según el modelo que atienda la petición',
   },
   {
@@ -223,9 +223,10 @@ export default function Privacidad() {
         </li>
         <li>
           <strong>Copiloto (planes Negocio y Élite):</strong> responder preguntas sobre tus datos
-          (finanzas, almacén, CxC, auditoría) con un resumen acotado generado en el momento, y extraer
-          filas de un comprobante (foto con OCR local o texto pegado) enviando solo ese contenido al
-          proveedor de IA. Las conversaciones del Asistente se guardan en tu cuenta para que puedas
+          (finanzas, almacén, CxC, auditoría) con cifras calculadas en GESTIA; si el asistente no
+          reconoce una pregunta, solo su texto se envía al proveedor de IA para interpretarla. También
+          extraer filas de un comprobante (foto con OCR local o texto pegado) enviando solo ese
+          contenido al proveedor de IA. Las conversaciones del Asistente se guardan en tu cuenta para que puedas
           revisarlas; puedes borrarlas desde Historial.
         </li>
         <li>

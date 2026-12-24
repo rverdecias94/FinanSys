@@ -1,5 +1,5 @@
 import { serve } from 'https://deno.land/std@0.168.0/http/server.ts'
-import { createClient, type SupabaseClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -35,7 +35,7 @@ const FINANCE_CATEGORIES = [
   'Mantenimiento', 'Suministros', 'Seguros', 'Otros Gastos',
 ]
 
-type AiAction = 'extract_document' | 'ask_business' | 'parse_question'
+type AiAction = 'extract_document' | 'parse_question'
 
 // Fase 2 del chat híbrido: la IA solo interpreta la pregunta en una lista cerrada.
 // Debe coincidir con ASSISTANT_INTENTS y validateIntent de src/utils/assistantIntents.js.
@@ -43,7 +43,7 @@ const PARSE_INTENTS = [
   'saldo_caja', 'movimientos_mes', 'me_deben', 'debo',
   'stock_bajo', 'actividad_reciente', 'me_alcanza',
   'comparar_meses', 'gastos_por_categoria', 'convertir', 'margen', 'cobro_cxc', 'proyeccion_caja',
-  'otra',
+  'resumen', 'otra',
 ]
 
 function parsePeriodParam(v: unknown): { year: number; month: number } | null {
@@ -163,16 +163,6 @@ function extractJson(text: string): unknown {
   }
 }
 
-function num(v: unknown) {
-  const n = Number(v)
-  return Number.isFinite(n) ? n : 0
-}
-
-function agingOverdue(row: Record<string, unknown> | null | undefined) {
-  if (!row) return 0
-  return num(row.d_1_30) + num(row.d_31_60) + num(row.d_61_90) + num(row.d_over_90)
-}
-
 function friendlyOpenRouterError(status: number, payload: Record<string, unknown>) {
   const err = (payload?.error || {}) as Record<string, unknown>
   const raw = String(err?.message || payload?.message || '').trim()
@@ -283,266 +273,6 @@ async function callOpenRouter(messages: unknown[], model: string) {
   )
 }
 
-async function resolveOwnerId(supabase: SupabaseClient, userId: string, businessId: string | null) {
-  if (businessId) return businessId
-  const { data, error } = await supabase.rpc('get_user_business_context', { user_uuid: userId })
-  if (error) throw error
-  const ctx = typeof data === 'string' ? JSON.parse(data) : data
-  return ctx?.businessId || userId
-}
-
-async function canPerm(supabase: SupabaseClient, ownerId: string, code: string) {
-  const { data, error } = await supabase.rpc('has_permission_secure', {
-    target_owner_id: ownerId,
-    perm_code: code,
-  })
-  if (error) return false
-  return data === true
-}
-
-async function buildBusinessSnapshot(supabase: SupabaseClient, ownerId: string) {
-  const sources: string[] = []
-  const snapshot: Record<string, unknown> = {
-    generated_at: new Date().toISOString(),
-    owner_id: ownerId,
-  }
-
-  const [
-    canFinanzas,
-    canWarehouse,
-    canInventory,
-    canLogs,
-    canReports,
-  ] = await Promise.all([
-    canPerm(supabase, ownerId, 'finanzas.view'),
-    canPerm(supabase, ownerId, 'warehouse.view'),
-    canPerm(supabase, ownerId, 'inventory.view'),
-    canPerm(supabase, ownerId, 'logs.view'),
-    canPerm(supabase, ownerId, 'reports.view'),
-  ])
-
-  snapshot.permissions = {
-    finanzas: canFinanzas,
-    warehouse: canWarehouse,
-    inventory: canInventory,
-    logs: canLogs,
-    reports: canReports,
-  }
-
-  const now = new Date()
-  const startMonth = new Date(now.getFullYear(), now.getMonth(), 1).toISOString().slice(0, 10)
-  const endMonth = new Date(now.getFullYear(), now.getMonth() + 1, 1).toISOString().slice(0, 10)
-
-  if (canFinanzas) {
-    sources.push('finanzas')
-    const { data: balances } = await supabase
-      .from('business_balances')
-      .select('currency_code, current_balance')
-      .eq('user_id', ownerId)
-
-    const balanceMap: Record<string, number> = {}
-    for (const b of balances || []) {
-      balanceMap[String(b.currency_code).toUpperCase()] = num(b.current_balance)
-    }
-    snapshot.balances = balanceMap
-
-    const { data: monthTx } = await supabase
-      .from('transactions')
-      .select('amount, type, currency, category')
-      .eq('user_id', ownerId)
-      .gte('date', startMonth)
-      .lt('date', endMonth)
-
-    const income: Record<string, number> = {}
-    const expense: Record<string, number> = {}
-    const catIncome: Record<string, number> = {}
-    const catExpense: Record<string, number> = {}
-    for (const t of monthTx || []) {
-      const cur = String(t.currency || 'USD').toUpperCase()
-      const amt = num(t.amount)
-      const cat = t.category || 'Sin categoría'
-      if (t.type === 'income') {
-        income[cur] = (income[cur] || 0) + amt
-        catIncome[cat] = (catIncome[cat] || 0) + amt
-      } else if (t.type === 'expense') {
-        expense[cur] = (expense[cur] || 0) + amt
-        catExpense[cat] = (catExpense[cat] || 0) + amt
-      }
-    }
-    snapshot.month = {
-      period: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
-      income_by_currency: income,
-      expense_by_currency: expense,
-      top_income_categories: Object.entries(catIncome)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([name, total]) => ({ name, total })),
-      top_expense_categories: Object.entries(catExpense)
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 5)
-        .map(([name, total]) => ({ name, total })),
-    }
-
-    const { data: agingRecv } = await supabase.rpc('get_aging_report', { p_direction: 'receivable' })
-    const { data: agingPay } = await supabase.rpc('get_aging_report', { p_direction: 'payable' })
-    snapshot.accounts_receivable = (agingRecv || []).map((r: Record<string, unknown>) => ({
-      currency: r.currency,
-      total: num(r.total),
-      overdue: agingOverdue(r),
-      not_due: num(r.not_due),
-    }))
-    snapshot.accounts_payable = (agingPay || []).map((r: Record<string, unknown>) => ({
-      currency: r.currency,
-      total: num(r.total),
-      overdue: agingOverdue(r),
-      not_due: num(r.not_due),
-    }))
-    sources.push('cxc', 'cxp')
-
-    // Histórico mensual (año actual + anterior) — fallback si el cliente no manda snapshot
-    const y = now.getFullYear()
-    const histStart = `${y - 1}-01-01`
-    const histEnd = `${y + 1}-01-01`
-    const { data: histTx } = await supabase
-      .from('transactions')
-      .select('amount, type, currency, date')
-      .eq('user_id', ownerId)
-      .gte('date', histStart)
-      .lt('date', histEnd)
-
-    const buckets: Record<string, { income: Record<string, number>; expense: Record<string, number> }> = {}
-    for (const t of histTx || []) {
-      const d = String(t.date || '').slice(0, 7) // YYYY-MM
-      if (!/^\d{4}-\d{2}$/.test(d)) continue
-      if (!buckets[d]) buckets[d] = { income: {}, expense: {} }
-      const cur = String(t.currency || 'USD').toUpperCase()
-      const amt = num(t.amount)
-      const side = t.type === 'income' ? 'income' : t.type === 'expense' ? 'expense' : null
-      if (!side) continue
-      buckets[d][side][cur] = (buckets[d][side][cur] || 0) + amt
-    }
-
-    const glossary = {
-      income: 'Ingresos / facturación / ventas registradas en Finanzas',
-      expense: 'Gastos / egresos registrados en Finanzas',
-    }
-    const monthsForYear = (year: number, throughMonth: number) => {
-      const by_month = []
-      for (let m = 1; m <= throughMonth; m++) {
-        const period = `${year}-${String(m).padStart(2, '0')}`
-        const b = buckets[period] || { income: {}, expense: {} }
-        by_month.push({
-          month: m,
-          period,
-          income_by_currency: b.income,
-          expense_by_currency: b.expense,
-          has_activity:
-            Object.keys(b.income).length > 0 || Object.keys(b.expense).length > 0,
-        })
-      }
-      return { year, glossary, by_month, ytd_through_month: throughMonth }
-    }
-
-    snapshot.history = {
-      note: 'Usa history.years[].by_month para meses pasados. income = facturación/ingresos; expense = gastos. Un mes sin actividad tiene has_activity=false (montos vacíos = 0).',
-      years: [
-        monthsForYear(y, now.getMonth() + 1),
-        monthsForYear(y - 1, 12),
-      ],
-    }
-  }
-
-  if (canWarehouse) {
-    // Columnas estables de products (sin costo promedio: el schema cache a veces falla).
-    const { data: products, error: productsErr } = await supabase
-      .from('products')
-      .select('name, stock, min_stock, category, unit_price')
-      .eq('user_id', ownerId)
-      .limit(500)
-
-    if (productsErr) {
-      snapshot.warehouse = { error: 'No se pudo leer almacén', detail: productsErr.message }
-    } else {
-      sources.push('almacen')
-      const list = products || []
-      const lowStock = list
-        .filter((p) => num(p.stock) <= num(p.min_stock || 5))
-        .sort((a, b) => num(a.stock) - num(b.stock))
-        .slice(0, 15)
-        .map((p) => ({
-          name: p.name,
-          stock: num(p.stock),
-          min_stock: num(p.min_stock || 5),
-          category: p.category,
-        }))
-
-      const topByStock = [...list]
-        .sort((a, b) => num(b.stock) - num(a.stock))
-        .slice(0, 10)
-        .map((p) => ({ name: p.name, stock: num(p.stock), category: p.category }))
-
-      let inventoryValue = 0
-      for (const p of list) {
-        inventoryValue += num(p.stock) * num(p.unit_price || 0)
-      }
-
-      snapshot.warehouse = {
-        total_products: list.length,
-        low_stock_count: list.filter((p) => num(p.stock) <= num(p.min_stock || 5)).length,
-        approx_inventory_value: Math.round(inventoryValue * 100) / 100,
-        low_stock: lowStock,
-        top_by_stock: topByStock,
-      }
-    }
-  }
-
-  if (canInventory) {
-    sources.push('inventario')
-    const { data: areas, error: areasErr } = await supabase
-      .from('inventory_areas')
-      .select('id, name')
-      .eq('user_id', ownerId)
-      .limit(50)
-
-    if (!areasErr && areas) {
-      snapshot.inventory_areas = {
-        count: areas.length,
-        names: areas.slice(0, 20).map((a) => a.name),
-      }
-    } else {
-      // Tabla puede tener otro nombre en installs viejos; no fallar el chat
-      snapshot.inventory_areas = { note: 'Áreas de inventario no disponibles en este snapshot' }
-    }
-  }
-
-  if (canLogs) {
-    sources.push('bitacora')
-    const { data: logs } = await supabase
-      .from('audit_logs')
-      .select('action, resource, area, user_email, created_at')
-      .eq('business_id', ownerId)
-      .order('created_at', { ascending: false })
-      .limit(12)
-
-    snapshot.recent_audit = (logs || []).map((l) => ({
-      action: l.action,
-      resource: l.resource,
-      area: l.area,
-      at: l.created_at,
-    }))
-  }
-
-  if (canReports || canFinanzas) {
-    sources.push('reportes')
-    snapshot.report_hint = {
-      month: `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`,
-      note: 'Mes actual: month.*. Histórico mensual (si viene del cliente): history.years[].by_month. Facturación = income_by_currency.',
-    }
-  }
-
-  return { snapshot, sources: [...new Set(sources)] }
-}
-
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders })
@@ -565,7 +295,15 @@ serve(async (req) => {
     const action = body?.action as AiAction
     const businessId = body?.businessId || null
 
-    if (action !== 'extract_document' && action !== 'ask_business' && action !== 'parse_question') {
+    // ask_business (la IA respondía con un resumen de tus datos) se retiró en la fase 4
+    // del chat híbrido: el asistente calcula las cifras en el navegador.
+    if (body?.action === 'ask_business') {
+      return jsonResponse({
+        error: 'Esta versión del asistente ya no está disponible. Recarga la app para actualizarla.',
+      }, 410)
+    }
+
+    if (action !== 'extract_document' && action !== 'parse_question') {
       return jsonResponse({ error: 'Acción no soportada' }, 400)
     }
 
@@ -627,7 +365,7 @@ Reglas:
         }, 502)
       }
 
-      // Consumir cupo SOLO si el modelo respondió (igual que ask_business).
+      // Consumir cupo SOLO si el modelo respondió.
       const { data: quota, error: quotaError } = await supabase.rpc('consume_ai_quota', {
         p_kind: 'doc_pages',
         p_units: pages,
@@ -695,6 +433,7 @@ Intenciones (elige UNA):
 - margen {"cost": número, "price": número, "quantity": número|null, "currency": código|null}: cuánto se gana si se compra a un costo y se vende a un precio.
 - cobro_cxc {"percent": 1-100, "currency": código|null}: cuánto entraría si se cobra un porcentaje de lo vencido.
 - proyeccion_caja {"days": número|null, "currency": código|null}: cuánto habrá en caja en los próximos días o a fin de mes ("fin de mes" = días que faltan para terminar el mes).
+- resumen {}: cómo va el negocio en general (caja, mes, cobros, stock).
 - otra {}: cualquier otra cosa.
 
 Usa "otra" (no fuerces) si la pregunta:
@@ -726,7 +465,7 @@ confidence: qué tan seguro estás de que la intención y los parámetros son ex
         parsed = { intent: 'otra', params: {}, confidence: 0 }
       }
 
-      // Solo se cobra si la pregunta quedó interpretada. Si es 'otra', la cobra ask_business.
+      // Solo se cobra si la pregunta quedó interpretada; si es 'otra', no gasta cupo.
       let quota: unknown = usagePreview
       if (parsed.intent !== 'otra') {
         const { data: q, error: quotaError } = await supabase.rpc('consume_ai_quota', {
@@ -744,145 +483,7 @@ confidence: qué tan seguro estás de que la intención y los parámetros son ex
       return jsonResponse({ ...parsed, quota, model: ai.modelUsed })
     }
 
-    if (action === 'ask_business') {
-      const question = String(body?.question || '').trim()
-      if (!question) return jsonResponse({ error: 'Pregunta vacía' }, 400)
-      if (question.length > 2000) return jsonResponse({ error: 'Pregunta demasiado larga' }, 400)
-
-      // Comprobar cupo sin consumir aún (si falla el modelo free, no cobramos la consulta)
-      const { data: usagePreview, error: usageErr } = await supabase.rpc('get_ai_usage', {
-        p_business_id: businessId,
-      })
-      if (usageErr) {
-        return jsonResponse({ error: usageErr.message || 'No se pudo leer el cupo' }, 403)
-      }
-      const used = Number(usagePreview?.calc_queries_used || 0)
-      const limit = Number(usagePreview?.calc_queries_limit || 0)
-      if (!usagePreview?.ai_tools) {
-        return jsonResponse({ error: 'Las herramientas de IA requieren un plan de pago (Negocio o Élite)' }, 403)
-      }
-      if (limit > 0 && used >= limit) {
-        return jsonResponse({ error: 'Cupo de consultas del asistente agotado este mes' }, 403)
-      }
-
-      const ownerId = await resolveOwnerId(supabase, userData.user.id, businessId)
-      // Preferir snapshot del cliente (más fiable); fallback a lectura server-side.
-      let snapshot: Record<string, unknown>
-      let sources: string[]
-      const clientSnap = body?.snapshot
-      const clientSources = body?.sources
-      if (clientSnap && typeof clientSnap === 'object') {
-        snapshot = clientSnap as Record<string, unknown>
-        sources = Array.isArray(clientSources) ? clientSources.map(String) : []
-      } else {
-        try {
-          const built = await buildBusinessSnapshot(supabase, ownerId)
-          snapshot = built.snapshot
-          sources = built.sources
-        } catch (snapErr) {
-          snapshot = {
-            generated_at: new Date().toISOString(),
-            owner_id: ownerId,
-            error: snapErr instanceof Error ? snapErr.message : 'No se pudo armar el snapshot',
-          }
-          sources = []
-        }
-      }
-
-      const system = `Eres el asistente de negocio de GESTIA para PYMES (tono cercano, sin jerga técnica).
-${SPANISH_RULE}
-Respondes SOLO con JSON válido (sin markdown):
-{"answer":"texto en español con saltos de línea si hace falta","sources":["finanzas"|"almacen"|"cxc"|"cxp"|"bitacora"|"inventario"|"reportes"],"next_step":"sugerencia corta o null"}
-
-Reglas DURAS:
-1. Usa ÚNICAMENTE los números y hechos del SNAPSHOT. Nunca inventes saldos, stock, fechas ni montos.
-2. Si el dato no está en el snapshot o el permiso es false, di que no tienes ese dato y sugiere dónde mirarlo en la app (Finanzas, Almacén, Por cobrar, Bitácora, Reportes).
-3. Formatea montos con moneda (ej. 2.075 USD). Sé concreto y breve (máx. ~180 palabras).
-4. Para preguntas de escenarios (¿me alcanza?, convertir FX, margen, cobro %), calcula solo con cifras del snapshot + lo que diga el usuario; si falta tasa/dato, dilo.
-5. No ofrezcas crear/editar transacciones ni borrar datos; solo consultas.
-6. sources debe listar solo dominios que realmente usaste del snapshot.
-7. Los campos answer y next_step SIEMPRE en español.
-8. HISTÓRICO: snapshot.history.years[].by_month tiene ingresos/gastos por mes (año actual y anterior). "Facturación" / "cuánto se facturó" = income_by_currency. Si el mes existe con has_activity=false o montos vacíos, responde 0 (no digas que "no hay datos del snapshot"). snapshot.month es solo el mes en curso; para otros meses usa history.
-9. Si preguntan por un mes fuera de history.years, dilo y sugiere Reportes en la app.
-10. Puedes apoyarte en los mensajes previos de la conversación para entender preguntas de seguimiento (p. ej. "¿y el mes anterior?"), pero los números SIEMPRE salen del SNAPSHOT actual, nunca de mensajes viejos.`
-
-      const historyMessages = (Array.isArray(body?.history) ? body.history : [])
-        .filter((h: { role?: string; text?: string }) =>
-          h && (h.role === 'user' || h.role === 'assistant') &&
-          typeof h.text === 'string' && h.text.trim().length > 0)
-        .slice(-6)
-        .map((h: { role: string; text: string }) => ({
-          role: h.role === 'user' ? 'user' : 'assistant',
-          content: String(h.text).slice(0, 1500),
-        }))
-
-      let ai: { text: string; modelUsed: string }
-      try {
-        ai = await callOpenRouter(
-          [
-            { role: 'system', content: system },
-            ...historyMessages,
-            {
-              role: 'user',
-              content: `SNAPSHOT del negocio (JSON):\n${JSON.stringify(snapshot)}\n\nPregunta del usuario:\n${question}`,
-            },
-          ],
-          TEXT_MODEL,
-        )
-      } catch (orErr) {
-        const msg = orErr instanceof Error ? orErr.message : 'El modelo free no respondió'
-        return jsonResponse({
-          error: msg || 'El modelo free no respondió. Espera un minuto y pulsa Reintentar.',
-        }, 502)
-      }
-
-      // Solo consumir cupo si el modelo respondió
-      const { data: quota, error: quotaError } = await supabase.rpc('consume_ai_quota', {
-        p_kind: 'calc_queries',
-        p_units: 1,
-        p_business_id: businessId,
-      })
-      if (quotaError) {
-        // Respuesta útil pero no se pudo descontar: devolvemos igual con aviso
-        console.error('consume_ai_quota falló tras respuesta IA:', quotaError.message)
-      }
-
-      let answer = ''
-      let usedSources: string[] = sources
-      let nextStep: string | null = null
-      try {
-        const parsed = extractJson(ai.text) as {
-          answer?: string
-          sources?: string[]
-          next_step?: string | null
-        }
-        answer = String(parsed?.answer || '').trim()
-        if (Array.isArray(parsed?.sources) && parsed.sources.length) {
-          usedSources = parsed.sources.map(String)
-        }
-        nextStep = parsed?.next_step ? String(parsed.next_step) : null
-      } catch {
-        answer = String(ai.text || '').trim().slice(0, 2500)
-      }
-
-      if (!answer) {
-        answer = 'No pude armar una respuesta con los datos disponibles. Prueba otra pregunta o revisa Finanzas / Almacén.'
-      }
-
-      return jsonResponse({
-        answer,
-        sources: usedSources,
-        next_step: nextStep,
-        snapshot_meta: {
-          domains: sources,
-          generated_at: snapshot.generated_at,
-        },
-        quota: quota || usagePreview,
-        model: ai.modelUsed,
-      })
-    }
-
-    // Solo se soportan extract_document, parse_question y ask_business (el guard de arriba lo garantiza).
+    // Solo se soportan extract_document y parse_question (el guard de arriba lo garantiza).
     return jsonResponse({ error: 'Acción no soportada' }, 400)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error interno'

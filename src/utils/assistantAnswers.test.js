@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { answerIntent, formatMoney, fallbackAnswer } from './assistantAnswers'
+import { answerIntent, formatMoney, fallbackAnswer, notUnderstoodAnswer } from './assistantAnswers'
 import { detectIntent } from './assistantIntents'
 
 // 24 de diciembre de 2026
@@ -214,5 +214,23 @@ describe('fase 3: preguntas para aclarar', () => {
       { label: 'Este mes', question: '¿Cuánto facturé este mes?' },
       { label: 'El mes pasado', question: '¿Cuánto facturé el mes pasado?' },
     ])
+  })
+})
+
+describe('fase 4: resumen y "no entiendo"', () => {
+  it('resumen con caja, mes, cobros y stock', () => {
+    const r = ask('¿Cómo va mi negocio?')
+    expect(r.answer).toBe([
+      'Así va tu negocio ahora:',
+      '• Caja: 45.000,00 CUP y 1200,00 USD.',
+      '• Diciembre de 2026: 800,00 USD de ingresos y 300,00 USD de gastos; 0,00 CUP de ingresos y 5000,00 CUP de gastos.',
+      '• Por cobrar: 500,00 USD (120,00 USD vencido).',
+      '• Stock bajo: 2 productos.',
+    ].join('\n'))
+  })
+  it('"no entiendo" ofrece ejemplos que el detector reconoce', () => {
+    const r = notUnderstoodAnswer()
+    expect(r.clarify).toBe(true)
+    for (const c of r.choices) expect(detectIntent(c.question, { now: NOW })).not.toBeNull()
   })
 })

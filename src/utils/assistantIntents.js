@@ -21,6 +21,8 @@ export const ASSISTANT_INTENTS = [
   'margen',
   'cobro_cxc',
   'proyeccion_caja',
+  // Fase 4
+  'resumen',
 ]
 
 /** Intenciones que necesitan datos además del snapshot (ver services/assistantData.js). */
@@ -432,6 +434,17 @@ function detectByCategory(norm, now) {
   return { intent: 'gastos_por_categoria', params: { year: period.year, month: period.month, kind } }
 }
 
+function detectSummary(norm) {
+  const trigger =
+    /\b(resumen|resumeme|panorama|estado general|situacion general)\b/.test(norm) ||
+    (/\b(como (va|esta|anda|vamos|estamos)|que tal (va|esta))\b/.test(norm) &&
+      /\b(negocio|empresa|todo|cuentas|finanzas|caja|mes)\b/.test(norm))
+  if (!trigger) return null
+  if (/\b(auditoria|bitacora|actividad|cliente\w*|proveedor\w*|producto\w*|categor\w*)\b/.test(norm)) return null
+  if (parseAmounts(norm).length) return null
+  return { intent: 'resumen', params: {} }
+}
+
 // ── Seguimientos ("¿y el mes anterior?", "¿y en CUP?") ───────────────────────
 
 const FOLLOWABLE = new Set([
@@ -546,6 +559,7 @@ export function detectIntent(text, opts = {}) {
   if (byCategory) return byCategory
 
   const matches = [
+    detectSummary(norm),
     detectLowStock(norm),
     detectActivity(norm),
     detectReceivables(norm),
@@ -700,6 +714,7 @@ export function intentFitsQuestion(match, text) {
       return parseAmounts(norm).length <= 1
     case 'margen':
     case 'cobro_cxc':
+    case 'resumen':
       return true
     case 'proyeccion_caja':
       return !/\b(si|supon\w*|que pasa|stock|producto\w*|cliente\w*)\b/.test(norm)

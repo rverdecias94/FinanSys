@@ -289,3 +289,15 @@ describe('fase 3: seguimientos', () => {
     expect(follow('¿y en febrero?', febIncome)).toBeNull()
   })
 })
+
+describe('fase 4: resumen', () => {
+  it.each([
+    ['¿Cómo va mi negocio?', 'resumen'],
+    ['Dame un resumen', 'resumen'],
+    ['¿Cómo estamos este mes?', 'resumen'],
+    ['Resumen de la auditoría', 'actividad_reciente'],
+    ['¿Cómo va el producto arroz?', null],
+  ])('%s → %s', (q, expected) => {
+    expect(detect(q)?.intent ?? null).toBe(expected)
+  })
+})
