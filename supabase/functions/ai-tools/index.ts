@@ -41,8 +41,20 @@ type AiAction = 'extract_document' | 'ask_business' | 'parse_question'
 // Debe coincidir con ASSISTANT_INTENTS y validateIntent de src/utils/assistantIntents.js.
 const PARSE_INTENTS = [
   'saldo_caja', 'movimientos_mes', 'me_deben', 'debo',
-  'stock_bajo', 'actividad_reciente', 'me_alcanza', 'otra',
+  'stock_bajo', 'actividad_reciente', 'me_alcanza',
+  'comparar_meses', 'gastos_por_categoria', 'convertir', 'margen', 'cobro_cxc', 'proyeccion_caja',
+  'otra',
 ]
+
+function parsePeriodParam(v: unknown): { year: number; month: number } | null {
+  if (!v || typeof v !== 'object') return null
+  const p = v as Record<string, unknown>
+  const year = Number(p.year)
+  const month = Number(p.month)
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return null
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null
+  return { year, month }
+}
 const PARSE_CURRENCIES = ['USD', 'CUP', 'MLC', 'EUR', 'MXN', 'CAD']
 
 function parseCurrencyCode(v: unknown): string | null {
@@ -79,11 +91,47 @@ function sanitizeParsedIntent(raw: unknown): { intent: string; params: Record<st
     }
     case 'me_alcanza': {
       const amount = Number(p.amount)
-      if (!Number.isFinite(amount) || amount <= 0 || !cur) return other
+      if (!Number.isFinite(amount) || amount <= 0) return other
       return { intent, params: { amount, currency: cur }, confidence: conf }
     }
     case 'actividad_reciente':
       return { intent, params: { onlyToday: p.onlyToday === true }, confidence: conf }
+    case 'comparar_meses': {
+      const a = parsePeriodParam(p.a)
+      const b = parsePeriodParam(p.b)
+      if (!a || !b || (a.year === b.year && a.month === b.month)) return other
+      const kind = ['income', 'expense', 'both'].includes(String(p.kind)) ? String(p.kind) : 'both'
+      return { intent, params: { a, b, kind, currency: cur }, confidence: conf }
+    }
+    case 'gastos_por_categoria': {
+      const period = parsePeriodParam(p)
+      if (!period) return other
+      return { intent, params: { ...period, kind: p.kind === 'income' ? 'income' : 'expense' }, confidence: conf }
+    }
+    case 'convertir': {
+      const amount = Number(p.amount)
+      const from = parseCurrencyCode(p.from)
+      const to = parseCurrencyCode(p.to)
+      if (!Number.isFinite(amount) || amount <= 0 || !from || !to || from === to) return other
+      return { intent, params: { amount, from, to }, confidence: conf }
+    }
+    case 'margen': {
+      const cost = Number(p.cost)
+      const price = Number(p.price)
+      const quantity = p.quantity === null || p.quantity === undefined ? 1 : Number(p.quantity)
+      if (!(cost > 0) || !(price > 0) || !(quantity > 0)) return other
+      return { intent, params: { cost, price, quantity, currency: cur }, confidence: conf }
+    }
+    case 'cobro_cxc': {
+      const percent = Number(p.percent)
+      if (!(percent > 0) || percent > 100) return other
+      return { intent, params: { percent, currency: cur }, confidence: conf }
+    }
+    case 'proyeccion_caja': {
+      const days = p.days === null || p.days === undefined ? null : Number(p.days)
+      if (days !== null && (!Number.isInteger(days) || days < 1 || days > 365)) return other
+      return { intent, params: { days, currency: cur }, confidence: conf }
+    }
     default:
       return { intent, params: {}, confidence: conf }
   }
@@ -619,6 +667,13 @@ Reglas:
       const todayRaw = String(body?.today || '')
       const today = /^\d{4}-\d{2}-\d{2}$/.test(todayRaw) ? todayRaw : new Date().toISOString().slice(0, 10)
 
+      // Intención anterior (ya validada aquí) para seguimientos como "¿y el mes anterior?".
+      const lastRaw = body?.last_intent
+      const last = lastRaw ? sanitizeParsedIntent({ ...lastRaw, confidence: 1 }) : null
+      const lastLine = last && last.intent !== 'otra'
+        ? `\nPregunta anterior ya interpretada: ${JSON.stringify({ intent: last.intent, params: last.params })}. Si la nueva es un seguimiento corto ("¿y el mes anterior?", "¿y en CUP?", "¿y los gastos?"), devuelve la misma intención con los parámetros cambiados.`
+        : ''
+
       const system = `Eres el intérprete de preguntas del asistente de GESTIA (finanzas de PYMES).
 NO respondas la pregunta, NO calcules nada y NO inventes cifras. Solo clasifícala.
 Responde SOLO con JSON válido (sin markdown):
@@ -633,15 +688,22 @@ Intenciones (elige UNA):
 - debo {}: cuánto debo en total a proveedores (Por pagar).
 - stock_bajo {}: qué productos tienen poco stock o están agotados.
 - actividad_reciente {"onlyToday": true|false}: qué pasó / actividad reciente en Auditoría.
-- me_alcanza {"amount": número, "currency": código}: si alcanza la caja para pagar UN monto concreto.
+- me_alcanza {"amount": número, "currency": código|null}: si alcanza la caja para pagar UN monto concreto.
+- comparar_meses {"a": {"year","month"}, "b": {"year","month"}, "kind": "income"|"expense"|"both", "currency": código|null}: comparar ingresos y/o gastos de DOS meses.
+- gastos_por_categoria {"year", "month", "kind": "income"|"expense"}: en qué categorías se gastó (o de dónde vinieron los ingresos) en UN mes; si no dice mes, el mes de hoy.
+- convertir {"amount": número, "from": código, "to": código}: convertir un monto de una moneda a otra.
+- margen {"cost": número, "price": número, "quantity": número|null, "currency": código|null}: cuánto se gana si se compra a un costo y se vende a un precio.
+- cobro_cxc {"percent": 1-100, "currency": código|null}: cuánto entraría si se cobra un porcentaje de lo vencido.
+- proyeccion_caja {"days": número|null, "currency": código|null}: cuánto habrá en caja en los próximos días o a fin de mes ("fin de mes" = días que faltan para terminar el mes).
 - otra {}: cualquier otra cosa.
 
 Usa "otra" (no fuerces) si la pregunta:
-- habla de una categoría (comida, alquiler, nómina…), un producto, un cliente o proveedor concreto;
-- pide un día, una semana, un año entero o un rango de meses;
-- compara periodos, pide ganancia, margen, promedios, rankings, causas, consejos o escenarios ("si…", "qué pasa si…");
+- habla de una categoría concreta (comida, alquiler, nómina…), un producto, un cliente o proveedor concreto;
+- pide un día, una semana, un año entero o un rango de más de dos meses;
+- pide ganancia total del negocio, promedios, rankings, causas o consejos;
+- plantea un escenario que no sea me_alcanza, cobro_cxc o margen;
 - tiene varias preguntas a la vez, o es un saludo.
-confidence: qué tan seguro estás de que la intención y los parámetros son exactos.`
+confidence: qué tan seguro estás de que la intención y los parámetros son exactos.${lastLine}`
 
       let ai: { text: string; modelUsed: string }
       try {

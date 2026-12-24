@@ -142,3 +142,77 @@ describe('fallbackAnswer (dato no disponible, sin volver a la IA)', () => {
     expect(fallbackAnswer({ intent: 'otra', params: {} })).toBeNull()
   })
 })
+
+describe('fase 3: respuestas nuevas', () => {
+  it('compara dos meses con diferencia y porcentaje', () => {
+    const r = ask('¿Gasté más en febrero que en noviembre?')
+    expect(r.answer).toContain('Febrero de 2026 frente a noviembre de 2026')
+    expect(r.answer).toContain('Gastos en USD: 900,00 USD en febrero de 2026 y 0,00 USD en noviembre de 2026, 900,00 USD más.')
+  })
+
+  it('gastos por categoría con porcentajes', () => {
+    const match = detectIntent('¿En qué gasté este mes?', { now: NOW })
+    const extra = {
+      monthSummary: {
+        expense: { byCategory: { Alquiler: { USD: 300 }, Transporte: { USD: 100 } } },
+        income: { byCategory: {} },
+      },
+    }
+    const r = answerIntent(match, snapshot(), { now: NOW, extra })
+    expect(r.answer).toBe('Gastos de diciembre de 2026 por categoría:\n• Alquiler: 300,00 USD (75 %)\n• Transporte: 100,00 USD (25 %)')
+  })
+
+  it('convierte con la tasa guardada', () => {
+    const match = detectIntent('Convierte 100 USD a CUP', { now: NOW })
+    const r = answerIntent(match, snapshot(), { now: NOW, extra: { rates: { CUP: { units_per_base: 420 } }, baseCurrency: 'USD' } })
+    expect(r.answer).toBe('100,00 USD son 42.000,00 CUP, con la tasa de hoy en Gestia: 1 USD = 420 CUP.')
+  })
+
+  it('avisa si falta la tasa', () => {
+    const match = detectIntent('Convierte 100 USD a MLC', { now: NOW })
+    const r = answerIntent(match, snapshot(), { now: NOW, extra: { rates: {}, baseCurrency: 'USD' } })
+    expect(r.answer).toBe('No tengo la tasa para convertir USD a MLC.')
+  })
+
+  it('margen por unidad y total', () => {
+    expect(ask('margen si me cuesta 2,50 USD y lo vendo a 4 USD, 20 unidades').answer)
+      .toBe('Ganas 1,50 USD por unidad, un margen de 37,5 % sobre el precio de venta. Con 20 unidades, ganas 30,00 USD en total.')
+  })
+
+  it('escenario de cobro sobre lo vencido', () => {
+    expect(ask('Si cobro el 50% de lo vencido, ¿cuánto tendría?').answer)
+      .toBe('Tienes 120,00 USD vencido. Si cobras el 50 %, entran 60,00 USD.')
+  })
+
+  it('proyección desde el Radar', () => {
+    const match = detectIntent('¿Cómo se ve el radar?', { now: NOW })
+    const radar = {
+      baseCurrency: 'USD', horizonDays: 15, startBalance: 1000, endBalance: 700,
+      minBalance: 600, minBalanceDay: '2027-01-02', firstNegativeDay: null, unconvertedCurrencies: [],
+    }
+    const r = answerIntent(match, snapshot(), { now: NOW, extra: { radar, horizonNote: null } })
+    expect(r.answer).toBe('En los próximos 15 días, tu caja en USD pasaría de 1000,00 USD a 700,00 USD. El punto más bajo sería 600,00 USD el 2 de enero.')
+  })
+})
+
+describe('fase 3: preguntas para aclarar', () => {
+  it('¿me alcanza? sin moneda ofrece las monedas con saldo', () => {
+    const r = ask('¿Me alcanzan 200?')
+    expect(r.clarify).toBe(true)
+    expect(r.answer).toBe('¿En qué moneda son los 200,00?')
+    expect(r.choices.map((c) => c.question)).toEqual(['¿Me alcanzan 200 CUP?', '¿Me alcanzan 200 USD?'])
+  })
+
+  it('con una sola moneda con saldo, no pregunta', () => {
+    expect(ask('¿Me alcanzan 200?', snapshot({ balances: { USD: 1200 } })).answer).toContain('Sí te alcanza')
+  })
+
+  it('facturación sin mes pregunta cuál', () => {
+    const r = ask('¿Cuánto he facturado?')
+    expect(r.answer).toBe('¿De qué mes?')
+    expect(r.choices).toEqual([
+      { label: 'Este mes', question: '¿Cuánto facturé este mes?' },
+      { label: 'El mes pasado', question: '¿Cuánto facturé el mes pasado?' },
+    ])
+  })
+})

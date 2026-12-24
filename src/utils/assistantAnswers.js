@@ -7,7 +7,7 @@
  * Si falta el dato, devuelve null y la pregunta sigue a la IA.
  */
 
-import { runAffordability } from './businessCalculator'
+import { runAffordability, runFx, runMargin, runCollection } from './businessCalculator'
 import { MONTH_NAMES } from './assistantIntents'
 
 function num(v) {
@@ -98,6 +98,14 @@ function monthData(snap, year, month, now) {
 function answerMonthlyMoves(params, snap, now) {
   if (snap.finanzas_error) return null
   const { year, month, kind, currency } = params
+  if (year == null || month == null) {
+    const verb = kind === 'income' ? 'facturé' : kind === 'expense' ? 'gasté' : 'ingresé y gasté'
+    const tail = currency ? ` en ${currency}` : ''
+    return clarify('¿De qué mes?', [
+      { label: 'Este mes', question: `¿Cuánto ${verb} este mes${tail}?` },
+      { label: 'El mes pasado', question: `¿Cuánto ${verb} el mes pasado${tail}?` },
+    ])
+  }
   const isFuture = year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth() + 1)
   if (isFuture) return null
   const data = monthData(snap, year, month, now)
@@ -234,10 +242,23 @@ function answerActivity(params, snap, now) {
 
 function answerAffordability(params, snap) {
   if (!snap.balances || snap.finanzas_error) return null
-  const { amount, currency } = params
+  const { amount } = params
   const balances = Object.fromEntries(
     Object.entries(snap.balances).map(([c, v]) => [String(c).toUpperCase(), num(v)]),
   )
+  let { currency } = params
+  if (!currency) {
+    const withMoney = nonZeroEntries(balances).map(([c]) => c)
+    if (withMoney.length === 1) currency = withMoney[0]
+    else {
+      const codes = withMoney.length ? withMoney : Object.keys(balances)
+      if (!codes.length) return null
+      return clarify(
+        `¿En qué moneda son los ${formatMoney(amount)}?`,
+        codes.slice(0, 4).map((c) => ({ label: `${formatMoney(amount)} ${c}`, question: `¿Me alcanzan ${amount} ${c}?` })),
+      )
+    }
+  }
   const result = runAffordability({ balances, expenses: [{ label: 'Pago', amount, currency }] })
   const line = result.lines[0]
   const pago = formatMoney(amount, currency)
@@ -262,17 +283,203 @@ function answerAffordability(params, snap) {
   }
 }
 
+function clarify(answer, choices) {
+  return { answer, sources: [], next_step: null, choices, clarify: true }
+}
+
+function capitalize(text) {
+  return text ? `${text[0].toUpperCase()}${text.slice(1)}` : text
+}
+
+function pct(n) {
+  return `${new Intl.NumberFormat('es-ES', { maximumFractionDigits: 1 }).format(n)} %`
+}
+
+const KIND_LABEL = { income: 'Ingresos', expense: 'Gastos' }
+
+function answerCompareMonths(params, snap, now) {
+  if (snap.finanzas_error) return null
+  const { a, b, kind, currency } = params
+  const da = monthData(snap, a.year, a.month, now)
+  const db = monthData(snap, b.year, b.month, now)
+  if (!da || !db) return null
+  const la = periodLabel(a.year, a.month)
+  const lb = periodLabel(b.year, b.month)
+  const kinds = kind === 'both' ? ['income', 'expense'] : [kind]
+  const lines = []
+  for (const k of kinds) {
+    const ma = Object.fromEntries(nonZeroEntries(da[k], currency))
+    const mb = Object.fromEntries(nonZeroEntries(db[k], currency))
+    const codes = [...new Set([...Object.keys(ma), ...Object.keys(mb)])]
+    if (!codes.length) {
+      lines.push(`• ${KIND_LABEL[k]}: sin movimientos en ninguno de los dos meses${currency ? ` en ${currency}` : ''}.`)
+      continue
+    }
+    for (const c of codes) {
+      const va = ma[c] || 0
+      const vb = mb[c] || 0
+      const diff = va - vb
+      const change = vb !== 0 ? ` (${diff >= 0 ? '+' : '−'}${pct(Math.abs(diff / vb) * 100)})` : ''
+      const trend = diff === 0 ? 'lo mismo' : diff > 0 ? `${formatMoney(diff, c)} más${change}` : `${formatMoney(-diff, c)} menos${change}`
+      lines.push(`• ${KIND_LABEL[k]} en ${c}: ${formatMoney(va, c)} en ${la} y ${formatMoney(vb, c)} en ${lb}, ${trend}.`)
+    }
+  }
+  return {
+    answer: `${capitalize(la)} frente a ${lb}:\n${lines.join('\n')}`,
+    sources: ['finanzas', 'reportes'],
+    next_step: 'Para ver qué categorías cambiaron, abre Reportes.',
+  }
+}
+
+function answerByCategory(params, extra) {
+  const summary = extra?.monthSummary
+  if (!summary) return null
+  const { year, month, kind } = params
+  const label = periodLabel(year, month)
+  const byCategory = summary[kind]?.byCategory || {}
+  const perCurrency = {}
+  for (const [cat, amounts] of Object.entries(byCategory)) {
+    for (const [code, amount] of Object.entries(amounts || {})) {
+      const v = num(amount)
+      if (!v) continue
+      const c = String(code).toUpperCase()
+      ;(perCurrency[c] ||= []).push([cat || 'Sin categoría', v])
+    }
+  }
+  const codes = Object.keys(perCurrency)
+  const what = kind === 'income' ? 'ingresos' : 'gastos'
+  if (!codes.length) {
+    return { answer: `En ${label} no hay ${what} registrados.`, sources: ['finanzas'], next_step: null }
+  }
+  const blocks = codes.map((c) => {
+    const list = perCurrency[c].sort((x, y) => y[1] - x[1])
+    const total = list.reduce((t, [, v]) => t + v, 0)
+    const top = list.slice(0, 5).map(([cat, v]) => `• ${cat}: ${formatMoney(v, c)} (${pct((v / total) * 100)})`)
+    const rest = list.length > 5 ? `\n• Otras ${list.length - 5}: ${formatMoney(list.slice(5).reduce((t, [, v]) => t + v, 0), c)}` : ''
+    return `${codes.length > 1 ? `En ${c}:\n` : ''}${top.join('\n')}${rest}`
+  })
+  return {
+    answer: `${capitalize(what)} de ${label} por categoría:\n${blocks.join('\n\n')}`,
+    sources: ['finanzas', 'reportes'],
+    next_step: 'El detalle de cada categoría está en Reportes.',
+  }
+}
+
+function formatRate(rate) {
+  return new Intl.NumberFormat('es-ES', { maximumFractionDigits: rate < 1 ? 6 : 2 }).format(rate)
+}
+
+function answerConvert(params, extra) {
+  if (!extra?.rates || !extra?.baseCurrency) return null
+  const { amount, from, to } = params
+  const r = runFx({ amount, fromCurrency: from, toCurrency: to, rates: extra.rates, baseCurrency: extra.baseCurrency })
+  if (!r.ok) {
+    return {
+      answer: `No tengo la tasa para convertir ${from} a ${to}.`,
+      sources: ['finanzas'],
+      next_step: 'Puedes ponerla en Configuración → Monedas.',
+    }
+  }
+  return {
+    answer: `${formatMoney(amount, from)} son ${formatMoney(r.converted, to)}, con la tasa de hoy en Gestia: 1 ${from} = ${formatRate(r.rate)} ${to}.`,
+    sources: ['finanzas'],
+    next_step: null,
+  }
+}
+
+function answerMargin(params) {
+  const { cost, price, quantity, currency } = params
+  const r = runMargin({ cost, sellPrice: price, quantity, currency: currency || '' })
+  const cur = currency || null
+  const unit = formatMoney(Math.abs(r.unitProfit), cur)
+  const head = r.unitProfit >= 0
+    ? `Ganas ${unit} por unidad, un margen de ${pct(r.marginPct)} sobre el precio de venta.`
+    : `Pierdes ${unit} por unidad: vendes por debajo de lo que te cuesta.`
+  const total = r.quantity > 1
+    ? ` Con ${r.quantity} unidades, ${r.totalProfit >= 0 ? 'ganas' : 'pierdes'} ${formatMoney(Math.abs(r.totalProfit), cur)} en total.`
+    : ''
+  return { answer: `${head}${total}`, sources: [], next_step: null }
+}
+
+function answerCollection(params, snap) {
+  const rows = snap.accounts_receivable
+  if (!Array.isArray(rows)) return null
+  const aging = {}
+  for (const r of rows) {
+    const c = String(r.currency || '').toUpperCase()
+    if (c) aging[c] = { overdue: num(r.overdue), total: num(r.total) }
+  }
+  let { currency } = params
+  const { percent } = params
+  if (!currency) {
+    const withOverdue = Object.keys(aging).filter((c) => aging[c].overdue > 0)
+    if (withOverdue.length === 1) currency = withOverdue[0]
+    else if (withOverdue.length === 0) {
+      return { answer: 'No tienes nada vencido por cobrar ahora mismo.', sources: ['cxc'], next_step: null }
+    } else {
+      return clarify(
+        '¿En qué moneda?',
+        withOverdue.slice(0, 4).map((c) => ({
+          label: c,
+          question: `¿Cuánto entra si cobro el ${percent}% de lo vencido en ${c}?`,
+        })),
+      )
+    }
+  }
+  const r = runCollection({ percent, currency, agingByCurrency: { [currency]: { overdue: aging[currency]?.overdue || 0 } } })
+  if (r.overdue <= 0) {
+    return { answer: `No tienes nada vencido por cobrar en ${currency}.`, sources: ['cxc'], next_step: null }
+  }
+  return {
+    answer: `Tienes ${formatMoney(r.overdue, currency)} vencido. Si cobras el ${pct(r.percent)}, entran ${formatMoney(r.collectable, currency)}.`,
+    sources: ['cxc'],
+    next_step: 'Los cobros vencidos están en Por cobrar.',
+  }
+}
+
+function answerProjection(params, extra) {
+  const radar = extra?.radar
+  if (!radar) return null
+  const c = radar.baseCurrency
+  const parts = [
+    `En los próximos ${radar.horizonDays} días, tu caja en ${c} pasaría de ${formatMoney(radar.startBalance, c)} a ${formatMoney(radar.endBalance, c)}.`,
+  ]
+  if (radar.firstNegativeDay) {
+    parts.push(`Ojo: bajaría de cero el ${formatDay(radar.firstNegativeDay)}.`)
+  } else if (radar.minBalance < radar.startBalance) {
+    parts.push(`El punto más bajo sería ${formatMoney(radar.minBalance, c)} el ${formatDay(radar.minBalanceDay)}.`)
+  }
+  if (extra.horizonNote) parts.push(extra.horizonNote)
+  if (radar.unconvertedCurrencies?.length) {
+    parts.push(`No incluye lo que está en ${radar.unconvertedCurrencies.join(', ')} porque falta su tasa.`)
+  }
+  return { answer: parts.join(' '), sources: ['finanzas', 'cxc', 'cxp'], next_step: 'El detalle día a día está en el Radar.' }
+}
+
+function formatDay(key) {
+  const [y, m, d] = String(key || '').split('-').map(Number)
+  if (!y || !m || !d) return String(key || '')
+  return `${d} de ${MONTH_NAMES[m - 1]}`
+}
+
 /**
  * @param {{ intent: string, params: object }} match
  * @param {object} snapshot snapshot de services/businessSnapshot.js
- * @param {{ now?: Date }} [opts]
- * @returns {{ answer: string, sources: string[], next_step: string|null } | null}
+ * @param {{ now?: Date, extra?: object }} [opts] extra: datos de services/assistantData.js
+ * @returns {{ answer: string, sources: string[], next_step: string|null, choices?: object[], clarify?: boolean } | null}
  */
 export function answerIntent(match, snapshot, opts = {}) {
   if (!match || !snapshot) return null
   const now = opts.now || new Date()
   const params = match.params || {}
+  const extra = opts.extra || null
   switch (match.intent) {
+    case 'comparar_meses': return answerCompareMonths(params, snapshot, now)
+    case 'gastos_por_categoria': return answerByCategory(params, extra)
+    case 'convertir': return answerConvert(params, extra)
+    case 'margen': return answerMargin(params)
+    case 'cobro_cxc': return answerCollection(params, snapshot)
+    case 'proyeccion_caja': return answerProjection(params, extra)
     case 'saldo_caja': return answerBalance(params, snapshot)
     case 'movimientos_mes': return answerMonthlyMoves(params, snapshot, now)
     case 'me_deben': return answerAccounts(snapshot.accounts_receivable, 'receivable')
@@ -292,6 +499,12 @@ const FALLBACK_PLACES = {
   stock_bajo: 'Almacén',
   actividad_reciente: 'Auditoría',
   me_alcanza: 'Finanzas',
+  comparar_meses: 'Reportes',
+  gastos_por_categoria: 'Reportes',
+  convertir: 'Configuración → Monedas',
+  margen: 'Escenarios',
+  cobro_cxc: 'Por cobrar',
+  proyeccion_caja: 'el Radar',
 }
 
 /**
@@ -303,7 +516,7 @@ export function fallbackAnswer(match, opts = {}) {
   if (!match || !FALLBACK_PLACES[match.intent]) return null
   const now = opts.now || new Date()
   const place = FALLBACK_PLACES[match.intent]
-  if (match.intent === 'movimientos_mes') {
+  if (match.intent === 'movimientos_mes' && match.params?.year != null) {
     const { year, month } = match.params || {}
     const isFuture = year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth() + 1)
     if (isFuture) {

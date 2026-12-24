@@ -126,24 +126,18 @@ describe('deja a la IA lo que no sabe responder', () => {
     '¿Cuánto debo de alquiler?',
     '¿Está agotado el arroz?',
     // Comparaciones, análisis, hipótesis y consejos
-    '¿Gasté más en marzo que en febrero?',
-    'Compara ingresos de este mes con el mes pasado',
     '¿Cuál fue mi ganancia este mes?',
     '¿Por qué subieron los gastos?',
     '¿Qué me recomiendas para gastar menos?',
-    'Si cobro el 50% de lo vencido, ¿cuánto tendría?',
-    '¿Cuánto voy a tener en caja a fin de mes?',
     '¿Cuánto vendí hoy?',
     '¿Cuánto gasté esta semana?',
     // Sin periodo o con dos intenciones
-    '¿Cuánto he facturado?',
     '¿Cuánto tengo en caja y cuánto me deben?',
     '¿Cuánto gasté este mes y cuánto tengo en caja?',
     // Seguimientos (fase 3)
     '¿y el mes anterior?',
     '¿y en CUP?',
-    // ¿Me alcanza? sin moneda o con dos montos
-    '¿Me alcanzan 200?',
+    // ¿Me alcanza? con dos montos
     '¿Me alcanza para pagar 200 USD y 300 CUP?',
     // Sin relación
     'hola',
@@ -171,7 +165,8 @@ describe('validateIntent (lo que propone la IA)', () => {
     expect(validateIntent({ intent: 'movimientos_mes', params: { year: 2026, month: 13, kind: 'expense' } })).toBeNull()
     expect(validateIntent({ intent: 'movimientos_mes', params: { year: 2026, month: 3, kind: 'profit' } })).toBeNull()
     expect(validateIntent({ intent: 'me_alcanza', params: { amount: -5, currency: 'USD' } })).toBeNull()
-    expect(validateIntent({ intent: 'me_alcanza', params: { amount: 50, currency: null } })).toBeNull()
+    expect(validateIntent({ intent: 'me_alcanza', params: { amount: 50, currency: null } }))
+      .toEqual({ intent: 'me_alcanza', params: { amount: 50, currency: null } })
     expect(validateIntent({ intent: 'saldo_caja', params: { currency: 'BTC' } })).toBeNull()
     expect(validateIntent(null)).toBeNull()
   })
@@ -192,5 +187,105 @@ describe('intentFitsQuestion (segunda red de seguridad)', () => {
     expect(intentFitsQuestion({ intent: 'me_deben', params: {} }, '¿Cuánto me debe Juan?')).toBe(false)
     expect(intentFitsQuestion({ intent: 'saldo_caja', params: { currency: null } }, '¿Cuánto tenía en caja en febrero?')).toBe(false)
     expect(intentFitsQuestion({ intent: 'saldo_caja', params: { currency: null } }, '¿Qué me recomiendas hacer con lo que tengo?')).toBe(false)
+  })
+})
+
+describe('fase 3: nuevas preguntas', () => {
+  it('comparar meses', () => {
+    expect(detect('¿Gasté más en marzo que en febrero?')).toEqual({
+      intent: 'comparar_meses',
+      params: { a: { year: 2026, month: 3 }, b: { year: 2026, month: 2 }, kind: 'expense', currency: null },
+    })
+    expect(detect('Compara ingresos de este mes con el mes pasado')?.params).toEqual({
+      a: { year: 2026, month: 12 }, b: { year: 2026, month: 11 }, kind: 'income', currency: null,
+    })
+    expect(detect('compara marzo de 2025 vs marzo de 2026')?.params.a).toEqual({ year: 2025, month: 3 })
+    expect(detect('¿Gasté más en alquiler en marzo que en febrero?')).toBeNull()
+  })
+
+  it('gastos por categoría', () => {
+    expect(detect('¿En qué gasté este mes?')).toEqual({
+      intent: 'gastos_por_categoria', params: { year: 2026, month: 12, kind: 'expense' },
+    })
+    expect(detect('gastos por categoría de octubre')?.params).toEqual({ year: 2026, month: 10, kind: 'expense' })
+    expect(detect('ingresos por categoría del mes pasado')?.params).toEqual({ year: 2026, month: 11, kind: 'income' })
+  })
+
+  it('convertir monedas', () => {
+    expect(detect('Convierte 100 USD a CUP')).toEqual({ intent: 'convertir', params: { amount: 100, from: 'USD', to: 'CUP' } })
+    expect(detect('¿Cuánto son 50 euros en CUP?')?.params).toEqual({ amount: 50, from: 'EUR', to: 'CUP' })
+    expect(detect('convierte 100 usd')).toBeNull()
+  })
+
+  it('margen', () => {
+    expect(detect('¿Qué margen tengo si compro a 10 y vendo a 15?')).toEqual({
+      intent: 'margen', params: { cost: 10, price: 15, quantity: 1, currency: null },
+    })
+    expect(detect('margen si me cuesta 2,50 USD y lo vendo a 4 USD, 20 unidades')?.params).toEqual({
+      cost: 2.5, price: 4, quantity: 20, currency: 'USD',
+    })
+    expect(detect('¿Cuál es mi margen?')).toBeNull()
+  })
+
+  it('escenario de cobro', () => {
+    expect(detect('Si cobro el 50% de lo vencido, ¿cuánto tendría?')).toEqual({
+      intent: 'cobro_cxc', params: { percent: 50, currency: null },
+    })
+    expect(detect('¿Cuánto entra si cobro el 40% de lo vencido en USD?')?.params).toEqual({ percent: 40, currency: 'USD' })
+  })
+
+  it('proyección de caja', () => {
+    expect(detect('¿Cuánto voy a tener en caja a fin de mes?')).toEqual({
+      intent: 'proyeccion_caja', params: { days: 7, currency: null },
+    })
+    expect(detect('¿Me quedo sin dinero en los próximos 30 días?')?.params.days).toBe(30)
+    expect(detect('¿Cómo se ve el radar?')?.intent).toBe('proyeccion_caja')
+    expect(detect('Si pago 500 USD, ¿cuánto voy a tener a fin de mes?')).toBeNull()
+  })
+})
+
+describe('fase 3: preguntas que piden un dato', () => {
+  it('¿me alcanza? sin moneda', () => {
+    expect(detect('¿Me alcanzan 200?')).toEqual({ intent: 'me_alcanza', params: { amount: 200, currency: null } })
+  })
+  it('facturación sin mes', () => {
+    expect(detect('¿Cuánto he facturado?')).toEqual({
+      intent: 'movimientos_mes', params: { year: null, month: null, kind: 'income', currency: null },
+    })
+    expect(detect('¿Cuánto he facturado este año?')).toBeNull()
+  })
+  it('las preguntas de los botones se reconocen', () => {
+    expect(detect('¿Cuánto facturé este mes?')?.params.month).toBe(12)
+    expect(detect('¿Cuánto ingresé y gasté el mes pasado en CUP?')?.params).toEqual({ year: 2026, month: 11, kind: 'both', currency: 'CUP' })
+    expect(detect('¿Me alcanzan 200 USD?')?.params).toEqual({ amount: 200, currency: 'USD' })
+  })
+})
+
+describe('fase 3: seguimientos', () => {
+  const febIncome = { intent: 'movimientos_mes', params: { year: 2026, month: 2, kind: 'income', currency: null } }
+  const follow = (q, last) => detectIntent(q, { now: NOW, lastIntent: last })
+
+  it('cambia el mes', () => {
+    expect(follow('¿y el mes anterior?', febIncome)?.params).toEqual({ year: 2026, month: 1, kind: 'income', currency: null })
+    expect(follow('¿y en marzo?', febIncome)?.params.month).toBe(3)
+  })
+  it('cambia el tipo y la moneda', () => {
+    expect(follow('¿y los gastos?', febIncome)?.params).toEqual({ year: 2026, month: 2, kind: 'expense', currency: null })
+    expect(follow('¿y en CUP?', febIncome)?.params.currency).toBe('CUP')
+    expect(follow('¿y en CUP?', { intent: 'saldo_caja', params: { currency: 'USD' } })).toEqual({
+      intent: 'saldo_caja', params: { currency: 'CUP' },
+    })
+  })
+  it('pasa de lo que me deben a lo que debo', () => {
+    expect(follow('¿y lo que debo?', { intent: 'me_deben', params: {} })).toEqual({ intent: 'debo', params: {} })
+  })
+  it('otro monto para ¿me alcanza?', () => {
+    expect(follow('¿y 500?', { intent: 'me_alcanza', params: { amount: 200, currency: 'USD' } })?.params)
+      .toEqual({ amount: 500, currency: 'USD' })
+  })
+  it('sin intención anterior o sin cambio, sigue a la IA', () => {
+    expect(follow('¿y el mes anterior?', null)).toBeNull()
+    expect(follow('¿y eso por qué?', febIncome)).toBeNull()
+    expect(follow('¿y en febrero?', febIncome)).toBeNull()
   })
 })

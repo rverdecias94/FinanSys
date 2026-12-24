@@ -47,11 +47,42 @@ function localDateKey(d = new Date()) {
 }
 
 /**
+ * Calcula la respuesta de una intención: carga los datos extra si los necesita
+ * (categorías, tasas, Radar) y rellena la plantilla. Si faltan datos de una
+ * intención que los necesita, devuelve el aviso sin IA (fallbackAnswer).
+ */
+export async function resolveIntentAnswer(match, snapshot, ctx = {}) {
+  const [{ INTENTS_WITH_EXTRA_DATA }, { answerIntent, fallbackAnswer }] = await Promise.all([
+    import('@/utils/assistantIntents'),
+    import('@/utils/assistantAnswers'),
+  ])
+  let extra = null
+  const needsExtra = INTENTS_WITH_EXTRA_DATA.includes(match.intent)
+  if (needsExtra) {
+    try {
+      const { loadIntentData } = await import('@/services/assistantData')
+      extra = await loadIntentData(match, ctx)
+    } catch (err) {
+      console.warn('No se pudieron cargar los datos del asistente:', err?.message)
+    }
+  }
+  const answer = answerIntent(match, snapshot, { extra })
+  if (answer) return answer
+  return needsExtra || ctx.useFallback ? fallbackAnswer(match) : null
+}
+
+function withIntent(answer, match, flags) {
+  // Una pregunta de aclaración no deja intención para seguimientos.
+  if (answer.clarify) return { ...answer, ...flags }
+  return { ...answer, ...flags, intent: match.intent, params: match.params }
+}
+
+/**
  * Pide a la IA solo la intención y sus parámetros, y responde con plantillas.
  * Devuelve null para que la pregunta siga a ask_business (IA no disponible,
  * función sin desplegar, intención 'otra' o que no encaja con la frase).
  */
-export async function answerWithParsedIntent({ question, businessId, snapshot }) {
+export async function answerWithParsedIntent({ question, businessId, snapshot, lastIntent, ctx = {} }) {
   let data
   try {
     const res = await supabase.functions.invoke('ai-tools', {
@@ -60,6 +91,7 @@ export async function answerWithParsedIntent({ question, businessId, snapshot })
         businessId: businessId || null,
         question,
         today: localDateKey(),
+        last_intent: lastIntent?.intent ? { intent: lastIntent.intent, params: lastIntent.params || {} } : null,
       },
     })
     if (res.error || res.data?.error) return null
@@ -69,20 +101,19 @@ export async function answerWithParsedIntent({ question, businessId, snapshot })
   }
   if (!data || data.intent === 'otra') return null
 
-  const [{ validateIntent, intentFitsQuestion }, { answerIntent, fallbackAnswer }] = await Promise.all([
-    import('@/utils/assistantIntents'),
-    import('@/utils/assistantAnswers'),
-  ])
+  const { validateIntent, intentFitsQuestion } = await import('@/utils/assistantIntents')
   const match = validateIntent(data)
   if (!match || !intentFitsQuestion(match, question)) return null
 
-  const answer = answerIntent(match, snapshot) || fallbackAnswer(match)
+  const answer = await resolveIntentAnswer(match, snapshot, { ...ctx, businessId, useFallback: true })
   if (!answer?.answer) return null
-  return { ...answer, local: false, interpreted: true, intent: match.intent, quota: data.quota }
+  return withIntent(answer, match, { local: false, interpreted: true, quota: data.quota })
 }
 
 /** Pregunta al asistente de negocio (snapshot del cliente + respuesta grounded). */
-export async function askBusinessQuestion({ question, businessId, userId, history }) {
+export async function askBusinessQuestion({
+  question, businessId, userId, history, lastIntent = null, baseCurrency = null, isElite = false,
+}) {
   const trimmed = String(question || '').trim()
   if (!trimmed) throw new Error('Escribe una pregunta')
 
@@ -99,16 +130,14 @@ export async function askBusinessQuestion({ question, businessId, userId, histor
 
   // Fase 1 del chat híbrido: las preguntas frecuentes se responden aquí, sin IA
   // y sin gastar cupo. Si el detector duda o falta el dato, sigue a la IA.
+  const ctx = { userId: userId || null, businessId: businessId || null, baseCurrency, isElite }
   if (snapshotPayload?.snapshot) {
     try {
-      const [{ detectIntent }, { answerIntent }] = await Promise.all([
-        import('@/utils/assistantIntents'),
-        import('@/utils/assistantAnswers'),
-      ])
-      const match = detectIntent(trimmed)
-      const local = match ? answerIntent(match, snapshotPayload.snapshot) : null
+      const { detectIntent } = await import('@/utils/assistantIntents')
+      const match = detectIntent(trimmed, { lastIntent })
+      const local = match ? await resolveIntentAnswer(match, snapshotPayload.snapshot, ctx) : null
       if (local?.answer) {
-        return { ...local, local: true, intent: match.intent }
+        return withIntent(local, match, { local: true })
       }
     } catch (err) {
       console.warn('Respuesta local del asistente falló; se usa la IA:', err?.message)
@@ -121,6 +150,8 @@ export async function askBusinessQuestion({ question, businessId, userId, histor
         question: trimmed,
         businessId,
         snapshot: snapshotPayload.snapshot,
+        lastIntent,
+        ctx,
       })
       if (parsed) return parsed
     }

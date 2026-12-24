@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { useCurrency } from '@/context/CurrencyContext'
+import { useSubscription } from '@/context/SubscriptionContext'
 import { getDashboardStats, getAgingReport } from '@/services/finanzas'
 import { askBusinessQuestion } from '@/services/aiTools'
 import {
@@ -94,6 +95,8 @@ export function BusinessAssistant({ onQuotaChange }) {
     () => businessCurrencies?.find((c) => c.is_default)?.code || businessCurrencies?.[0]?.code || 'USD',
     [businessCurrencies]
   )
+  const { subscription } = useSubscription()
+  const isElite = subscription?.plan_id === 'ultra'
 
   const statsQuery = useQuery({
     queryKey: ['dashboard-stats', userId, businessId],
@@ -312,13 +315,20 @@ export function BusinessAssistant({ onQuotaChange }) {
         .slice(0, -1)
         .slice(-6)
         .map((m) => ({ role: m.role === 'user' ? 'user' : 'assistant', text: String(m.text) }))
-      const data = await askBusinessQuestion({ question, businessId, userId, history })
+      // Última intención respondida, para seguimientos ("¿y el mes anterior?")
+      const lastWithIntent = [...baseMessages].reverse().find((m) => m.role === 'assistant' && m.intent)
+      const lastIntent = lastWithIntent ? { intent: lastWithIntent.intent, params: lastWithIntent.params || {} } : null
+      const data = await askBusinessQuestion({
+        question, businessId, userId, history, lastIntent, baseCurrency, isElite,
+      })
       const assistantMsg = {
         id: crypto.randomUUID(),
         role: 'assistant',
         text: data?.answer || 'No obtuve respuesta.',
         sources: data?.sources || [],
         nextStep: data?.next_step || null,
+        ...(data?.intent ? { intent: data.intent, params: data.params || {} } : {}),
+        ...(Array.isArray(data?.choices) && data.choices.length ? { choices: data.choices } : {}),
       }
       const withAnswer = [...baseMessages, assistantMsg]
       setMessages(withAnswer)
@@ -514,6 +524,16 @@ export function BusinessAssistant({ onQuotaChange }) {
                   {m.nextStep && (
                     <p className="mt-1 text-[11px] text-muted-foreground">Siguiente paso: {m.nextStep}</p>
                   )}
+                  {m.choices?.length > 0 && idx === messages.length - 1 && (
+                    <div className="mt-2">
+                      <ExampleChips
+                        label="Elige una opción"
+                        examples={m.choices.map((c, i) => ({ id: `${m.id}-${i}`, label: c.label, question: c.question }))}
+                        disabled={loading}
+                        onSelect={(ex) => send(ex.question)}
+                      />
+                    </div>
+                  )}
                   {m.error && retryQ && (
                     <Button
                       type="button"
@@ -577,7 +597,7 @@ export function BusinessAssistant({ onQuotaChange }) {
           </div>
           <p className="text-xs text-muted-foreground flex items-start gap-1.5">
             <Sparkles className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-            Cada pregunta gasta 1 consulta de tu cupo mensual del Copiloto. Puedes borrar conversaciones desde Historial.
+            Las preguntas frecuentes (caja, gastos del mes, lo que te deben, stock…) no gastan cupo. Las demás gastan 1 consulta de tu cupo mensual del Copiloto. Puedes borrar conversaciones desde Historial.
           </p>
         </CardContent>
       </Card>

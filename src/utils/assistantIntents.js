@@ -14,7 +14,17 @@ export const ASSISTANT_INTENTS = [
   'stock_bajo',
   'actividad_reciente',
   'me_alcanza',
+  // Fase 3
+  'comparar_meses',
+  'gastos_por_categoria',
+  'convertir',
+  'margen',
+  'cobro_cxc',
+  'proyeccion_caja',
 ]
+
+/** Intenciones que necesitan datos además del snapshot (ver services/assistantData.js). */
+export const INTENTS_WITH_EXTRA_DATA = ['gastos_por_categoria', 'convertir', 'proyeccion_caja']
 
 export const KNOWN_CURRENCIES = ['USD', 'CUP', 'MLC', 'EUR', 'MXN', 'CAD']
 
@@ -117,6 +127,23 @@ export function parseCurrency(norm) {
   return { code: found[0].code }
 }
 
+/** Monedas mencionadas en orden de aparición, sin repetir. */
+export function parseCurrencies(norm) {
+  const found = []
+  for (const code of KNOWN_CURRENCIES) {
+    const re = new RegExp(`\\b${code.toLowerCase()}\\b`, 'g')
+    let m
+    while ((m = re.exec(norm)) !== null) found.push({ code, idx: m.index })
+  }
+  for (const [word, code] of Object.entries(CURRENCY_WORDS)) {
+    const re = new RegExp(`\\b${word}\\b`, 'g')
+    let m
+    while ((m = re.exec(norm)) !== null) found.push({ code, idx: m.index })
+  }
+  found.sort((a, b) => a.idx - b.idx)
+  return [...new Set(found.map((f) => f.code))]
+}
+
 function monthsMentioned(norm) {
   const list = []
   MONTH_NAMES.forEach((name, i) => {
@@ -157,6 +184,40 @@ export function parsePeriod(norm, now = new Date()) {
   return { year, month }
 }
 
+/**
+ * Todos los periodos mensuales de la frase, en orden (para comparar meses).
+ * "marzo de 2025", "febrero", "este mes", "el mes pasado".
+ */
+export function parsePeriodsList(norm, now = new Date()) {
+  const curYear = now.getFullYear()
+  const curMonth = now.getMonth() + 1
+  const names = [...MONTH_NAMES, 'setiembre']
+  const re = new RegExp(
+    `\\b(?:(${names.join('|')})(?:\\s+(?:de|del)\\s+(?:ano\\s+)?((?:19|20)\\d{2}|ano pasado))?|(este mes|mes actual)|(mes pasado|mes anterior))\\b`,
+    'g',
+  )
+  const out = []
+  let m
+  while ((m = re.exec(norm)) !== null) {
+    if (m[3]) out.push({ year: curYear, month: curMonth })
+    else if (m[4]) out.push(curMonth === 1 ? { year: curYear - 1, month: 12 } : { year: curYear, month: curMonth - 1 })
+    else {
+      const month = m[1] === 'setiembre' ? 9 : MONTH_NAMES.indexOf(m[1]) + 1
+      let year
+      if (m[2] === 'ano pasado') year = curYear - 1
+      else if (m[2]) year = Number(m[2])
+      else year = month > curMonth ? curYear - 1 : curYear
+      out.push({ year, month })
+    }
+  }
+  return out
+}
+
+function daysUntilMonthEnd(now) {
+  const end = new Date(now.getFullYear(), now.getMonth() + 1, 0)
+  return Math.max(1, end.getDate() - now.getDate())
+}
+
 /** true si tras "en/de/por/para" aparece algo que este detector no sabe filtrar. */
 function hasUnknownQualifier(norm) {
   const re = /\b(?:en|de|por|para)\s+([a-z0-9]+)/g
@@ -177,8 +238,9 @@ function detectAffordability(norm) {
   const amounts = parseAmounts(norm)
   if (amounts.length !== 1 || amounts[0] <= 0) return null
   const cur = parseCurrency(norm)
-  if (!cur || cur.multiple) return null
-  return { intent: 'me_alcanza', params: { amount: amounts[0], currency: cur.code } }
+  if (cur?.multiple) return null
+  // Sin moneda: la respuesta pregunta en cuál (ver assistantAnswers).
+  return { intent: 'me_alcanza', params: { amount: amounts[0], currency: cur?.code || null } }
 }
 
 function detectLowStock(norm) {
@@ -226,9 +288,22 @@ function detectMonthlyMoves(norm, now) {
   if (parseAmounts(norm).length) return null
   if (hasUnknownQualifier(norm)) return null
   const period = parsePeriod(norm, now)
-  if (!period) return null
   const cur = parseCurrency(norm)
   if (cur?.multiple) return null
+  if (!period) {
+    // Sin mes: se pregunta cuál, salvo que pida un año o un total histórico.
+    if (monthsMentioned(norm).length > 1) return null
+    if (/\b(ano|anos|anual|historico|siempre|semestre|trimestre|total|desde)\b/.test(norm)) return null
+    return {
+      intent: 'movimientos_mes',
+      params: {
+        year: null,
+        month: null,
+        kind: income && expense ? 'both' : income ? 'income' : 'expense',
+        currency: cur?.code || null,
+      },
+    }
+  }
   return {
     intent: 'movimientos_mes',
     params: {
@@ -259,19 +334,216 @@ function detectBalance(norm) {
   return { intent: 'saldo_caja', params: { currency: cur?.code || null } }
 }
 
+// ── Fase 3: nuevas intenciones ──────────────────────────────────────────────
+
+const NUM = '(\\d{1,3}(?:[.,]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?)'
+
+function detectConvert(norm) {
+  if (!/\b(conviert\w*|convertir|pasa|pasar|pasame|cambia|cambiar|equivale\w*|cuanto (es|son|serian|seria|salen|sale))\b/.test(norm)) return null
+  const amounts = parseAmounts(norm)
+  if (amounts.length !== 1 || amounts[0] <= 0) return null
+  const codes = parseCurrencies(norm)
+  if (codes.length !== 2) return null
+  return { intent: 'convertir', params: { amount: amounts[0], from: codes[0], to: codes[1] } }
+}
+
+function firstNumberAfter(norm, words) {
+  const re = new RegExp(`\\b(?:${words})\\s+(?:a|en|de|por)?\\s*${NUM}`)
+  const m = norm.match(re)
+  return m ? parseNumber(m[1]) : null
+}
+
+function detectMargin(norm) {
+  if (!/\b(margen|cuanto (gano|ganaria|le gano|le saco)|ganancia por (unidad|pieza))\b/.test(norm)) return null
+  const cost = firstNumberAfter(norm, 'compro|compre|cuesta|costo|me cuesta|me costo|lo pago|pago|compra')
+  const price = firstNumberAfter(norm, 'vendo|vendi|venta|vender|vendemos|precio de venta|lo vendo|precio')
+  if (cost == null || price == null || cost <= 0 || price <= 0) return null
+  const qtyMatch = norm.match(new RegExp(`${NUM}\\s+(?:unidades|unidad|uds|piezas|productos|cajas)\\b`))
+  const quantity = qtyMatch ? parseNumber(qtyMatch[1]) : 1
+  const cur = parseCurrency(norm)
+  if (cur?.multiple) return null
+  return { intent: 'margen', params: { cost, price, quantity: quantity || 1, currency: cur?.code || null } }
+}
+
+function detectCollectionScenario(norm) {
+  if (!/\bcobr\w*\b/.test(norm)) return null
+  if (!/\b(vencid\w*|me deben|por cobrar|deuda\w*|pendiente\w*)\b/.test(norm)) return null
+  const pm = norm.match(/(\d+(?:[.,]\d+)?)\s*(?:%|por ?ciento)/)
+  if (!pm) return null
+  const percent = parseNumber(pm[1])
+  if (percent == null || percent <= 0 || percent > 100) return null
+  const cur = parseCurrency(norm)
+  if (cur?.multiple) return null
+  return { intent: 'cobro_cxc', params: { percent, currency: cur?.code || null } }
+}
+
+function detectProjection(norm, now) {
+  if (!/\b(proyecci\w*|proyect\w*|radar|voy a tener|vamos a tener|tendre|tendremos|me va a quedar|quedara|me quedo sin|nos quedamos sin|va a alcanzar|alcanzara|fin de mes)\b/.test(norm)) return null
+  if (/\b(si|supon\w*|que pasa)\b/.test(norm)) return null
+  if (/\b(stock|producto\w*|inventario|almacen|cliente\w*)\b/.test(norm)) return null
+  const withoutDays = norm.replace(/\b\d+\s*(dias|semanas|meses)\b/g, ' ')
+  if (parseAmounts(withoutDays).length) return null
+  let days = null
+  const dm = norm.match(/\b(\d+)\s*dias\b/)
+  const wm = norm.match(/\b(\d+)\s*semanas\b/)
+  if (dm) days = Number(dm[1])
+  else if (wm) days = Number(wm[1]) * 7
+  else if (/\bfin de mes\b/.test(norm)) days = daysUntilMonthEnd(now)
+  else if (/\b(proxim\w* mes|un mes|este mes)\b/.test(norm)) days = 30
+  else if (/\b(proxim\w* semana|una semana|esta semana)\b/.test(norm)) days = 7
+  const cur = parseCurrency(norm)
+  if (cur?.multiple) return null
+  return { intent: 'proyeccion_caja', params: { days, currency: cur?.code || null } }
+}
+
+const COMPARE_GUARD_RE =
+  /\b(categor\w*|cliente\w*|proveedor\w*|producto\w*|hoy|ayer|semana\w*|dia|dias|ganancia\w*|utilidad\w*|beneficio\w*|neto|por que|porque|alquiler|servicios|transporte|alimentacion|tecnologia|marketing|nomina|impuestos|mantenimiento|suministros|seguros)\b/
+
+function detectCompareMonths(norm, now) {
+  if (!/\b(compar\w*|vs|versus|frente a|contra|diferencia)\b/.test(norm) && !/\b(mas|menos)\b.*\bque\b/.test(norm)) return null
+  if (COMPARE_GUARD_RE.test(norm)) return null
+  if (parseAmounts(norm).length) return null
+  const periods = parsePeriodsList(norm, now)
+  if (periods.length !== 2) return null
+  const [a, b] = periods
+  if (a.year === b.year && a.month === b.month) return null
+  const income = /\b(factur\w*|ingres\w*|vend\w*|ventas?|cobre|entro|entraron)\b/.test(norm)
+  const expense = /\b(gast\w*|egres\w*|pague|salio|salieron)\b/.test(norm)
+  const cur = parseCurrency(norm)
+  if (cur?.multiple) return null
+  return {
+    intent: 'comparar_meses',
+    params: { a, b, kind: income && !expense ? 'income' : expense && !income ? 'expense' : 'both', currency: cur?.code || null },
+  }
+}
+
+function detectByCategory(norm, now) {
+  const trigger =
+    /\b(por categoria|categorias|que categoria|en que (gaste|gastamos|se me fue|se nos fue|se fue|se va)|donde (gaste|se fue|se me fue)|en que se (me )?va el dinero)\b/.test(norm)
+  if (!trigger) return null
+  if (parseAmounts(norm).length) return null
+  if (/\b(cliente\w*|proveedor\w*|producto\w*|compar\w*|hoy|ayer|semana\w*)\b/.test(norm)) return null
+  const months = parsePeriodsList(norm, now)
+  if (months.length > 1) return null
+  const period = months[0] || { year: now.getFullYear(), month: now.getMonth() + 1 }
+  const income = /\b(factur\w*|ingres\w*|vend\w*|ventas?|entro|entraron)\b/.test(norm)
+  const expense = /\b(gast\w*|egres\w*|se (me |nos )?fue|se va|dinero)\b/.test(norm)
+  const kind = income && !expense ? 'income' : 'expense'
+  return { intent: 'gastos_por_categoria', params: { year: period.year, month: period.month, kind } }
+}
+
+// ── Seguimientos ("¿y el mes anterior?", "¿y en CUP?") ───────────────────────
+
+const FOLLOWABLE = new Set([
+  'saldo_caja', 'movimientos_mes', 'gastos_por_categoria', 'me_deben', 'debo',
+  'me_alcanza', 'cobro_cxc', 'proyeccion_caja', 'comparar_meses',
+])
+
+function shiftMonth({ year, month }, delta) {
+  const d = new Date(year, month - 1 + delta, 1)
+  return { year: d.getFullYear(), month: d.getMonth() + 1 }
+}
+
+/**
+ * Completa una pregunta corta usando la intención anterior.
+ * @param {string} text
+ * @param {{ intent: string, params: object } | null} last
+ */
+export function detectFollowUp(text, last, opts = {}) {
+  if (!last || !FOLLOWABLE.has(last.intent)) return null
+  const now = opts.now || new Date()
+  const norm = normalizeText(text)
+  if (!norm) return null
+  const words = norm.split(' ')
+  if (!(words[0] === 'y' || words[0] === 'e' || words.length <= 5)) return null
+  if (OPEN_QUESTION_RE.test(norm)) return null
+
+  const params = { ...(last.params || {}) }
+  let intent = last.intent
+  let changed = false
+
+  // Cambio entre lo que me deben y lo que debo
+  if (intent === 'me_deben' && /\b(debo|debemos|por pagar|proveedores)\b/.test(norm)) {
+    return { intent: 'debo', params: {} }
+  }
+  if (intent === 'debo' && /\b(me deben|nos deben|por cobrar|clientes)\b/.test(norm)) {
+    return { intent: 'me_deben', params: {} }
+  }
+
+  // Periodo
+  if (['movimientos_mes', 'gastos_por_categoria'].includes(intent) && params.year && params.month) {
+    if (/\b(mes anterior|mes pasado|el anterior)\b/.test(norm)) {
+      Object.assign(params, shiftMonth(params, -1)); changed = true
+    } else if (/\b(mes siguiente|mes despues|el siguiente)\b/.test(norm)) {
+      Object.assign(params, shiftMonth(params, 1)); changed = true
+    } else {
+      const periods = parsePeriodsList(norm, now)
+      if (periods.length === 1 && (periods[0].year !== params.year || periods[0].month !== params.month)) {
+        Object.assign(params, periods[0]); changed = true
+      }
+    }
+  }
+  if (intent === 'proyeccion_caja') {
+    const dm = norm.match(/\b(\d+)\s*dias\b/)
+    if (dm) { params.days = Number(dm[1]); changed = true }
+  }
+
+  // Tipo (ingresos / gastos)
+  if (['movimientos_mes', 'comparar_meses', 'gastos_por_categoria'].includes(intent)) {
+    const income = /\b(ingres\w*|factur\w*|ventas?|vendi\w*|entradas?)\b/.test(norm)
+    const expense = /\b(gast\w*|egres\w*|salidas?)\b/.test(norm)
+    if (income !== expense) {
+      const kind = income ? 'income' : 'expense'
+      if (params.kind !== kind) { params.kind = kind; changed = true }
+    } else if (income && expense && intent !== 'gastos_por_categoria') {
+      if (params.kind !== 'both') { params.kind = 'both'; changed = true }
+    }
+  }
+
+  // Moneda
+  if (['saldo_caja', 'movimientos_mes', 'me_alcanza', 'cobro_cxc', 'comparar_meses', 'proyeccion_caja'].includes(intent)) {
+    const codes = parseCurrencies(norm)
+    if (codes.length === 1 && params.currency !== codes[0]) { params.currency = codes[0]; changed = true }
+  }
+
+  // Otro monto para "¿me alcanza?" ("¿y 500?")
+  if (intent === 'me_alcanza') {
+    const amounts = parseAmounts(norm)
+    if (amounts.length === 1 && amounts[0] > 0 && amounts[0] !== params.amount) { params.amount = amounts[0]; changed = true }
+  }
+
+  return changed ? { intent, params } : null
+}
+
 /**
  * @param {string} text pregunta del usuario
- * @param {{ now?: Date }} [opts]
+ * @param {{ now?: Date, lastIntent?: { intent: string, params: object } }} [opts]
  * @returns {{ intent: string, params: object } | null}
  */
 export function detectIntent(text, opts = {}) {
   const now = opts.now || new Date()
   const norm = normalizeText(text)
   if (!norm || norm.length > 160) return null
+
+  // Calculadoras: frases con números concretos (pueden llevar "si…").
+  const calculators = [
+    detectAffordability(norm),
+    detectConvert(norm),
+    detectMargin(norm),
+    detectCollectionScenario(norm),
+  ].filter(Boolean)
+  if (calculators.length === 1) return calculators[0]
+  if (calculators.length > 1) return null
+
+  const projection = detectProjection(norm, now)
+  if (projection) return projection
+
   if (OPEN_QUESTION_RE.test(norm)) return null
 
-  const affordability = detectAffordability(norm)
-  if (affordability) return affordability
+  const compare = detectCompareMonths(norm, now)
+  if (compare) return compare
+  const byCategory = detectByCategory(norm, now)
+  if (byCategory) return byCategory
 
   const matches = [
     detectLowStock(norm),
@@ -283,8 +555,13 @@ export function detectIntent(text, opts = {}) {
   ].filter(Boolean)
 
   // Dos intenciones a la vez ("¿cuánto tengo y cuánto me deben?") → mejor la IA.
-  if (matches.length !== 1) return null
+  if (matches.length > 1) return null
+  if (matches.length === 0) return opts.lastIntent ? detectFollowUp(text, opts.lastIntent, { now }) : null
   const [match] = matches
+  if (match.intent === 'movimientos_mes' && match.params.year == null && opts.lastIntent) {
+    const follow = detectFollowUp(text, opts.lastIntent, { now })
+    if (follow) return follow
+  }
   if (match.intent !== 'saldo_caja' && hasBalanceTrigger(norm) &&
     ['me_deben', 'debo', 'movimientos_mes'].includes(match.intent)) return null
   return match
@@ -330,15 +607,64 @@ export function validateIntent(raw) {
     }
     case 'me_alcanza': {
       const amount = Number(p.amount)
-      const currency = validCurrency(p.currency)
-      if (!Number.isFinite(amount) || amount <= 0 || !currency) return null
-      return { intent, params: { amount, currency } }
+      if (!Number.isFinite(amount) || amount <= 0) return null
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return { intent, params: { amount, currency: p.currency != null ? validCurrency(p.currency) : null } }
     }
     case 'actividad_reciente':
       return { intent, params: { onlyToday: p.onlyToday === true } }
+    case 'comparar_meses': {
+      const a = validPeriod(p.a)
+      const b = validPeriod(p.b)
+      if (!a || !b || (a.year === b.year && a.month === b.month)) return null
+      const kind = PARAM_KINDS.has(p.kind) ? p.kind : 'both'
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return { intent, params: { a, b, kind, currency: p.currency != null ? validCurrency(p.currency) : null } }
+    }
+    case 'gastos_por_categoria': {
+      const period = validPeriod(p)
+      if (!period) return null
+      return { intent, params: { ...period, kind: p.kind === 'income' ? 'income' : 'expense' } }
+    }
+    case 'convertir': {
+      const amount = Number(p.amount)
+      const from = validCurrency(p.from)
+      const to = validCurrency(p.to)
+      if (!Number.isFinite(amount) || amount <= 0 || !from || !to || from === to) return null
+      return { intent, params: { amount, from, to } }
+    }
+    case 'margen': {
+      const cost = Number(p.cost)
+      const price = Number(p.price)
+      const quantity = p.quantity == null ? 1 : Number(p.quantity)
+      if (!(cost > 0) || !(price > 0) || !(quantity > 0)) return null
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return { intent, params: { cost, price, quantity, currency: p.currency != null ? validCurrency(p.currency) : null } }
+    }
+    case 'cobro_cxc': {
+      const percent = Number(p.percent)
+      if (!(percent > 0) || percent > 100) return null
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return { intent, params: { percent, currency: p.currency != null ? validCurrency(p.currency) : null } }
+    }
+    case 'proyeccion_caja': {
+      const days = p.days == null ? null : Number(p.days)
+      if (days != null && (!Number.isInteger(days) || days < 1 || days > 365)) return null
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return { intent, params: { days, currency: p.currency != null ? validCurrency(p.currency) : null } }
+    }
     default:
       return { intent, params: {} }
   }
+}
+
+function validPeriod(p) {
+  if (!p || typeof p !== 'object') return null
+  const year = Number(p.year)
+  const month = Number(p.month)
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) return null
+  if (!Number.isInteger(month) || month < 1 || month > 12) return null
+  return { year, month }
 }
 
 /**
@@ -349,7 +675,8 @@ export function validateIntent(raw) {
 export function intentFitsQuestion(match, text) {
   if (!match) return false
   const norm = normalizeText(text)
-  if (OPEN_QUESTION_RE.test(norm)) return false
+  const calculator = ['me_alcanza', 'convertir', 'margen', 'cobro_cxc'].includes(match.intent)
+  if (!calculator && match.intent !== 'proyeccion_caja' && OPEN_QUESTION_RE.test(norm)) return false
   switch (match.intent) {
     case 'movimientos_mes':
       return !MOVES_GUARD_RE.test(norm) && !hasUnknownQualifier(norm) && parseAmounts(norm).length === 0
@@ -365,6 +692,17 @@ export function intentFitsQuestion(match, text) {
       return !/\bquien\b/.test(norm)
     case 'me_alcanza':
       return parseAmounts(norm).length <= 1
+    case 'comparar_meses':
+      return !COMPARE_GUARD_RE.test(norm)
+    case 'gastos_por_categoria':
+      return !/\b(cliente\w*|proveedor\w*|producto\w*|compar\w*|hoy|ayer|semana\w*)\b/.test(norm)
+    case 'convertir':
+      return parseAmounts(norm).length <= 1
+    case 'margen':
+    case 'cobro_cxc':
+      return true
+    case 'proyeccion_caja':
+      return !/\b(si|supon\w*|que pasa|stock|producto\w*|cliente\w*)\b/.test(norm)
     default:
       return false
   }
