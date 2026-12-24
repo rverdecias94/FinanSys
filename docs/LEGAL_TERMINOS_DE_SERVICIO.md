@@ -1,6 +1,6 @@
 # TÉRMINOS DE SERVICIO — GESTIA
 
-**Última actualización: 24 de junio de 2026**
+**Última actualización: 24 de diciembre de 2026**
 
 > *Nota: este documento fue redactado a partir del funcionamiento real de la aplicación (verificado en el código). No constituye asesoría jurídica; antes de publicarlo conviene que lo revise un profesional legal de tu país. La fuente viva de estos datos (responsable, correo, ciudad y fecha) es `src/config/legal.js`.*
 
@@ -26,7 +26,7 @@ El Servicio incluye, entre otras, las siguientes funcionalidades:
 - **Reportes:** flujo de efectivo, antigüedad de saldos, posición financiera y otros informes, con exportación a PDF, Excel y Word.
 - **Configuración:** datos del negocio, monedas, equipo de trabajo y roles/permisos.
 - **Auditoría:** registro de las acciones realizadas en la cuenta (qué se hizo, quién y cuándo). Acceso en Plan Premium (y superiores).
-- **Copiloto (planes Negocio y Élite, con cupos mensuales distintos):** asistente sobre un resumen de tus datos, importación de comprobantes (OCR en tu dispositivo) y escenarios. Al usarlo, parte del contenido de esa acción se envía a un proveedor de IA externo (ver Política de Privacidad).
+- **Copiloto (planes Negocio y Élite, con cupos mensuales distintos):** asistente que responde con cifras calculadas en GESTIA a partir de tus datos, importación de comprobantes (OCR en tu dispositivo) y escenarios. Al usarlo, el texto de tu pregunta (cuando el asistente no la reconoce por sí mismo) o el texto del comprobante se envía a un proveedor de IA externo; los datos de tu negocio no se le envían (ver Política de Privacidad).
 - **Planes Inicial, Negocio y Élite** con distintos límites y funciones.
 
 Podemos modificar, añadir, suspender o discontinuar funciones del Servicio en cualquier momento. Cuando un cambio sea relevante, procuraremos avisarte con antelación razonable.
@@ -129,7 +129,7 @@ El software, la marca "GESTIA", el diseño, la interfaz y el resto de elementos 
 
 ## 11. La herramienta no sustituye la asesoría profesional
 
-GESTIA es una **herramienta de apoyo** a la gestión y el registro de la información de tu negocio. **No constituye asesoría contable, fiscal, financiera ni legal.** Los cálculos, reportes, indicadores y las respuestas del Copiloto son orientativos y dependen de la información que tú introduces y del resumen disponible en ese momento. Eres responsable de verificar tu información, de tus declaraciones y obligaciones fiscales, y de consultar a un profesional cualificado cuando lo necesites.
+GESTIA es una **herramienta de apoyo** a la gestión y el registro de la información de tu negocio. **No constituye asesoría contable, fiscal, financiera ni legal.** Los cálculos, reportes, indicadores y las respuestas del Copiloto son orientativos y dependen de la información que tú introduces y de los datos disponibles en ese momento. Eres responsable de verificar tu información, de tus declaraciones y obligaciones fiscales, y de consultar a un profesional cualificado cuando lo necesites.
 
 ---
 

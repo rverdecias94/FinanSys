@@ -1,6 +1,6 @@
 # POLÍTICA DE PRIVACIDAD — GESTIA
 
-**Última actualización: 24 de junio de 2026**
+**Última actualización: 24 de diciembre de 2026**
 
 > *Nota: este documento describe el tratamiento real de datos de la aplicación (verificado en el código). No constituye asesoría jurídica; conviene que lo revise un profesional legal de tu país antes de publicarlo. La fuente viva de estos datos (responsable, correo y fecha) es `src/config/legal.js`.*
 

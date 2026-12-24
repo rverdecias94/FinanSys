@@ -53,9 +53,10 @@ export default function Terminos() {
         </li>
         <li>
           <strong>Copiloto (planes Negocio y Élite, con cupos mensuales distintos):</strong> asistente
-          sobre un resumen de tus datos del negocio, importación de comprobantes (OCR en tu
-          dispositivo) y escenarios de cálculo. Al usarlo, aceptas que parte del contenido de esa acción se envíe a un proveedor de IA
-          externo, según la{' '}
+          que responde con cifras calculadas en {LEGAL.producto} a partir de tus datos, importación de
+          comprobantes (OCR en tu dispositivo) y escenarios de cálculo. Al usarlo, aceptas que el texto
+          de tu pregunta (cuando el asistente no la reconoce por sí mismo) o el texto del comprobante se
+          envíe a un proveedor de IA externo; los datos de tu negocio no se le envían, según la{' '}
           <Link to="/privacidad" className="underline underline-offset-2">
             Política de Privacidad
           </Link>
@@ -239,9 +240,8 @@ export default function Terminos() {
         9.2. <strong>Licencia limitada.</strong> Nos otorgas una licencia limitada para alojar,
         almacenar y procesar tu información con el <strong>único fin de operar y prestarte el
         Servicio</strong> (incluido mostrarla, generar reportes, realizar copias de seguridad
-        técnicas y, si usas el Copiloto, enviar a un proveedor de IA el contenido puntual de
-        esa acción junto con un resumen acotado necesario para responderte, según la Política de
-        Privacidad).
+        técnicas y, si usas el Copiloto, enviar a un proveedor de IA solo el texto de tu pregunta o
+        del comprobante, sin los datos de tu negocio, según la Política de Privacidad).
       </p>
       <p>
         9.3. <strong>Datos de terceros.</strong> Si introduces datos personales de terceros (por
@@ -320,7 +320,7 @@ export default function Terminos() {
         {LEGAL.producto} es una <strong>herramienta de apoyo</strong> a la gestión y el registro de la
         información de tu negocio. <strong>No constituye asesoría contable, fiscal, financiera ni
         legal.</strong> Los cálculos, reportes, indicadores y las respuestas del Copiloto son
-        orientativos y dependen de la información que tú introduces y del resumen disponible en ese
+        orientativos y dependen de la información que tú introduces y de los datos disponibles en ese
         momento. Eres responsable de verificar tu información, de tus declaraciones y obligaciones
         fiscales, y de consultar a un profesional cualificado cuando lo necesites.
       </p>
