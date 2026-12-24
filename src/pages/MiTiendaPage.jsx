@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useLocation, useSearchParams } from 'react-router-dom'
 import {
-  Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, ExternalLink, Image, Loader2, MessageCircle,
+  Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, ExternalLink, Image, Link2, Loader2, MessageCircle,
   Package, Plus, Rocket, Search, Settings, ShoppingBag, Store, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -25,6 +25,7 @@ import {
   PreparedCounterEditor, PreparedEditButton, PreparedProductDialog,
 } from '@/components/tienda/PreparedProducts'
 import { isSetupPending, resolveStoreTab } from '@/utils/storeTabs'
+import { orderTrackingUrl } from '@/utils/myOrders'
 import { useStoreSettingsForm, usePublishStore } from '@/components/tienda/useStoreSettingsForm'
 import StoreSettingsTab from '@/components/tienda/StoreSettingsTab'
 import StoreSetupWizard from '@/components/tienda/StoreSetupWizard'
@@ -80,13 +81,14 @@ function orderTimeAgo(iso) {
 
 // Enlace de WhatsApp al cliente, solo si su contacto parece un teléfono.
 // Asume prefijo Cuba (53) cuando el número local no trae código de país.
-function orderWhatsappUrl(order) {
+function orderWhatsappUrl(order, trackingUrl = null) {
   const raw = String(order.customer_contact || '')
   if (raw.includes('@')) return null
   let digits = raw.replace(/\D/g, '')
   if (digits.length < 8 || digits.length > 15) return null
   if (digits.length === 8) digits = `53${digits}`
   const body = `Hola ${order.customer_name || ''}, te escribo por tu pedido #${order.order_number ?? ''} en la tienda.`
+    + (trackingUrl ? `\nPuedes ver cómo va aquí: ${trackingUrl}` : '')
   return `https://wa.me/${digits}?text=${encodeURIComponent(body.trim())}`
 }
 
@@ -108,10 +110,21 @@ function EliteUpsell() {
   )
 }
 
-function StoreOrders({ businessId }) {
+function StoreOrders({ businessId, slug = null }) {
   const location = useLocation()
   const queryClient = useQueryClient()
   const ordersKey = ['store-orders', businessId]
+
+  // Enlace público de seguimiento (sin cuenta) para mandarle al comprador.
+  const trackingUrlFor = (order) => (slug ? orderTrackingUrl(window.location.origin, slug, order.tracking_token) : null)
+  const copyTrackingLink = async (order) => {
+    try {
+      await navigator.clipboard.writeText(trackingUrlFor(order))
+      notify.success('Enlace de seguimiento copiado')
+    } catch {
+      notify.error('No se pudo copiar el enlace')
+    }
+  }
 
   const ordersQuery = useQuery({
     queryKey: ordersKey,
@@ -456,14 +469,23 @@ function StoreOrders({ businessId }) {
                     )}
 
                     {/* Contacto: ancho completo en teléfono; en tablet/desktop se ajusta al contenido y va a la derecha. */}
-                    {orderWhatsappUrl(order) && (
-                      <div className="flex sm:justify-end">
-                        <Button variant="outline" className="w-full gap-2 px-5 text-sm sm:w-auto sm:px-6" asChild>
-                          <a href={orderWhatsappUrl(order)} target="_blank" rel="noreferrer">
-                            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                            Escribir al cliente por WhatsApp
-                          </a>
-                        </Button>
+                    {(orderWhatsappUrl(order) || trackingUrlFor(order)) && (
+                      <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+                        {trackingUrlFor(order) && (
+                          <Button variant="outline" className="w-full gap-2 px-5 text-sm sm:w-auto sm:px-6"
+                            onClick={() => copyTrackingLink(order)}>
+                            <Link2 className="h-4 w-4" aria-hidden="true" />
+                            Copiar enlace de seguimiento
+                          </Button>
+                        )}
+                        {orderWhatsappUrl(order) && (
+                          <Button variant="outline" className="w-full gap-2 px-5 text-sm sm:w-auto sm:px-6" asChild>
+                            <a href={orderWhatsappUrl(order, trackingUrlFor(order))} target="_blank" rel="noreferrer">
+                              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                              Escribir al cliente por WhatsApp
+                            </a>
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -898,7 +920,7 @@ function StoreWorkspace({ businessId, settings, storeUrl, onSaved }) {
       )}
 
       <TabsContent value="orders">
-        <StoreOrders businessId={businessId} />
+        <StoreOrders businessId={businessId} slug={settings?.catalog_slug || null} />
       </TabsContent>
 
       <TabsContent value="products">

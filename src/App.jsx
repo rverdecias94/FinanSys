@@ -50,6 +50,8 @@ const PagoAtrasado = lazyRetry(() => import('@/pages/PagoAtrasado'))
 const Terminos = lazyRetry(() => import('@/pages/Terminos'))
 const Privacidad = lazyRetry(() => import('@/pages/Privacidad'))
 const Tienda = lazyRetry(() => import('@/pages/Tienda'))
+const TiendaPedido = lazyRetry(() => import('@/pages/TiendaPedido'))
+const TiendaMisPedidos = lazyRetry(() => import('@/pages/TiendaPedido').then((m) => ({ default: m.TiendaMisPedidos })))
 const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
 const MostradorPage = lazyRetry(() => import('@/pages/MostradorPage'))
 
@@ -171,6 +173,8 @@ export default function App() {
               <Route path="/reset-password" element={<ResetPassword />} />
               <Route path="/catalogo/:slug" element={<CatalogRedirect />} />
               <Route path="/tienda/:slug" element={<Tienda />} />
+              <Route path="/tienda/:slug/pedido/:token" element={<TiendaPedido />} />
+              <Route path="/tienda/:slug/mis-pedidos" element={<TiendaMisPedidos />} />
               <Route path="/terminos" element={<Terminos />} />
               <Route path="/privacidad" element={<Privacidad />} />
             </Routes>

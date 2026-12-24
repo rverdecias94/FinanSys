@@ -54,6 +54,16 @@ export async function submitStoreOrder({
   return data
 }
 
+/**
+ * Seguimiento público de un pedido del Sitio Web por su código secreto (sin sesión).
+ * Devuelve null si el código no existe. No trae contacto, dirección ni comprobantes.
+ */
+export async function getStoreOrder(token) {
+  const { data, error } = await supabase.rpc('get_store_order', { p_token: token })
+  if (error) throw error
+  return data ?? null
+}
+
 const STORE_SETTINGS_COLUMNS =
   'store_enabled, store_name, store_whatsapp, store_color, store_banner_url, store_tagline, ' +
   'store_address, store_phone, store_email, store_hours, store_instagram, store_facebook, ' +
@@ -383,12 +393,26 @@ function fetchStoreOrders(businessId, columns) {
     .limit(200)
 }
 
+// Seguimiento de pedidos (migración 20270110). Sin la columna, el panel no ofrece el enlace.
+let trackingColumnSupported = null
+const isMissingTrackingColumn = (error) => (
+  (error?.code === '42703' || error?.code === 'PGRST204') && /tracking_token/.test(error?.message || '')
+)
+
 export async function listStoreOrders(businessId) {
+  const baseColumns = () => (trackingColumnSupported === false ? ORDER_COLUMNS : `${ORDER_COLUMNS}, tracking_token`)
   let { data: orders, error } = await fetchStoreOrders(
-    businessId, paymentsColumnSupported === false ? ORDER_COLUMNS : `${ORDER_COLUMNS}, payments`)
+    businessId, paymentsColumnSupported === false ? baseColumns() : `${baseColumns()}, payments`)
+  if (error && trackingColumnSupported !== false && isMissingTrackingColumn(error)) {
+    trackingColumnSupported = false
+    ;({ data: orders, error } = await fetchStoreOrders(
+      businessId, paymentsColumnSupported === false ? baseColumns() : `${baseColumns()}, payments`))
+  } else if (!error && trackingColumnSupported === null) {
+    trackingColumnSupported = true
+  }
   if (error && paymentsColumnSupported !== false && isMissingPaymentsColumn(error)) {
     paymentsColumnSupported = false
-    ;({ data: orders, error } = await fetchStoreOrders(businessId, ORDER_COLUMNS))
+    ;({ data: orders, error } = await fetchStoreOrders(businessId, baseColumns()))
   } else if (!error && paymentsColumnSupported === null) {
     paymentsColumnSupported = true
   }

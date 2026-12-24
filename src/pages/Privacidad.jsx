@@ -205,7 +205,11 @@ export default function Privacidad() {
         <strong>foto del comprobante</strong>: se reduce de tamaño en tu dispositivo, se guarda en
         el almacenamiento de {LEGAL.producto} y queda vinculada a tu pedido, con un enlace no
         adivinable que usa el negocio para verificar el pago. Los datos de cobro del negocio (tarjeta, titular y banco) que ves al pagar son
-        públicos por decisión del negocio. {LEGAL.producto} no procesa el pago ni la entrega. Sobre esos datos, el
+        públicos por decisión del negocio. Cada pedido tiene además un <strong>enlace de
+        seguimiento</strong> no adivinable: muestra el número, el estado, los productos, el total y
+        la forma de entrega, pero no tu contacto, tu dirección ni el comprobante. Quien tenga ese
+        enlace puede ver esos datos del pedido, y tu navegador lo guarda para mostrarte «Mis
+        pedidos» en esa tienda. {LEGAL.producto} no procesa el pago ni la entrega. Sobre esos datos, el
         responsable es el negocio al que compras (ver sección 6); {LEGAL.producto} los aloja y
         procesa por su cuenta.
         {/* TODO-abogado: plazo de conservación de pedidos y canal para que un comprador

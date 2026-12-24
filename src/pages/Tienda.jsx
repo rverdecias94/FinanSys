@@ -4,7 +4,7 @@ import { useParams } from 'react-router-dom'
 import {
   ArrowRight, BadgeCheck, CheckCircle2, Clock, Facebook,
   Image as ImageIcon, Instagram, Mail, MapPin, MessageCircle, Minus, Phone,
-  Copy, CreditCard, Plus, Search, ShoppingBag, Store, Truck, Wallet, X,
+  Copy, CreditCard, PackageSearch, Plus, Search, ShoppingBag, Store, Truck, Wallet, X,
 } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import WeightStepper from '@/components/tienda/WeightStepper'
@@ -25,6 +25,7 @@ import { formatCatalogPrice, summarizeCatalogCart } from '@/utils/publicCatalog'
 import { buildDeliverySummary, cartTotals } from '@/utils/cartDelivery'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
+import { myOrdersPath, orderTrackingPath, orderTrackingUrl, readMyOrders, rememberOrder } from '@/utils/myOrders'
 
 /* ── Helpers ──────────────────────────────────────────────────────────── */
 
@@ -483,6 +484,8 @@ export default function Tienda() {
   const [deliveryMunicipio, setDeliveryMunicipio] = useState('')
   const [deliveryZonaId, setDeliveryZonaId] = useState('')
   const [orderResult, setOrderResult] = useState(null)
+  // «Mis pedidos»: el navegador guarda el código de seguimiento de cada pedido (sin cuentas).
+  const [hasMyOrders, setHasMyOrders] = useState(() => readMyOrders(slug).length > 0)
   // Cobro por moneda del carrito (F3b): método y comprobante de cada una.
   const [payMethods, setPayMethods] = useState({})
   const [proofs, setProofs] = useState({})
@@ -638,6 +641,10 @@ export default function Tienda() {
       })
     },
     onSuccess: (result) => {
+      if (result?.tracking_token) {
+        rememberOrder(slug, { token: result.tracking_token, orderNumber: result.order_number })
+        setHasMyOrders(true)
+      }
       setOrderResult({
         ...result,
         snapshot: {
@@ -690,6 +697,13 @@ export default function Tienda() {
     return `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
   }, [waNumber, data])
 
+  // Enlace de seguimiento del pedido recién enviado (solo si la RPC ya devuelve el código).
+  const trackingUrl = useMemo(
+    () => (orderResult?.tracking_token ? orderTrackingUrl(window.location.origin, slug, orderResult.tracking_token) : null),
+    [orderResult, slug],
+  )
+  const trackingPath = orderResult?.tracking_token ? orderTrackingPath(slug, orderResult.tracking_token) : null
+
   // Tras enviar: mensaje con el número de pedido y el detalle (desde el snapshot).
   const successWhatsappUrl = useMemo(() => {
     const snap = orderResult?.snapshot
@@ -716,9 +730,10 @@ export default function Tienda() {
       snap.name ? `Nombre: ${snap.name}` : '',
       snap.contact ? `Contacto: ${snap.contact}` : '',
       snap.notes ? `Nota: ${snap.notes}` : '',
+      trackingUrl ? `Seguimiento: ${trackingUrl}` : '',
     ].filter(Boolean).join('\n')
     return `https://wa.me/${waNumber}?text=${encodeURIComponent(body)}`
-  }, [waNumber, data, orderResult])
+  }, [waNumber, data, orderResult, trackingUrl])
 
   const rootStyle = palette
 
@@ -766,6 +781,14 @@ export default function Tienda() {
               {data.business_name}
             </a>
           </div>
+          <div className="flex shrink-0 items-center gap-2">
+          {hasMyOrders && (
+            <a href={myOrdersPath(slug)} className="tienda-btn-outline flex h-10 items-center gap-2 px-3.5 text-sm font-semibold">
+              <PackageSearch className="h-4 w-4" aria-hidden="true" />
+              <span className="hidden sm:inline">Mis pedidos</span>
+              <span className="sr-only sm:hidden">Mis pedidos</span>
+            </a>
+          )}
           <button
             type="button"
             className="tienda-btn-outline relative flex h-10 items-center gap-2 px-3.5 text-sm font-semibold"
@@ -783,6 +806,7 @@ export default function Tienda() {
               </span>
             )}
           </button>
+          </div>
         </div>
       </header>
 
@@ -1062,6 +1086,8 @@ export default function Tienda() {
           onChange={updateQty}
           orderResult={orderResult}
           whatsappUrl={successWhatsappUrl}
+          trackingUrl={trackingUrl}
+          trackingPath={trackingPath}
           customerName={customerName}
           setCustomerName={setCustomerName}
           customerContact={customerContact}
@@ -1249,7 +1275,7 @@ export function PaymentSection({ payment, currencies = [], methods, setMethod, o
 }
 
 function CartBody({
-  summary, onClose, onChange, orderResult, whatsappUrl,
+  summary, onClose, onChange, orderResult, whatsappUrl, trackingUrl = null, trackingPath = null,
   customerName, setCustomerName, customerContact, setCustomerContact,
   notes, setNotes, deliveryPickup, deliveryShipping,
   deliveryMethod, setDeliveryMethod, deliveryAddress, setDeliveryAddress,
@@ -1344,6 +1370,27 @@ function CartBody({
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               Confirmar por WhatsApp
             </a>
+          )}
+          {trackingPath && (
+            <div className="grid grid-cols-2 gap-2">
+              <a href={trackingPath} className="tienda-btn-outline flex h-11 items-center justify-center gap-2 text-sm font-semibold">
+                <PackageSearch className="h-4 w-4" aria-hidden="true" /> Ver mi pedido
+              </a>
+              <button
+                type="button"
+                className="tienda-btn-outline flex h-11 items-center justify-center gap-2 text-sm font-semibold"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(trackingUrl)
+                    notify.success('Enlace copiado')
+                  } catch {
+                    notify.error('No se pudo copiar', { description: 'Abre «Ver mi pedido» y guarda esa página.' })
+                  }
+                }}
+              >
+                <Copy className="h-4 w-4" aria-hidden="true" /> Copiar enlace
+              </button>
+            </div>
           )}
           <button className="tienda-btn-outline h-11 text-sm font-semibold" onClick={onClose}>Seguir comprando</button>
         </div>
