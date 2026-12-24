@@ -51,6 +51,24 @@ export async function askBusinessQuestion({ question, businessId, userId, histor
     console.warn('Snapshot cliente incompleto:', err?.message)
   }
 
+  // Fase 1 del chat híbrido: las preguntas frecuentes se responden aquí, sin IA
+  // y sin gastar cupo. Si el detector duda o falta el dato, sigue a la IA.
+  if (snapshotPayload?.snapshot) {
+    try {
+      const [{ detectIntent }, { answerIntent }] = await Promise.all([
+        import('@/utils/assistantIntents'),
+        import('@/utils/assistantAnswers'),
+      ])
+      const match = detectIntent(trimmed)
+      const local = match ? answerIntent(match, snapshotPayload.snapshot) : null
+      if (local?.answer) {
+        return { ...local, local: true, intent: match.intent }
+      }
+    } catch (err) {
+      console.warn('Respuesta local del asistente falló; se usa la IA:', err?.message)
+    }
+  }
+
   const { data, error } = await supabase.functions.invoke('ai-tools', {
     body: {
       action: 'ask_business',
