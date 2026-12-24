@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   AlertTriangle, Banknote, Camera, CheckCircle2, ChevronUp, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
-  Pencil, Search, ShoppingCart, Trash2, UserRound, WifiOff, X, XCircle,
+  Pencil, Search, Settings, ShoppingCart, Trash2, UserRound, WifiOff, X, XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -976,6 +977,8 @@ export default function MostradorPage() {
 
   // Mostrador: planes Negocio (premium) y Élite (ultra). El Sitio Web sigue siendo solo Élite.
   const canUsePos = isPaidPlanId(subscription?.plan_id)
+  // Negocio no tiene Sitio Web: configura su catálogo y cajas desde aquí (solo el titular).
+  const isNegocio = subscription?.plan_id === 'premium'
 
   // Una sola lectura acotada por pos.use (un Cajero no tiene SELECT directo sobre products/accounts).
   const contextQuery = useQuery({
@@ -1278,6 +1281,14 @@ export default function MostradorPage() {
           Mostrador
         </h1>
         <div className="flex shrink-0 items-center gap-2">
+          {isOwner && isNegocio && (
+            <Button type="button" variant="outline" size="sm" className="gap-1.5" asChild>
+              <Link to="/mostrador/ajustes">
+                <Settings className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Ajustes</span>
+              </Link>
+            </Button>
+          )}
           <Button
             type="button"
             variant="outline"

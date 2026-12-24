@@ -51,18 +51,9 @@ export const NAV_GROUPS = [
     mobileIcon: Store,
     mobileDescription: 'Mostrador, catálogo y estadísticas',
     items: [
-      // Negocio NO tiene web: ahí solo prepara el catálogo y las cajas del Mostrador. Por eso,
-      // para ese plan, el ítem se llama «Catálogo» y no «Sitio Web» (que prometería una tienda
-      // online que no tiene). Élite (e Inicial, como gancho de mejora) sí ven «Sitio Web».
-      {
-        to: '/sitio-web',
-        label: 'Sitio Web',
-        labelFor: (ctx) => (ctx?.isNegocio ? 'Catálogo' : 'Sitio Web'),
-        icon: Store,
-        ownerOnly: true,
-        hint: 'Tienda online con pedidos por WhatsApp',
-        hintFor: (ctx) => (ctx?.isNegocio ? 'Productos y cajas del Mostrador' : 'Tienda online con pedidos por WhatsApp'),
-      },
+      // Web pública: solo Élite (e Inicial, como gancho de mejora). Negocio NO la ve, porque no
+      // tiene web: su catálogo y sus cajas se configuran DENTRO del Mostrador (/mostrador/ajustes).
+      { to: '/sitio-web', label: 'Sitio Web', icon: Store, ownerOnly: true, hiddenForNegocio: true, hint: 'Tienda online con pedidos por WhatsApp' },
       { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
       // Titular o quien administra (team.manage); la pestaña del Mostrador exige además finanzas.view.
       { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Cómo se vende: Sitio Web y Mostrador' },
@@ -126,10 +117,13 @@ export function isNavItemVisible(item, {
   isOwner = false,
   hasPermission = () => false,
   permissionsLoading = false,
+  isNegocio = false,
 } = {}) {
   if (!item) return false
   if (permissionsLoading) return true
   if (item.ownerOnly && !isOwner) return false
+  // El plan Negocio no ve la web pública: configura catálogo y cajas dentro del Mostrador.
+  if (item.hiddenForNegocio && isNegocio) return false
   if (isOwner) return true
   if (Array.isArray(item.anyPermission) && item.anyPermission.length > 0) {
     return item.anyPermission.some((code) => Boolean(hasPermission(code)))
@@ -143,23 +137,8 @@ export function isSingleRouteGroup(group, ctx) {
   return visibleGroupItems(group, ctx).length === 1
 }
 
-/**
- * Resuelve label/hint que dependen del plan (p. ej. «Sitio Web» para Élite vs «Catálogo» para
- * Negocio). Devuelve el mismo ítem si no tiene resolutores, para no clonar de más.
- */
-export function resolveNavItem(item, ctx = {}) {
-  if (!item || (!item.labelFor && !item.hintFor)) return item
-  return {
-    ...item,
-    label: item.labelFor ? item.labelFor(ctx) : item.label,
-    hint: item.hintFor ? item.hintFor(ctx) : item.hint,
-  }
-}
-
 export function visibleGroupItems(group, ctx) {
-  return (group?.items || [])
-    .filter((item) => isNavItemVisible(item, ctx))
-    .map((item) => resolveNavItem(item, ctx))
+  return (group?.items || []).filter((item) => isNavItemVisible(item, ctx))
 }
 
 /** Tabs del bottom nav móvil: Inicio + 4 categorías (sin «Más»). */

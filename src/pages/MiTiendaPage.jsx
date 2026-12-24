@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, ExternalLink, Image, Link2, Loader2, MessageCircle,
   Package, Plus, Rocket, Search, Settings, ShoppingBag, Store, X,
@@ -894,7 +894,7 @@ function DescriptionInline({ productId, initial, onSave, saving }) {
 // asistente o en Ajustes no se pierda al cambiar de pestaña.
 // `limited` = plan Negocio: solo lo que necesita el Mostrador (Catálogo + cajas). Publicar la
 // tienda, el asistente y los pedidos web siguen siendo del plan Élite.
-function StoreWorkspace({ businessId, settings, storeUrl, onSaved, limited = false }) {
+export function StoreWorkspace({ businessId, settings, storeUrl, onSaved, limited = false }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const setupPending = !limited && isSetupPending(settings)
   const activeTab = resolveStoreTab(searchParams.get('tab'), { setupPending, limited })
@@ -987,6 +987,8 @@ export default function MiTiendaPage() {
     )
   }
 
+  // Negocio no tiene web: su catálogo y cajas se gestionan dentro del Mostrador.
+  if (isNegocio) return <Navigate to="/mostrador/ajustes" replace />
   if (!canOpen) return <EliteUpsell />
 
   const settings = settingsQuery.data
@@ -1002,7 +1004,7 @@ export default function MiTiendaPage() {
           <div className="rounded-lg bg-primary/10 p-2">
             <Store className="h-8 w-8 text-primary" aria-hidden="true" />
           </div>
-          {isNegocio ? 'Catálogo' : 'Sitio Web'}
+          Sitio Web
         </h1>
         {storeUrl && (
           <Button variant="outline"  asChild>
@@ -1023,6 +1025,74 @@ export default function MiTiendaPage() {
       ) : (
         <p className="rounded-md bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
           No se pudo cargar la configuración de la tienda. Recarga la página para intentarlo de nuevo.
+        </p>
+      )}
+    </div>
+  )
+}
+
+/**
+ * Ajustes del Mostrador (plan Negocio): catálogo y cajas, DENTRO del Mostrador y SOLO para el
+ * titular. Un Cajero (pos.use, no titular) nunca llega aquí. Élite configura esto en el Sitio Web.
+ */
+export function MostradorAjustesPage() {
+  const { businessId, isOwner } = useBusiness()
+  const { subscription } = useSubscription()
+  const queryClient = useQueryClient()
+  const settingsKey = ['store-settings', businessId]
+
+  const isElite = subscription?.plan_id === 'ultra'
+  const isNegocio = subscription?.plan_id === 'premium'
+
+  const settingsQuery = useQuery({
+    queryKey: settingsKey,
+    queryFn: () => getStoreSettings(businessId),
+    enabled: Boolean(businessId && isOwner && isNegocio),
+  })
+
+  const handleSettingsSaved = useCallback((data) => {
+    queryClient.setQueryData(settingsKey, (prev) => ({ ...prev, ...data }))
+  }, [queryClient, settingsKey])
+
+  if (!isOwner) {
+    return (
+      <div className="flex h-64 items-center justify-center text-center px-4">
+        <p className="text-muted-foreground">Solo el propietario puede configurar el Mostrador.</p>
+      </div>
+    )
+  }
+  // Élite configura catálogo y cajas desde el Sitio Web; Inicial no tiene Mostrador.
+  if (isElite) return <Navigate to="/sitio-web" replace />
+  if (!isNegocio) return <Navigate to="/mostrador" replace />
+
+  const settings = settingsQuery.data
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <div className="flex flex-col gap-2">
+        <Button variant="ghost" size="sm" className="-ml-2 w-fit gap-1.5 text-muted-foreground" asChild>
+          <Link to="/mostrador">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            Volver al Mostrador
+          </Link>
+        </Button>
+        <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
+          <div className="rounded-lg bg-primary/10 p-2">
+            <Settings className="h-8 w-8 text-primary" aria-hidden="true" />
+          </div>
+          Ajustes del Mostrador
+        </h1>
+      </div>
+
+      {settingsQuery.isLoading ? (
+        <div className="flex h-40 items-center justify-center">
+          <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
+        </div>
+      ) : settings ? (
+        <StoreWorkspace businessId={businessId} settings={settings} storeUrl={null} onSaved={handleSettingsSaved} limited />
+      ) : (
+        <p className="rounded-md bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
+          No se pudo cargar la configuración. Recarga la página para intentarlo de nuevo.
         </p>
       )}
     </div>

@@ -54,6 +54,7 @@ const TiendaPedido = lazyRetry(() => import('@/pages/TiendaPedido'))
 const TiendaMisPedidos = lazyRetry(() => import('@/pages/TiendaPedido').then((m) => ({ default: m.TiendaMisPedidos })))
 const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
 const MostradorPage = lazyRetry(() => import('@/pages/MostradorPage'))
+const MostradorAjustesPage = lazyRetry(() => import('@/pages/MiTiendaPage').then((m) => ({ default: m.MostradorAjustesPage })))
 
 // El catálogo público se retiró: /catalogo/:slug redirige a la tienda.
 /** Enlaces antiguos (/mi-tienda, avisos ya guardados) → /sitio-web conservando ?tab=… */
@@ -159,6 +160,8 @@ export default function App() {
                     <Route path="/mi-tienda" element={<LegacySitioWebRedirect />} />
                     <Route path="/mostrador" element={<ProtectedRoute requiredPermission="pos.use" />}>
                       <Route index element={<MostradorPage />} />
+                      {/* Catálogo y cajas del Mostrador: la página gatea a titular (el Cajero solo tiene pos.use). */}
+                      <Route path="ajustes" element={<MostradorAjustesPage />} />
                     </Route>
 
                     <Route path="/admin/planes" element={<ProtectedRoute systemAdminOnly />}>
