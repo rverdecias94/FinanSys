@@ -35,6 +35,52 @@ export async function extractDocumentFromText({ text, pageCount, businessId }) {
   return data
 }
 
+/**
+ * Interruptor de la fase 2 (parse_question). Con VITE_ASSISTANT_PARSE=off el
+ * asistente vuelve a mandar las preguntas no reconocidas directo a ask_business.
+ */
+const ASSISTANT_PARSE_ENABLED = import.meta.env?.VITE_ASSISTANT_PARSE !== 'off'
+
+function localDateKey(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+/**
+ * Pide a la IA solo la intención y sus parámetros, y responde con plantillas.
+ * Devuelve null para que la pregunta siga a ask_business (IA no disponible,
+ * función sin desplegar, intención 'otra' o que no encaja con la frase).
+ */
+export async function answerWithParsedIntent({ question, businessId, snapshot }) {
+  let data
+  try {
+    const res = await supabase.functions.invoke('ai-tools', {
+      body: {
+        action: 'parse_question',
+        businessId: businessId || null,
+        question,
+        today: localDateKey(),
+      },
+    })
+    if (res.error || res.data?.error) return null
+    data = res.data
+  } catch {
+    return null
+  }
+  if (!data || data.intent === 'otra') return null
+
+  const [{ validateIntent, intentFitsQuestion }, { answerIntent, fallbackAnswer }] = await Promise.all([
+    import('@/utils/assistantIntents'),
+    import('@/utils/assistantAnswers'),
+  ])
+  const match = validateIntent(data)
+  if (!match || !intentFitsQuestion(match, question)) return null
+
+  const answer = answerIntent(match, snapshot) || fallbackAnswer(match)
+  if (!answer?.answer) return null
+  return { ...answer, local: false, interpreted: true, intent: match.intent, quota: data.quota }
+}
+
 /** Pregunta al asistente de negocio (snapshot del cliente + respuesta grounded). */
 export async function askBusinessQuestion({ question, businessId, userId, history }) {
   const trimmed = String(question || '').trim()
@@ -66,6 +112,17 @@ export async function askBusinessQuestion({ question, businessId, userId, histor
       }
     } catch (err) {
       console.warn('Respuesta local del asistente falló; se usa la IA:', err?.message)
+    }
+
+    // Fase 2: la IA solo interpreta la pregunta (sin ver tus datos) y el
+    // resultado se calcula aquí. Si no la entiende, sigue a ask_business.
+    if (ASSISTANT_PARSE_ENABLED) {
+      const parsed = await answerWithParsedIntent({
+        question: trimmed,
+        businessId,
+        snapshot: snapshotPayload.snapshot,
+      })
+      if (parsed) return parsed
     }
   }
 

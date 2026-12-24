@@ -35,12 +35,6 @@ function nonZeroEntries(map, currency = null) {
     .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))
 }
 
-function joinAmounts(entries) {
-  const parts = entries.map(([code, amount]) => formatMoney(amount, code))
-  if (parts.length <= 1) return parts[0] || ''
-  return `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`
-}
-
 function pad(n) {
   return String(n).padStart(2, '0')
 }
@@ -287,5 +281,47 @@ export function answerIntent(match, snapshot, opts = {}) {
     case 'actividad_reciente': return answerActivity(params, snapshot, now)
     case 'me_alcanza': return answerAffordability(params, snapshot)
     default: return null
+  }
+}
+
+const FALLBACK_PLACES = {
+  saldo_caja: 'Finanzas',
+  movimientos_mes: 'Reportes',
+  me_deben: 'Por cobrar',
+  debo: 'Por pagar',
+  stock_bajo: 'Almacén',
+  actividad_reciente: 'Auditoría',
+  me_alcanza: 'Finanzas',
+}
+
+/**
+ * Respuesta cuando la intención es válida pero falta el dato (sin permiso,
+ * mes fuera del histórico, mes futuro). Evita pasar la pregunta a la IA y
+ * gastar una segunda consulta.
+ */
+export function fallbackAnswer(match, opts = {}) {
+  if (!match || !FALLBACK_PLACES[match.intent]) return null
+  const now = opts.now || new Date()
+  const place = FALLBACK_PLACES[match.intent]
+  if (match.intent === 'movimientos_mes') {
+    const { year, month } = match.params || {}
+    const isFuture = year > now.getFullYear() || (year === now.getFullYear() && month > now.getMonth() + 1)
+    if (isFuture) {
+      return {
+        answer: `${periodLabel(year, month)[0].toUpperCase()}${periodLabel(year, month).slice(1)} todavía no ha llegado, así que no hay movimientos.`,
+        sources: [],
+        next_step: null,
+      }
+    }
+    return {
+      answer: `Aquí solo tengo el detalle mensual de este año y del anterior. Para ${periodLabel(year, month)}, abre Reportes.`,
+      sources: [],
+      next_step: null,
+    }
+  }
+  return {
+    answer: `No pude leer ese dato ahora. Puedes verlo en ${place}.`,
+    sources: [],
+    next_step: null,
   }
 }

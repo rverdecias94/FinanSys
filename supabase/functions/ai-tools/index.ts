@@ -35,7 +35,59 @@ const FINANCE_CATEGORIES = [
   'Mantenimiento', 'Suministros', 'Seguros', 'Otros Gastos',
 ]
 
-type AiAction = 'extract_document' | 'ask_business'
+type AiAction = 'extract_document' | 'ask_business' | 'parse_question'
+
+// Fase 2 del chat híbrido: la IA solo interpreta la pregunta en una lista cerrada.
+// Debe coincidir con ASSISTANT_INTENTS y validateIntent de src/utils/assistantIntents.js.
+const PARSE_INTENTS = [
+  'saldo_caja', 'movimientos_mes', 'me_deben', 'debo',
+  'stock_bajo', 'actividad_reciente', 'me_alcanza', 'otra',
+]
+const PARSE_CURRENCIES = ['USD', 'CUP', 'MLC', 'EUR', 'MXN', 'CAD']
+
+function parseCurrencyCode(v: unknown): string | null {
+  const c = String(v ?? '').trim().toUpperCase()
+  return PARSE_CURRENCIES.includes(c) ? c : null
+}
+
+/** Limpia la salida del modelo: intención conocida + parámetros válidos, o 'otra'. */
+function sanitizeParsedIntent(raw: unknown): { intent: string; params: Record<string, unknown>; confidence: number } {
+  const other = { intent: 'otra', params: {}, confidence: 0 }
+  if (!raw || typeof raw !== 'object') return other
+  const r = raw as Record<string, unknown>
+  const intent = String(r.intent || '')
+  const confidence = Number(r.confidence)
+  const conf = Number.isFinite(confidence) ? Math.max(0, Math.min(1, confidence)) : 0
+  if (!PARSE_INTENTS.includes(intent) || intent === 'otra') return other
+  if (conf < 0.6) return other
+  const p = (r.params && typeof r.params === 'object' ? r.params : {}) as Record<string, unknown>
+  const hasCur = p.currency !== null && p.currency !== undefined && p.currency !== ''
+  const cur = hasCur ? parseCurrencyCode(p.currency) : null
+  if (hasCur && !cur) return other
+
+  switch (intent) {
+    case 'saldo_caja':
+      return { intent, params: { currency: cur }, confidence: conf }
+    case 'movimientos_mes': {
+      const year = Number(p.year)
+      const month = Number(p.month)
+      const kind = String(p.kind || '')
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) return other
+      if (!Number.isInteger(month) || month < 1 || month > 12) return other
+      if (!['income', 'expense', 'both'].includes(kind)) return other
+      return { intent, params: { year, month, kind, currency: cur }, confidence: conf }
+    }
+    case 'me_alcanza': {
+      const amount = Number(p.amount)
+      if (!Number.isFinite(amount) || amount <= 0 || !cur) return other
+      return { intent, params: { amount, currency: cur }, confidence: conf }
+    }
+    case 'actividad_reciente':
+      return { intent, params: { onlyToday: p.onlyToday === true }, confidence: conf }
+    default:
+      return { intent, params: {}, confidence: conf }
+  }
+}
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -465,7 +517,7 @@ serve(async (req) => {
     const action = body?.action as AiAction
     const businessId = body?.businessId || null
 
-    if (action !== 'extract_document' && action !== 'ask_business') {
+    if (action !== 'extract_document' && action !== 'ask_business' && action !== 'parse_question') {
       return jsonResponse({ error: 'Acción no soportada' }, 400)
     }
 
@@ -541,6 +593,93 @@ Reglas:
       const rows = Array.isArray(parsed?.rows) ? parsed.rows : Array.isArray(parsed) ? parsed : []
 
       return jsonResponse({ rows, quota: quota || usagePreview, pages, model: ai.modelUsed })
+    }
+
+    if (action === 'parse_question') {
+      const question = String(body?.question || '').trim()
+      if (!question) return jsonResponse({ error: 'Pregunta vacía' }, 400)
+      if (question.length > 2000) return jsonResponse({ error: 'Pregunta demasiado larga' }, 400)
+
+      const { data: usagePreview, error: usageErr } = await supabase.rpc('get_ai_usage', {
+        p_business_id: businessId,
+      })
+      if (usageErr) {
+        return jsonResponse({ error: usageErr.message || 'No se pudo leer el cupo' }, 403)
+      }
+      if (!usagePreview?.ai_tools) {
+        return jsonResponse({ error: 'Las herramientas de IA requieren un plan de pago (Negocio o Élite)' }, 403)
+      }
+      const used = Number(usagePreview?.calc_queries_used || 0)
+      const limit = Number(usagePreview?.calc_queries_limit || 0)
+      if (limit > 0 && used >= limit) {
+        return jsonResponse({ error: 'Cupo de consultas del asistente agotado este mes' }, 403)
+      }
+
+      // Fecha del cliente (zona horaria del negocio) para "este mes", "el mes pasado"…
+      const todayRaw = String(body?.today || '')
+      const today = /^\d{4}-\d{2}-\d{2}$/.test(todayRaw) ? todayRaw : new Date().toISOString().slice(0, 10)
+
+      const system = `Eres el intérprete de preguntas del asistente de GESTIA (finanzas de PYMES).
+NO respondas la pregunta, NO calcules nada y NO inventes cifras. Solo clasifícala.
+Responde SOLO con JSON válido (sin markdown):
+{"intent":"<una de la lista>","params":{...},"confidence":0.0-1.0}
+
+Hoy es ${today}. Monedas válidas: ${PARSE_CURRENCIES.join(', ')} ("dólares" = USD, "euros" = EUR). Si no se dice moneda, usa null.
+
+Intenciones (elige UNA):
+- saldo_caja {"currency": código|null}: cuánto dinero hay ahora en caja / saldo actual.
+- movimientos_mes {"year": número, "month": 1-12, "kind": "income"|"expense"|"both", "currency": código|null}: total de ingresos (facturación, ventas, lo que entró) y/o gastos (lo que salió) de UN mes. "este mes" = mes de hoy; "el mes pasado" = mes anterior a hoy; si dice un mes sin año y ese mes es posterior al mes de hoy, es del año pasado.
+- me_deben {}: cuánto me deben en total los clientes (Por cobrar).
+- debo {}: cuánto debo en total a proveedores (Por pagar).
+- stock_bajo {}: qué productos tienen poco stock o están agotados.
+- actividad_reciente {"onlyToday": true|false}: qué pasó / actividad reciente en Auditoría.
+- me_alcanza {"amount": número, "currency": código}: si alcanza la caja para pagar UN monto concreto.
+- otra {}: cualquier otra cosa.
+
+Usa "otra" (no fuerces) si la pregunta:
+- habla de una categoría (comida, alquiler, nómina…), un producto, un cliente o proveedor concreto;
+- pide un día, una semana, un año entero o un rango de meses;
+- compara periodos, pide ganancia, margen, promedios, rankings, causas, consejos o escenarios ("si…", "qué pasa si…");
+- tiene varias preguntas a la vez, o es un saludo.
+confidence: qué tan seguro estás de que la intención y los parámetros son exactos.`
+
+      let ai: { text: string; modelUsed: string }
+      try {
+        ai = await callOpenRouter(
+          [
+            { role: 'system', content: system },
+            { role: 'user', content: question },
+          ],
+          TEXT_MODEL,
+        )
+      } catch (orErr) {
+        const msg = orErr instanceof Error ? orErr.message : 'El modelo no respondió'
+        return jsonResponse({ error: msg }, 502)
+      }
+
+      let parsed: { intent: string; params: Record<string, unknown>; confidence: number }
+      try {
+        parsed = sanitizeParsedIntent(extractJson(ai.text))
+      } catch {
+        parsed = { intent: 'otra', params: {}, confidence: 0 }
+      }
+
+      // Solo se cobra si la pregunta quedó interpretada. Si es 'otra', la cobra ask_business.
+      let quota: unknown = usagePreview
+      if (parsed.intent !== 'otra') {
+        const { data: q, error: quotaError } = await supabase.rpc('consume_ai_quota', {
+          p_kind: 'calc_queries',
+          p_units: 1,
+          p_business_id: businessId,
+        })
+        if (quotaError) {
+          console.error('consume_ai_quota falló tras interpretar pregunta:', quotaError.message)
+        } else {
+          quota = q || usagePreview
+        }
+      }
+
+      return jsonResponse({ ...parsed, quota, model: ai.modelUsed })
     }
 
     if (action === 'ask_business') {
@@ -681,7 +820,7 @@ Reglas DURAS:
       })
     }
 
-    // Solo se soportan extract_document y ask_business (el guard de arriba lo garantiza).
+    // Solo se soportan extract_document, parse_question y ask_business (el guard de arriba lo garantiza).
     return jsonResponse({ error: 'Acción no soportada' }, 400)
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Error interno'

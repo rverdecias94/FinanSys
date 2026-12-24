@@ -240,6 +240,9 @@ function detectMonthlyMoves(norm, now) {
   }
 }
 
+const BALANCE_GUARD_RE =
+  /\b(voy a tener|tendre|tendria|quedara|quedaria|fin de mes|proxim\w*|dentro de|semana\w*|banco\w*|tarjeta\w*|efectivo|transferencia\w*|cuenta|cuentas|stock|producto\w*|almacen|inventario|deben|debo)\b/
+
 function hasBalanceTrigger(norm) {
   return /\b(saldo|en caja|la caja|mi caja|disponible)\b/.test(norm) ||
     /\bcuanto (dinero |plata )?(tengo|hay|tenemos|me queda|nos queda)\b/.test(norm)
@@ -247,7 +250,7 @@ function hasBalanceTrigger(norm) {
 
 function detectBalance(norm) {
   if (!hasBalanceTrigger(norm)) return null
-  if (/\b(voy a tener|tendre|tendria|quedara|quedaria|fin de mes|proxim\w*|dentro de|semana\w*|banco\w*|tarjeta\w*|efectivo|transferencia\w*|cuenta|cuentas|stock|producto\w*|almacen|inventario|deben|debo)\b/.test(norm)) return null
+  if (BALANCE_GUARD_RE.test(norm)) return null
   if (monthsMentioned(norm).length || /\bmes\b/.test(norm)) return null
   if (parseAmounts(norm).length) return null
   if (hasUnknownQualifier(norm)) return null
@@ -285,4 +288,84 @@ export function detectIntent(text, opts = {}) {
   if (match.intent !== 'saldo_caja' && hasBalanceTrigger(norm) &&
     ['me_deben', 'debo', 'movimientos_mes'].includes(match.intent)) return null
   return match
+}
+
+// ── Fase 2: validar lo que devuelve la IA ───────────────────────────────────
+
+const PARAM_KINDS = new Set(['income', 'expense', 'both'])
+
+function validCurrency(c) {
+  const code = String(c || '').toUpperCase()
+  return KNOWN_CURRENCIES.includes(code) ? code : null
+}
+
+/**
+ * Comprueba la intención que propone la IA y limpia sus parámetros.
+ * Cualquier cosa fuera de la lista cerrada se convierte en null.
+ * @param {unknown} raw { intent, params }
+ * @returns {{ intent: string, params: object } | null}
+ */
+export function validateIntent(raw) {
+  if (!raw || typeof raw !== 'object') return null
+  const intent = String(raw.intent || '')
+  if (!ASSISTANT_INTENTS.includes(intent)) return null
+  const p = raw.params && typeof raw.params === 'object' ? raw.params : {}
+
+  switch (intent) {
+    case 'saldo_caja': {
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return { intent, params: { currency: p.currency != null ? validCurrency(p.currency) : null } }
+    }
+    case 'movimientos_mes': {
+      const year = Number(p.year)
+      const month = Number(p.month)
+      if (!Number.isInteger(year) || year < 2000 || year > 2100) return null
+      if (!Number.isInteger(month) || month < 1 || month > 12) return null
+      if (!PARAM_KINDS.has(p.kind)) return null
+      if (p.currency != null && !validCurrency(p.currency)) return null
+      return {
+        intent,
+        params: { year, month, kind: p.kind, currency: p.currency != null ? validCurrency(p.currency) : null },
+      }
+    }
+    case 'me_alcanza': {
+      const amount = Number(p.amount)
+      const currency = validCurrency(p.currency)
+      if (!Number.isFinite(amount) || amount <= 0 || !currency) return null
+      return { intent, params: { amount, currency } }
+    }
+    case 'actividad_reciente':
+      return { intent, params: { onlyToday: p.onlyToday === true } }
+    default:
+      return { intent, params: {} }
+  }
+}
+
+/**
+ * Segunda red de seguridad: aunque la IA proponga una intención, se descarta
+ * si la frase trae algo que esa respuesta no tiene en cuenta (una categoría,
+ * un cliente concreto, una comparación, un día…). Mejor la IA que una cifra mal.
+ */
+export function intentFitsQuestion(match, text) {
+  if (!match) return false
+  const norm = normalizeText(text)
+  if (OPEN_QUESTION_RE.test(norm)) return false
+  switch (match.intent) {
+    case 'movimientos_mes':
+      return !MOVES_GUARD_RE.test(norm) && !hasUnknownQualifier(norm) && parseAmounts(norm).length === 0
+    case 'saldo_caja':
+      return !BALANCE_GUARD_RE.test(norm) && parseAmounts(norm).length === 0 &&
+        monthsMentioned(norm).length === 0 && !/\bmes\b/.test(norm)
+    case 'me_deben':
+    case 'debo':
+      return !ACCOUNTS_GUARD_RE.test(norm) && !/\b(me|nos|le|les) debe\b/.test(norm) && !hasUnknownQualifier(norm)
+    case 'stock_bajo':
+      return !/\besta agotad/.test(norm)
+    case 'actividad_reciente':
+      return !/\bquien\b/.test(norm)
+    case 'me_alcanza':
+      return parseAmounts(norm).length <= 1
+    default:
+      return false
+  }
 }

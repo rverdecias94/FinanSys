@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { answerIntent, formatMoney } from './assistantAnswers'
+import { answerIntent, formatMoney, fallbackAnswer } from './assistantAnswers'
 import { detectIntent } from './assistantIntents'
 
 // 24 de diciembre de 2026
@@ -123,5 +123,22 @@ describe('respuestas sin IA', () => {
   it('si falta el dato, devuelve null para que responda la IA', () => {
     expect(ask('¿Qué productos tienen stock bajo?', snapshot({ warehouse: { error: 'sin permiso' } }))).toBeNull()
     expect(ask('¿Cuánto tengo en caja?', snapshot({ finanzas_error: 'sin permiso' }))).toBeNull()
+  })
+})
+
+describe('fallbackAnswer (dato no disponible, sin volver a la IA)', () => {
+  it('mes fuera del histórico', () => {
+    expect(fallbackAnswer({ intent: 'movimientos_mes', params: { year: 2024, month: 3 } }, { now: NOW }).answer)
+      .toBe('Aquí solo tengo el detalle mensual de este año y del anterior. Para marzo de 2024, abre Reportes.')
+  })
+  it('mes futuro', () => {
+    expect(fallbackAnswer({ intent: 'movimientos_mes', params: { year: 2027, month: 1 } }, { now: NOW }).answer)
+      .toBe('Enero de 2027 todavía no ha llegado, así que no hay movimientos.')
+  })
+  it('sin permiso para leer el dato', () => {
+    expect(fallbackAnswer({ intent: 'stock_bajo', params: {} }).answer).toBe('No pude leer ese dato ahora. Puedes verlo en Almacén.')
+  })
+  it('intención desconocida', () => {
+    expect(fallbackAnswer({ intent: 'otra', params: {} })).toBeNull()
   })
 })

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   detectIntent, normalizeText, parseNumber, parseAmounts, parseCurrency, parsePeriod,
+  validateIntent, intentFitsQuestion,
 } from './assistantIntents'
 
 // 24 de diciembre de 2026
@@ -149,5 +150,47 @@ describe('deja a la IA lo que no sabe responder', () => {
     '',
   ])('%s → IA', (q) => {
     expect(detect(q)).toBeNull()
+  })
+})
+
+describe('validateIntent (lo que propone la IA)', () => {
+  it('acepta intenciones conocidas y limpia parámetros', () => {
+    expect(validateIntent({ intent: 'saldo_caja', params: { currency: 'cup' } }))
+      .toEqual({ intent: 'saldo_caja', params: { currency: 'CUP' } })
+    expect(validateIntent({ intent: 'movimientos_mes', params: { year: 2026, month: 3, kind: 'expense', currency: null } }))
+      .toEqual({ intent: 'movimientos_mes', params: { year: 2026, month: 3, kind: 'expense', currency: null } })
+    expect(validateIntent({ intent: 'me_alcanza', params: { amount: '150', currency: 'usd' } }))
+      .toEqual({ intent: 'me_alcanza', params: { amount: 150, currency: 'USD' } })
+    expect(validateIntent({ intent: 'stock_bajo', params: { foo: 1 } }))
+      .toEqual({ intent: 'stock_bajo', params: {} })
+  })
+
+  it('rechaza intenciones o parámetros fuera de la lista', () => {
+    expect(validateIntent({ intent: 'otra' })).toBeNull()
+    expect(validateIntent({ intent: 'borrar_todo' })).toBeNull()
+    expect(validateIntent({ intent: 'movimientos_mes', params: { year: 2026, month: 13, kind: 'expense' } })).toBeNull()
+    expect(validateIntent({ intent: 'movimientos_mes', params: { year: 2026, month: 3, kind: 'profit' } })).toBeNull()
+    expect(validateIntent({ intent: 'me_alcanza', params: { amount: -5, currency: 'USD' } })).toBeNull()
+    expect(validateIntent({ intent: 'me_alcanza', params: { amount: 50, currency: null } })).toBeNull()
+    expect(validateIntent({ intent: 'saldo_caja', params: { currency: 'BTC' } })).toBeNull()
+    expect(validateIntent(null)).toBeNull()
+  })
+})
+
+describe('intentFitsQuestion (segunda red de seguridad)', () => {
+  const moves = { intent: 'movimientos_mes', params: { year: 2026, month: 12, kind: 'expense', currency: null } }
+
+  it('acepta frases que la IA entendió bien aunque el detector no', () => {
+    expect(intentFitsQuestion(moves, 'Dime lo que salió del negocio este mes')).toBe(true)
+    expect(intentFitsQuestion({ intent: 'me_deben', params: {} }, 'Lo pendiente que tienen mis clientes conmigo')).toBe(true)
+  })
+
+  it('descarta la intención si la frase trae algo que la respuesta no cubre', () => {
+    expect(intentFitsQuestion(moves, '¿Cuánto gasté en comida este mes?')).toBe(false)
+    expect(intentFitsQuestion(moves, '¿Gasté más que el mes pasado?')).toBe(false)
+    expect(intentFitsQuestion(moves, '¿Cuánto gasté esta semana?')).toBe(false)
+    expect(intentFitsQuestion({ intent: 'me_deben', params: {} }, '¿Cuánto me debe Juan?')).toBe(false)
+    expect(intentFitsQuestion({ intent: 'saldo_caja', params: { currency: null } }, '¿Cuánto tenía en caja en febrero?')).toBe(false)
+    expect(intentFitsQuestion({ intent: 'saldo_caja', params: { currency: null } }, '¿Qué me recomiendas hacer con lo que tengo?')).toBe(false)
   })
 })
