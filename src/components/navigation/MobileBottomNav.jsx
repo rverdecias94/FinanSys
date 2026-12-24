@@ -11,6 +11,7 @@ import {
 } from '@/components/ui/dialog'
 import { usePermissions } from '@/context/PermissionContext'
 import { useBusiness } from '@/context/BusinessContext'
+import { useSubscription } from '@/context/SubscriptionContext'
 import { useSession } from '@/hooks/useSession'
 import { isSystemAdmin } from '@/services/permissions'
 import { ADMIN_NAV_ITEM, mobileCategoryTabs, pathMatches, NAV_GROUPS, visibleGroupItems } from '@/navigation/navConfig'
@@ -42,6 +43,8 @@ function filterTabItems(items, ctx) {
     isOwner: ctx.owner,
     hasPermission: ctx.hasPermission,
     permissionsLoading: ctx.permissionsLoading,
+    isElite: ctx.isElite,
+    isNegocio: ctx.isNegocio,
   })
 }
 
@@ -147,6 +150,7 @@ export function MobileBottomNav() {
   const { hasPermission, isOwner, loading: permissionsLoading } = usePermissions()
   const { isOwner: businessOwner } = useBusiness()
   const owner = isOwner || businessOwner
+  const { subscription } = useSubscription()
   const { session } = useSession()
   const adminQuery = useQuery({
     queryKey: ['isSystemAdmin'],
@@ -156,9 +160,11 @@ export function MobileBottomNav() {
   })
   const [sheetGroupId, setSheetGroupId] = useState(null)
   const [moreSheetOpen, setMoreSheetOpen] = useState(false)
+  const isElite = subscription?.plan_id === 'ultra'
+  const isNegocio = subscription?.plan_id === 'premium'
   const navCtx = useMemo(
-    () => ({ owner, hasPermission, permissionsLoading }),
-    [owner, hasPermission, permissionsLoading],
+    () => ({ owner, hasPermission, permissionsLoading, isElite, isNegocio }),
+    [owner, hasPermission, permissionsLoading, isElite, isNegocio],
   )
 
   const isAdmin = adminQuery.data === true

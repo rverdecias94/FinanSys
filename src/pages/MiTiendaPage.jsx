@@ -116,8 +116,8 @@ function NegocioStoreNotice() {
       <div className="flex min-w-0 items-start gap-3">
         <Crown className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
         <p className="text-sm text-foreground/80">
-          Con el plan <strong>Negocio</strong> preparas aquí los productos y las cajas del Mostrador.
-          Publicar tu Sitio Web y recibir pedidos en línea es del plan <strong>Élite</strong>.
+          Aquí preparas los productos y las cajas del Mostrador.
+          ¿Quieres una tienda online con pedidos por internet? Eso llega con el plan <strong>Élite</strong>.
         </p>
       </div>
       <Button variant="outline" className="min-h-11 shrink-0" asChild>
@@ -1002,7 +1002,7 @@ export default function MiTiendaPage() {
           <div className="rounded-lg bg-primary/10 p-2">
             <Store className="h-8 w-8 text-primary" aria-hidden="true" />
           </div>
-          Sitio Web
+          {isNegocio ? 'Catálogo' : 'Sitio Web'}
         </h1>
         {storeUrl && (
           <Button variant="outline"  asChild>

@@ -113,7 +113,12 @@ describe('anyPermission', () => {
 })
 
 describe('grupo de una sola ruta', () => {
-  it('Tienda agrupa Sitio Web, Mostrador y Estadísticas; un cajero solo ve el Mostrador', () => {
+  it('el grupo de ventas se llama «Ventas»', () => {
+    expect(group('tienda').label).toBe('Ventas')
+    expect(group('tienda').mobileLabel).toBe('Ventas')
+  })
+
+  it('Ventas agrupa Sitio Web, Mostrador y Estadísticas; un cajero solo ve el Mostrador', () => {
     const owner = { isOwner: true, hasPermission: () => true }
     expect(group('mostrador')).toBeUndefined()
     expect(visibleGroupItems(group('tienda'), owner).map((i) => i.label)).toEqual(['Sitio Web', 'Mostrador', 'Estadísticas'])
@@ -124,6 +129,17 @@ describe('grupo de una sola ruta', () => {
     const cajero = { isOwner: false, hasPermission: (c) => c === 'pos.use' }
     expect(visibleGroupItems(group('tienda'), cajero).map((i) => i.to)).toEqual(['/mostrador'])
     expect(isSingleRouteGroup(group('tienda'), cajero)).toBe(true)
+  })
+
+  it('un titular Negocio ve «Catálogo» (no «Sitio Web»), porque no tiene web', () => {
+    const negocio = { isOwner: true, hasPermission: () => true, isNegocio: true }
+    const items = visibleGroupItems(group('tienda'), negocio)
+    expect(items.map((i) => i.label)).toEqual(['Catálogo', 'Mostrador', 'Estadísticas'])
+    const sitio = items.find((i) => i.to === '/sitio-web')
+    expect(sitio.hint).toBe('Productos y cajas del Mostrador')
+    // Élite mantiene el rótulo «Sitio Web».
+    const elite = { isOwner: true, hasPermission: () => true, isElite: true }
+    expect(visibleGroupItems(group('tienda'), elite).find((i) => i.to === '/sitio-web').label).toBe('Sitio Web')
   })
 
   it('Dinero tiene varias rutas, pero con permisos parciales puede quedar en una sola', () => {

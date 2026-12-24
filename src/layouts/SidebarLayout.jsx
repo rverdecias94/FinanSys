@@ -169,7 +169,13 @@ function SidebarLayoutContent() {
   const { session } = useSession()
   const { isOwner, roleName } = useBusiness()
   const { hasPermission, loading: permissionsLoading } = usePermissions()
-  const navCtx = { isOwner, hasPermission, permissionsLoading }
+  const navCtx = {
+    isOwner,
+    hasPermission,
+    permissionsLoading,
+    isElite: subscription?.plan_id === 'ultra',
+    isNegocio: subscription?.plan_id === 'premium',
+  }
   useRepairRecurringPostings()
   useThemeScopeSync()
   const email =session?.user?.email || 'Usuario Local'

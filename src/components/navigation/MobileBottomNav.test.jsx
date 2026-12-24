@@ -15,6 +15,7 @@ vi.mock('@/context/PermissionContext', () => ({
   }),
 }))
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ isOwner: state.owner }) }))
+vi.mock('@/context/SubscriptionContext', () => ({ useSubscription: () => ({ subscription: { plan_id: 'ultra' } }) }))
 vi.mock('@/config/supabase', () => ({ supabase: { auth: { signOut } } }))
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
 vi.mock('@/services/permissions', () => ({ isSystemAdmin: () => Promise.resolve(state.sysAdmin) }))
@@ -53,20 +54,20 @@ describe('barra inferior: 5 pestañas fijas y etiquetas legibles', () => {
   })
   beforeEach(() => { state.owner = true; state.allowed = null; state.sysAdmin = false })
 
-  it('titular: Inicio, Dinero, Almacén, Tienda y Cuenta, sin «Más» ni etiquetas de 9px', () => {
+  it('titular: Inicio, Dinero, Almacén, Ventas y Cuenta, sin «Más» ni etiquetas de 9px', () => {
     renderNav()
     const nav = screen.getByRole('navigation', { name: 'Navegación principal' })
     const labels = Array.from(nav.querySelectorAll('li span.truncate')).map((n) => n.textContent)
-    expect(labels).toEqual(['Inicio', 'Dinero', 'Almacén', 'Tienda', 'Cuenta'])
+    expect(labels).toEqual(['Inicio', 'Dinero', 'Almacén', 'Ventas', 'Cuenta'])
     expect(screen.queryByRole('button', { name: 'Más opciones' })).toBeNull()
     expect(nav.innerHTML).not.toContain('text-[9px]')
   })
 
-  it('Mostrador a 2 toques: Tienda → Mostrador', async () => {
+  it('Mostrador a 2 toques: Ventas → Mostrador', async () => {
     const user = userEvent.setup()
     renderNav()
-    await user.click(screen.getByRole('button', { name: 'Tienda' }))
-    const sheet = await screen.findByRole('navigation', { name: 'Tienda' })
+    await user.click(screen.getByRole('button', { name: 'Ventas' }))
+    const sheet = await screen.findByRole('navigation', { name: 'Ventas' })
     expect(within(sheet).getByText('Mostrador', { selector: 'span' }).closest('a').getAttribute('href')).toBe('/mostrador')
   })
 
