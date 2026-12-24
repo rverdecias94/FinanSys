@@ -70,7 +70,7 @@ export default function Terminos() {
           {LEGAL.producto} no procesa pagos de compradores ni gestiona envíos.
         </li>
         <li>
-          <strong>Mostrador (plan Élite):</strong> punto de venta para cobrar al cliente en tu local,
+          <strong>Mostrador (planes Negocio y Élite):</strong> punto de venta para cobrar al cliente en tu local,
           con comprobante, y que puede registrar ventas aun sin conexión y sincronizarlas después.
         </li>
         <li>

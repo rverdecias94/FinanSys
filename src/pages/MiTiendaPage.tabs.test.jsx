@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
@@ -13,7 +13,8 @@ vi.mock('@/config/supabase', () => {
   }
 })
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ businessId: 'biz-1', isOwner: true }) }))
-vi.mock('@/context/SubscriptionContext', () => ({ useSubscription: () => ({ subscription: { plan_id: 'ultra' } }) }))
+const plan = vi.hoisted(() => ({ id: 'ultra' }))
+vi.mock('@/context/SubscriptionContext', () => ({ useSubscription: () => ({ subscription: { plan_id: plan.id } }) }))
 vi.mock('@/context/CurrencyContext', () => ({
   useCurrency: () => ({ baseCurrency: 'CUP', currencies: ['CUP'], formatMoney: (v) => String(v) }),
 }))
@@ -76,5 +77,42 @@ describe('MiTiendaPage — pestaña por URL', () => {
     const tab = await screen.findByRole('tab', { name: /Ajustes/ })
     await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
     expect(screen.getByRole('button', { name: /Datos/ })).toHaveAttribute('aria-expanded', 'true')
+  })
+})
+
+describe('MiTiendaPage — plan Negocio (solo lo que usa el Mostrador)', () => {
+  afterEach(() => { plan.id = 'ultra' })
+
+  it('abre en Catálogo, sin Pedidos ni asistente, y explica que publicar es de Élite', async () => {
+    plan.id = 'premium'
+    renderAt('/sitio-web')
+    const tab = await screen.findByRole('tab', { name: /Catálogo/ })
+    await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+    expect(screen.queryByRole('tab', { name: /Pedidos/ })).toBeNull()
+    expect(screen.queryByRole('tab', { name: /Asistente/ })).toBeNull()
+    expect(screen.getByRole('note')).toHaveTextContent(/plan Élite/)
+  })
+
+  it('?tab=orders no abre Pedidos: cae en Catálogo', async () => {
+    plan.id = 'premium'
+    renderAt('/sitio-web?tab=orders')
+    const tab = await screen.findByRole('tab', { name: /Catálogo/ })
+    await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+  })
+
+  it('Ajustes solo muestra las cajas, sin publicar la tienda', async () => {
+    plan.id = 'premium'
+    renderAt('/sitio-web?tab=settings')
+    const tab = await screen.findByRole('tab', { name: /Ajustes/ })
+    await waitFor(() => expect(tab).toHaveAttribute('data-state', 'active'))
+    expect(screen.getByRole('button', { name: /Cajas por/ })).toHaveAttribute('aria-expanded', 'true')
+    expect(screen.queryByRole('button', { name: /Datos/ })).toBeNull()
+    expect(screen.queryByLabelText(/Publicar tienda/)).toBeNull()
+  })
+
+  it('el plan Inicial sigue viendo la invitación a Élite', async () => {
+    plan.id = 'free'
+    renderAt('/sitio-web')
+    expect(await screen.findByRole('heading', { name: /Sitio Web — plan Élite/ })).toBeInTheDocument()
   })
 })

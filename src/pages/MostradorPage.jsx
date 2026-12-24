@@ -25,6 +25,7 @@ import { applyOptimisticPosStock, buildPosSaleSummary } from '@/offline/optimist
 import { isNetworkError } from '@/offline/isNetworkError'
 import { markOffline } from '@/offline/networkGuard'
 import { useSubscription } from '@/context/SubscriptionContext'
+import { isPaidPlanId } from '@/lib/plans'
 import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import PosFailedSales from '@/components/mostrador/PosFailedSales'
 import { MostradorCajaNotice } from '@/components/config/ConfigReview'
@@ -51,16 +52,16 @@ import { stockUnitShort } from '@/utils/stockUnit'
 // Por debajo de este stock se avisa «Quedan N» (igual que la tienda pública).
 const LOW_STOCK_THRESHOLD = 5
 
-function EliteUpsell() {
+function MostradorUpsell() {
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center px-4 py-16 text-center">
       <div className="mb-5 flex h-20 w-20 items-center justify-center rounded-2xl bg-primary/10">
         <Crown className="h-10 w-10 text-primary" aria-hidden="true" />
       </div>
-      <h2 className="text-2xl font-bold tracking-tight">Mostrador — plan Élite</h2>
+      <h2 className="text-2xl font-bold tracking-tight">Mostrador — planes Negocio y Élite</h2>
       <p className="mt-3 max-w-md text-muted-foreground">
         Cobra tus ventas en persona desde un punto de venta ágil, con tus productos a un toque.
-        Disponible en el plan <strong>Élite</strong>.
+        Disponible en los planes <strong>Negocio</strong> y <strong>Élite</strong>.
       </p>
       <Button className="mt-6" asChild>
         <a href="/cuenta/plan">Ver planes</a>
@@ -973,13 +974,14 @@ export default function MostradorPage() {
   // Cobro sin conexión: hereda los reintentos de red de los defaults y queda en cola.
   const queueMutation = useMutation({ mutationKey: POS_SALE_CREATE_KEY })
 
-  const isElite = subscription?.plan_id === 'ultra'
+  // Mostrador: planes Negocio (premium) y Élite (ultra). El Sitio Web sigue siendo solo Élite.
+  const canUsePos = isPaidPlanId(subscription?.plan_id)
 
   // Una sola lectura acotada por pos.use (un Cajero no tiene SELECT directo sobre products/accounts).
   const contextQuery = useQuery({
     queryKey: ['pos-context', businessId],
     queryFn: () => getPosContext(todayLocalIso()),
-    enabled: Boolean(businessId && isElite),
+    enabled: Boolean(businessId && canUsePos),
   })
   // Tasas del día (CUP por 1 unidad) que el servidor lee por el Cajero: él no lee exchange_rates.
   const fx = contextQuery.data?.fx
@@ -1249,7 +1251,7 @@ export default function MostradorPage() {
     }
   }
 
-  if (!isElite) return <EliteUpsell />
+  if (!canUsePos) return <MostradorUpsell />
 
   const ticketProps = {
     lines,
@@ -1292,7 +1294,7 @@ export default function MostradorPage() {
 
       <PosOfflineBanner online={online} queued={queuedSales} />
       <PosFailedSales online={online} />
-      {isElite && online && <MostradorCajaNotice accounts={accounts} />}
+      {canUsePos && online && <MostradorCajaNotice accounts={accounts} />}
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Catálogo */}

@@ -11,8 +11,12 @@ export function isSetupPending(settings) {
 
 // Pestaña activa: la de la URL si es válida; si no, el asistente (tienda sin publicar)
 // o Pedidos (lo que se consulta a diario). `setup` no existe con la tienda ya publicada.
-export function resolveStoreTab(value, { setupPending = false } = {}) {
+// Plan Negocio (`limited`): solo Catálogo y Ajustes (cajas del Mostrador); por defecto, Catálogo.
+export const LIMITED_STORE_TABS = ['products', 'settings']
+
+export function resolveStoreTab(value, { setupPending = false, limited = false } = {}) {
   const tab = value === 'config' ? 'settings' : value
+  if (limited) return LIMITED_STORE_TABS.includes(tab) ? tab : 'products'
   if (tab === 'setup') return setupPending ? 'setup' : 'orders'
   if (STORE_TABS.includes(tab)) return tab
   return setupPending ? 'setup' : 'orders'

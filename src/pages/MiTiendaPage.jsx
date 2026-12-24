@@ -110,6 +110,23 @@ function EliteUpsell() {
   )
 }
 
+function NegocioStoreNotice() {
+  return (
+    <div role="note" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex min-w-0 items-start gap-3">
+        <Crown className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <p className="text-sm text-foreground/80">
+          Con el plan <strong>Negocio</strong> preparas aquí los productos y las cajas del Mostrador.
+          Publicar tu Sitio Web y recibir pedidos en línea es del plan <strong>Élite</strong>.
+        </p>
+      </div>
+      <Button variant="outline" className="min-h-11 shrink-0" asChild>
+        <a href="/cuenta/plan">Ver planes</a>
+      </Button>
+    </div>
+  )
+}
+
 function StoreOrders({ businessId, slug = null }) {
   const location = useLocation()
   const queryClient = useQueryClient()
@@ -875,23 +892,26 @@ function DescriptionInline({ productId, initial, onSave, saving }) {
 
 // Pestañas de Sitio Web. El formulario vive aquí (una sola vez) para que lo escrito en el
 // asistente o en Ajustes no se pierda al cambiar de pestaña.
-function StoreWorkspace({ businessId, settings, storeUrl, onSaved }) {
+// `limited` = plan Negocio: solo lo que necesita el Mostrador (Catálogo + cajas). Publicar la
+// tienda, el asistente y los pedidos web siguen siendo del plan Élite.
+function StoreWorkspace({ businessId, settings, storeUrl, onSaved, limited = false }) {
   const [searchParams, setSearchParams] = useSearchParams()
-  const setupPending = isSetupPending(settings)
-  const activeTab = resolveStoreTab(searchParams.get('tab'), { setupPending })
+  const setupPending = !limited && isSetupPending(settings)
+  const activeTab = resolveStoreTab(searchParams.get('tab'), { setupPending, limited })
   const changeTab = useCallback((tab) => {
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev)
-      next.set('tab', resolveStoreTab(tab, { setupPending }))
+      next.set('tab', resolveStoreTab(tab, { setupPending, limited }))
       return next
     }, { replace: true })
-  }, [setSearchParams, setupPending])
+  }, [setSearchParams, setupPending, limited])
 
   const sf = useStoreSettingsForm({ businessId, settings, onSaved })
   const publish = usePublishStore({ businessId, settings, onSaved })
 
   return (
     <Tabs value={activeTab} onValueChange={changeTab} className="space-y-5">
+      {limited && <NegocioStoreNotice />}
       <TabsList className="h-auto w-full flex-wrap sm:w-auto">
         {setupPending && (
           <TabsTrigger value="setup" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
@@ -899,10 +919,12 @@ function StoreWorkspace({ businessId, settings, storeUrl, onSaved }) {
             Asistente
           </TabsTrigger>
         )}
-        <TabsTrigger value="orders" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
-          <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
-          Pedidos
-        </TabsTrigger>
+        {!limited && (
+          <TabsTrigger value="orders" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+            <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
+            Pedidos
+          </TabsTrigger>
+        )}
         <TabsTrigger value="products" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
           <Package className="h-3.5 w-3.5" aria-hidden="true" />
           Catálogo
@@ -919,16 +941,18 @@ function StoreWorkspace({ businessId, settings, storeUrl, onSaved }) {
         </TabsContent>
       )}
 
-      <TabsContent value="orders">
-        <StoreOrders businessId={businessId} slug={settings?.catalog_slug || null} />
-      </TabsContent>
+      {!limited && (
+        <TabsContent value="orders">
+          <StoreOrders businessId={businessId} slug={settings?.catalog_slug || null} />
+        </TabsContent>
+      )}
 
       <TabsContent value="products">
         <StoreProducts businessId={businessId} />
       </TabsContent>
 
       <TabsContent value="settings">
-        <StoreSettingsTab sf={sf} publish={publish} storeUrl={storeUrl} />
+        <StoreSettingsTab sf={sf} publish={publish} storeUrl={storeUrl} limited={limited} />
       </TabsContent>
     </Tabs>
   )
@@ -941,11 +965,14 @@ export default function MiTiendaPage() {
   const settingsKey = ['store-settings', businessId]
 
   const isElite = subscription?.plan_id === 'ultra'
+  // Negocio entra solo a Catálogo y cajas (lo que usa el Mostrador).
+  const isNegocio = subscription?.plan_id === 'premium'
+  const canOpen = isElite || isNegocio
 
   const settingsQuery = useQuery({
     queryKey: settingsKey,
     queryFn: () => getStoreSettings(businessId),
-    enabled: Boolean(businessId && isElite),
+    enabled: Boolean(businessId && canOpen),
   })
 
   const handleSettingsSaved = useCallback((data) => {
@@ -960,10 +987,10 @@ export default function MiTiendaPage() {
     )
   }
 
-  if (!isElite) return <EliteUpsell />
+  if (!canOpen) return <EliteUpsell />
 
   const settings = settingsQuery.data
-  const storeUrl = settings?.store_enabled && settings?.catalog_slug
+  const storeUrl = isElite && settings?.store_enabled && settings?.catalog_slug
     ? `${window.location.origin}/tienda/${settings.catalog_slug}`
     : null
 
@@ -992,7 +1019,7 @@ export default function MiTiendaPage() {
           <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
         </div>
       ) : settings ? (
-        <StoreWorkspace businessId={businessId} settings={settings} storeUrl={storeUrl} onSaved={handleSettingsSaved} />
+        <StoreWorkspace businessId={businessId} settings={settings} storeUrl={storeUrl} onSaved={handleSettingsSaved} limited={!isElite} />
       ) : (
         <p className="rounded-md bg-muted/40 px-4 py-6 text-center text-sm text-muted-foreground">
           No se pudo cargar la configuración de la tienda. Recarga la página para intentarlo de nuevo.

@@ -136,6 +136,7 @@ export function PlansPanel() {
           { text: 'Recordatorio diario del dólar y precios de reposición' },
           { text: 'Proyección de caja a 15 días' },
           { text: 'Reportes avanzados e historial de cambios' },
+          { text: 'Mostrador: punto de venta, también sin conexión' },
         ],
       },
       {
@@ -231,7 +232,7 @@ export function PlansPanel() {
       <div>
         <h3 className="text-lg font-medium">Planes</h3>
         <p className="text-sm text-muted-foreground">
-          Compara Inicial, Negocio y Élite. Sitio Web y Mostrador solo vienen en Élite. Precios en {billingCurrency}; el pago se confirma fuera de la app.
+          Compara Inicial, Negocio y Élite. El Mostrador viene en Negocio y Élite; el Sitio Web, solo en Élite. Precios en {billingCurrency}; el pago se confirma fuera de la app.
         </p>
       </div>
 
