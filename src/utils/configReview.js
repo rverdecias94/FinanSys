@@ -11,8 +11,8 @@ export const CHANNEL_LABEL = { tienda: 'la tienda web', mostrador: 'el Mostrador
 export const CHANNEL_NAME = { tienda: 'Tienda web', mostrador: 'Mostrador' }
 
 // Dónde se arregla cada cosa (Sitio Web → Ajustes → sección abierta).
-export const CAJAS_PATH = '/sitio-web?tab=settings&open=cajas'
-export const SECTIONS_PATH = '/cuenta/monedas'
+export const CAJAS_PATH = '/sitio-web?tab=settings&open=cajas#ajustes-cajas-trigger'
+export const SECTIONS_PATH = '/cuenta/monedas#secciones-reporte'
 
 const norm = (s) => String(s || '').trim().toLowerCase()
 const asMap = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {})

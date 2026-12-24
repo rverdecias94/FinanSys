@@ -21,6 +21,7 @@ import { AccountGate } from '@/components/auth/AccountGate'
 import { LegalConsentGate } from '@/components/auth/LegalConsentGate'
 import { OnboardingWizard } from '@/components/onboarding/OnboardingWizard'
 import { FxGateProvider } from '@/context/FxGateContext'
+import { useDeepLinkScroll } from '@/hooks/useDeepLinkScroll'
 import { NotificationsProvider, useNotifications } from '@/context/NotificationsContext'
 import { usePlanCycleNotification } from '@/hooks/usePlanCycleNotification'
 import { NotificationBell } from '@/components/notifications/NotificationBell'
@@ -162,6 +163,7 @@ function SidebarAccountMeta({ planId, isOwner, roleName }) {
 
 function SidebarLayoutContent() {
   const location = useLocation()
+  useDeepLinkScroll()
   const navigate = useNavigate()
   const { subscription } = useSubscription()
   const { session } = useSession()

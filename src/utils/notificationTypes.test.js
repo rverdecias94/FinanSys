@@ -163,15 +163,29 @@ describe('canReceive*', () => {
 })
 
 describe('resolveNotificationUrl', () => {
-  it('pedidos de tienda con /mi-tienda abren la pestaña Pedidos (incluye avisos ya guardados)', () => {
+  it('pedidos de tienda con /mi-tienda abren pedidos (sección si no hay order_id)', () => {
     for (const type of ['store_order_new', 'store_order_shipping', 'store_order_decision']) {
-      expect(resolveNotificationUrl({ type, action_url: '/mi-tienda' })).toBe('/sitio-web?tab=orders')
+      expect(resolveNotificationUrl({ type, action_url: '/mi-tienda' })).toBe('/sitio-web?tab=orders#tienda-pedidos')
     }
   })
-  it('respeta una URL ya específica y otros tipos', () => {
-    expect(resolveNotificationUrl({ type: 'store_order_new', action_url: '/mi-tienda?tab=orders' })).toBe('/sitio-web?tab=orders')
-    expect(resolveNotificationUrl({ type: 'stock_low', action_url: '/mi-tienda?tab=products' })).toBe('/sitio-web?tab=products')
-    expect(resolveNotificationUrl({ type: 'stock_out', action_url: '/almacen' })).toBe('/almacen')
+  it('enriquece con ancla cuando hay data en avisos antiguos', () => {
+    expect(resolveNotificationUrl({
+      type: 'store_order_new',
+      action_url: '/sitio-web?tab=orders',
+      data: { order_id: 'o1' },
+    })).toBe('/sitio-web?tab=orders#pedido-o1')
+    expect(resolveNotificationUrl({
+      type: 'stock_low',
+      action_url: '/mi-tienda?tab=products',
+      data: { product_id: 'p1' },
+    })).toBe('/sitio-web?tab=products#producto-p1')
+    expect(resolveNotificationUrl({
+      type: 'stock_out',
+      action_url: '/almacen',
+      data: { product_id: 'p1' },
+    })).toBe('/almacen?tab=products#producto-p1')
+    expect(resolveNotificationUrl({ type: 'plan_cycle', action_url: '/cuenta/plan' }))
+      .toBe('/cuenta/plan#plan-estado')
     expect(resolveNotificationUrl({ type: 'plan_cycle', action_url: '/mi-tienda' })).toBe('/sitio-web')
   })
   it('sin action_url devuelve null', () => {

@@ -692,3 +692,13 @@ html.font-accessible {
   .tienda-card-hover:hover { transform: none; }
   .tienda-card-hover:hover .tienda-zoom { transform: none; }
 }
+
+/* Enlaces a una sección exacta (useDeepLinkScroll): resalta el destino un instante. */
+@keyframes deep-link-flash {
+  0%, 60% { box-shadow: 0 0 0 3px hsl(var(--primary) / 0.55); }
+  100% { box-shadow: 0 0 0 3px hsl(var(--primary) / 0); }
+}
+.deep-link-flash { animation: deep-link-flash 2.2s ease-out 1; border-radius: var(--radius, 0.5rem); }
+@media (prefers-reduced-motion: reduce) {
+  .deep-link-flash { animation: none; box-shadow: 0 0 0 3px hsl(var(--primary) / 0.55); }
+}

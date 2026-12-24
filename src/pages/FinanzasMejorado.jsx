@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, onlineManager, useIsRestoring } from '@tanstack/react-query'
-import { listTransactions, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions, reverseSale } from '@/services/finanzas'
+import { listTransactions, getTransactionById, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions, reverseSale } from '@/services/finanzas'
 import { listProductsForSelection } from '@/services/almacen'
 import { listContacts } from '@/services/contacts'
 import { listAccounts } from '@/services/accounts'
@@ -87,6 +87,7 @@ import {
 } from '@/offline/optimisticTotals'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { ListingRowsSkeleton } from '@/components/common/pageSkeletons'
+import { parseDeepLinkId } from '@/utils/notificationDeepLinks'
 
 const FINANZAS_SECTIONS = [
   { value: 'movimientos', label: 'Movimientos', icon: LayoutList },
@@ -95,6 +96,7 @@ const FINANZAS_SECTIONS = [
 
 export default function FinanzasMejorado() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const payrollEmpleadoId = searchParams.get('empleado')
   const payrollDeepLink = searchParams.get('payroll') === '1' && payrollEmpleadoId
@@ -536,6 +538,22 @@ export default function FinanzasMejorado() {
     setModalOpen(true)
   }
 
+  useEffect(() => {
+    const txId = parseDeepLinkId(location.hash, 'movimiento')
+    if (!txId || !userId) return undefined
+    let cancelled = false
+    ;(async () => {
+      try {
+        const tx = await getTransactionById(txId, userId, businessId)
+        if (!cancelled && tx) handleView(tx)
+      } catch {
+        /* scroll vía useDeepLinkScroll */
+      }
+    })()
+    return () => { cancelled = true }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [location.hash, userId, businessId])
+
   const [drilldown, setDrilldown] = useState({ open: false, kind: 'income' })
   const openDrilldown = (kind) => setDrilldown({ open: true, kind })
   const drilldownCardProps = (kind, label) => ({
@@ -929,7 +947,7 @@ export default function FinanzasMejorado() {
       </div>
 
       {/* Lista de movimientos */}
-      <Card>
+      <Card id="finanzas-movimientos" className="scroll-mt-20">
         <CardHeader>
           <CardTitle>Movimientos</CardTitle>
         </CardHeader>
@@ -964,6 +982,7 @@ export default function FinanzasMejorado() {
               : 'Sin copia local de este período. Entra con conexión una vez (mismo mes/filtros) para guardarlo aquí.'}
             loadingMessage="Cargando movimientos..."
             renderItem={(transaction) => (
+              <div id={`movimiento-${transaction.id}`} className="scroll-mt-20">
               <PendingSyncRow pending={Boolean(transaction._pending)}>
                 {/* Icono + descripción + fecha (ancho completo en móvil) */}
                 <div className="flex min-w-0 items-start gap-3 sm:items-center">
@@ -1032,6 +1051,7 @@ export default function FinanzasMejorado() {
                   </div>
                 </div>
               </PendingSyncRow>
+              </div>
             )}
           />
           )}

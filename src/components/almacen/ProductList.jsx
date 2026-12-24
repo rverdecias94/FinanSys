@@ -92,6 +92,7 @@ export function ProductList({
     const pending = Boolean(p._pending) || String(p.id).startsWith('pending-')
     const quota = saleQuotaStatus(p)
     return (
+      <div id={`producto-${p.id}`} className="scroll-mt-20">
       <PendingSyncRow pending={pending}>
         <div className="flex min-w-0 items-start gap-3 sm:items-center">
           <div className="shrink-0 rounded-full bg-primary/10 p-2">
@@ -173,6 +174,7 @@ export function ProductList({
           </div>
         </div>
       </PendingSyncRow>
+      </div>
     )
   }
 
@@ -187,7 +189,7 @@ export function ProductList({
   const activeFilters = (category !== 'all' ? 1 : 0)
 
   return (
-    <div className="space-y-4">
+    <div id="almacen-productos" className="scroll-mt-20 space-y-4">
       {/* Filtros: en móvil solo el buscador; categoría y etiquetas se pliegan */}
       <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex w-full gap-2 sm:w-auto">

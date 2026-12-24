@@ -123,7 +123,7 @@ export function SectionsPanel() {
   const active = activeSections(cfg.sections)
 
   return (
-    <Card>
+    <Card id="secciones-reporte">
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Layers className="h-5 w-5 text-primary" aria-hidden /> Secciones del negocio

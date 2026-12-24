@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import {
   Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, ExternalLink, Image, Loader2, MessageCircle,
   Package, Plus, Rocket, Search, Settings, ShoppingBag, Store, X,
@@ -20,6 +20,7 @@ import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { saleQuotaStatus } from '@/utils/saleQuota'
 import { isPrepared, saleChannelLabel } from '@/utils/preparedProducts'
 import { supportsPreparedProducts } from '@/services/preparedProducts'
+import { parseDeepLinkId } from '@/utils/notificationDeepLinks'
 import {
   PreparedCounterEditor, PreparedEditButton, PreparedProductDialog,
 } from '@/components/tienda/PreparedProducts'
@@ -108,6 +109,7 @@ function EliteUpsell() {
 }
 
 function StoreOrders({ businessId }) {
+  const location = useLocation()
   const queryClient = useQueryClient()
   const ordersKey = ['store-orders', businessId]
 
@@ -215,6 +217,16 @@ function StoreOrders({ businessId }) {
   const orders = useMemo(() => ordersQuery.data || [], [ordersQuery.data])
   const counts = useMemo(() => countOrdersByFilter(orders), [orders])
 
+  useEffect(() => {
+    const orderId = parseDeepLinkId(location.hash, 'pedido')
+    if (!orderId) return
+    setExpanded((prev) => new Set(prev).add(orderId))
+    const order = orders.find((o) => String(o.id) === String(orderId))
+    if (!order) return
+    if (order.status === 'pending') setStatusFilter('pending')
+    else setStatusFilter('all')
+  }, [location.hash, orders])
+
   const filtered = useMemo(() => {
     const term = search.trim().toLowerCase().replace(/^#/, '')
     const now = Date.now()
@@ -266,7 +278,7 @@ function StoreOrders({ businessId }) {
   const isPending = statusMutation.isPending
 
   return (
-    <div className="space-y-4">
+    <div id="tienda-pedidos" className="scroll-mt-20 space-y-4">
       {notifBanner}
 
       {/* Buscador */}
@@ -342,7 +354,7 @@ function StoreOrders({ businessId }) {
             const totals = orderTotals(order)
             const count = order.items?.length || 0
             return (
-              <div key={order.id}>
+              <div key={order.id} id={`pedido-${order.id}`} className="scroll-mt-20">
                 <button
                   type="button"
                   onClick={() => toggleExpanded(order.id)}
@@ -689,7 +701,7 @@ function StoreProducts({ businessId }) {
             const quota = saleQuotaStatus(product)
             const hasQuota = quota.kind !== 'unset' && quota.kind !== 'none'
             return (
-              <div key={product.id} className={`flex gap-3 p-3 sm:gap-4 sm:p-4 ${paused ? 'opacity-70' : ''}`}>
+              <div key={product.id} id={`producto-${product.id}`} className={`scroll-mt-20 flex gap-3 p-3 sm:gap-4 sm:p-4 ${paused ? 'opacity-70' : ''}`}>
                 {/* Foto */}
                 <div
                   className="relative shrink-0 cursor-pointer overflow-hidden rounded-lg border bg-muted"

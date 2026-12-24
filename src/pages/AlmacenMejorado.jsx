@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { onlineManager, useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { prefetchWarehouseSnapshot } from '@/offline/prefetchReadSnapshots'
@@ -58,7 +59,11 @@ export default function AlmacenMejorado() {
   const online = useOnlineStatus()
   const isRestoring = useIsRestoring()
 
-  const [tab, setTab] = useState('products')
+  const [searchParams] = useSearchParams()
+  const [tab, setTab] = useState(() => {
+    const t = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('tab') : null
+    return ['products', 'movements', 'documents', 'insights'].includes(t) ? t : 'products'
+  })
   const [opMode, setOpMode] = useState(null)
   const [wizardOpen, setWizardOpen] = useState(false)
   const [createRequested, setCreateRequested] = useState(false)
@@ -133,6 +138,11 @@ export default function AlmacenMejorado() {
   const canCreate = hasPermission('warehouse.create')
   const sections = visibleAlmacenSections(canMove)
   const activeTab = sections.some((s) => s.value === tab) ? tab : 'products'
+
+  useEffect(() => {
+    const t = searchParams.get('tab')
+    if (t && sections.some((s) => s.value === t)) setTab(t)
+  }, [searchParams, sections])
 
   if (!canView('warehouse')) {
     return (

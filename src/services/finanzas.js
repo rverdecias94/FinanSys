@@ -305,6 +305,18 @@ export const fxExclusionFilter = () =>
   `category.is.null,and(${FX_CATEGORIES.map((c) => `category.neq."${c}"`).join(',')})`
 const withoutFxCategory = (q) => q.or(fxExclusionFilter())
 
+export async function getTransactionById(transactionId, userId, businessId) {
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const { data, error } = await supabase
+    .from('transactions')
+    .select('*')
+    .eq('id', transactionId)
+    .eq('user_id', effectiveUserId)
+    .maybeSingle()
+  if (error) throw error
+  return data
+}
+
 export async function listTransactions({
   from, to, category, type, currency, contactId, userId, businessId, limit, page, pageSize, excludeFx = false,
 }) {
