@@ -23,4 +23,13 @@ export const LEGAL = {
   // Privacidad: el sistema volverá a pedir la aceptación a TODOS los usuarios y
   // quedará registrada por cuenta en la tabla `legal_acceptances`.
   version: '2026-12-24',
+
+  // Resumen de lo que cambió en esta versión. Se muestra en el aviso de aceptación
+  // solo a quien ya había aceptado una versión anterior. Actualízalo junto con `version`
+  // (2 o 3 frases cortas, en lenguaje simple). Déjalo vacío si no quieres mostrar resumen.
+  cambios: [
+    'El Copiloto ya no envía los datos de tu negocio a la IA: las cifras de sus respuestas se calculan en GESTIA.',
+    'A la IA solo llega el texto de tu pregunta, cuando el asistente no la reconoce, o el del comprobante que importas.',
+    'En la tienda web, si un cliente paga por transferencia, la foto de su comprobante se guarda en GESTIA vinculada a su pedido.',
+  ],
 }

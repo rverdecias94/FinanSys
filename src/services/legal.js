@@ -24,6 +24,25 @@ export async function hasAcceptedCurrentLegal(userId) {
 }
 
 /**
+ * Estado de aceptación para el aviso: si aceptó la versión vigente y si había
+ * aceptado alguna anterior (entonces el aviso muestra el resumen de cambios).
+ * Lanza si la consulta falla, igual que hasAcceptedCurrentLegal.
+ */
+export async function getLegalAcceptanceStatus(userId) {
+  if (!userId) return { accepted: false, hadPrevious: false }
+  const { data, error } = await supabase
+    .from('legal_acceptances')
+    .select('version')
+    .eq('user_id', userId)
+  if (error) throw error
+  const versions = (data || []).map((r) => r.version)
+  return {
+    accepted: versions.includes(LEGAL.version),
+    hadPrevious: versions.some((v) => v && v !== LEGAL.version),
+  }
+}
+
+/**
  * Registra la aceptación de la versión vigente. El RPC sella la fecha y el correo
  * en el servidor (el cliente no puede falsearlos) y es idempotente por (cuenta, versión).
  */

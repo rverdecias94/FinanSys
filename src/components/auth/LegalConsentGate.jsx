@@ -7,10 +7,11 @@ import { supabase } from '@/config/supabase'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
-  hasAcceptedCurrentLegal,
+  getLegalAcceptanceStatus,
   recordLegalAcceptance,
   CURRENT_LEGAL_VERSION,
 } from '@/services/legal'
+import { LEGAL } from '@/config/legal'
 
 // Candado de consentimiento legal. Tras iniciar sesión, si el usuario NO ha
 // aceptado la VERSIÓN vigente de los Términos y la Privacidad, muestra un modal
@@ -29,15 +30,19 @@ export function LegalConsentGate() {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState(null)
 
-  const { data: hasAccepted, isLoading, isError } = useQuery({
+  const { data: status, isLoading, isError } = useQuery({
     queryKey: ['legalAcceptance', userId, CURRENT_LEGAL_VERSION],
-    queryFn: () => hasAcceptedCurrentLegal(userId),
+    queryFn: () => getLegalAcceptanceStatus(userId),
     enabled: !!userId,
     staleTime: 5 * 60 * 1000,
     retry: 1,
   })
 
-  if (!userId || isLoading || isError || hasAccepted) return null
+  if (!userId || isLoading || isError || status?.accepted) return null
+
+  // Quien ya aceptó una versión anterior ve que es una actualización y qué cambió.
+  const changes = Array.isArray(LEGAL.cambios) ? LEGAL.cambios.filter(Boolean) : []
+  const isUpdate = !!status?.hadPrevious
 
   const handleAccept = async () => {
     if (!accepted || submitting) return
@@ -70,13 +75,23 @@ export function LegalConsentGate() {
             <ShieldCheck className="h-6 w-6 text-primary" />
           </div>
           <h2 id="legal-consent-title" className="text-lg font-semibold text-foreground">
-            Términos y Privacidad
+            {isUpdate ? 'Actualizamos los Términos y la Privacidad' : 'Términos y Privacidad'}
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-            Para continuar usando la plataforma necesitas leer y aceptar nuestros documentos
-            legales. Tu aceptación queda registrada en tu cuenta.
+            {isUpdate
+              ? `El ${LEGAL.ultimaActualizacion} actualizamos nuestros documentos legales. Para continuar necesitas leerlos y aceptarlos de nuevo. Tu aceptación queda registrada en tu cuenta.`
+              : 'Para continuar usando la plataforma necesitas leer y aceptar nuestros documentos legales. Tu aceptación queda registrada en tu cuenta.'}
           </p>
         </div>
+
+        {isUpdate && changes.length > 0 && (
+          <div className="mt-4 rounded-lg border border-border bg-muted/40 p-3 text-left">
+            <p className="text-sm font-medium text-foreground">Lo que cambió:</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-5 text-sm leading-snug text-muted-foreground">
+              {changes.map((c) => <li key={c}>{c}</li>)}
+            </ul>
+          </div>
+        )}
 
         <div className="mt-5 flex flex-col gap-2 sm:flex-row">
           <Link
