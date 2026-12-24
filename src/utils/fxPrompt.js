@@ -239,3 +239,11 @@ export function fxPromptForPair(baseCode, quoteCode) {
   }
   return { invert: base === FX_ANCHOR, label: fxCupLabel(quote), hint: `${FX_ANCHOR} por cada ${quote}` }
 }
+
+export function fxEffectiveBase(defaultCode, activeCodes = []) {
+  const d = code(defaultCode)
+  if (d) return d
+  const active = (activeCodes || []).map(code).filter(Boolean)
+  if (active.includes(FX_ANCHOR)) return FX_ANCHOR
+  return active[0] || ''
+}
