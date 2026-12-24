@@ -94,7 +94,7 @@ describe('respuestas sin IA', () => {
   })
 
   it('sin cuentas por pagar', () => {
-    expect(ask('cuentas por pagar').answer).toBe('Ahora mismo no tienes cuentas por pagar.')
+    expect(ask('cuentas por pagar').answer).toBe('Ahora mismo no tienes nada por pagar.')
   })
 
   it('stock bajo marca los agotados', () => {

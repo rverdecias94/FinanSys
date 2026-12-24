@@ -160,7 +160,7 @@ function answerAccounts(rows, direction) {
     .filter((r) => r.total > 0)
   if (!list.length) {
     return {
-      answer: isRecv ? 'Ahora mismo nadie te debe nada.' : 'Ahora mismo no tienes cuentas por pagar.',
+      answer: isRecv ? 'Ahora mismo nadie te debe nada.' : 'Ahora mismo no tienes nada por pagar.',
       sources: [source],
       next_step: null,
     }

@@ -208,7 +208,7 @@ function detectReceivables(norm) {
 }
 
 function detectPayables(norm) {
-  if (!/\b(cuentas por pagar|por pagar|cxp|cuanto debo|cuanto debemos|cuanto le debo|cuanto les debo)\b/.test(norm)) return null
+  if (!/\b(por pagar|cxp|cuanto debo|cuanto debemos|cuanto le debo|cuanto les debo)\b/.test(norm)) return null
   if (ACCOUNTS_GUARD_RE.test(norm)) return null
   if (parseAmounts(norm).length) return null
   if (hasUnknownQualifier(norm)) return null
