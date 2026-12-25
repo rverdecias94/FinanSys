@@ -2,8 +2,9 @@ import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { format } from 'date-fns'
+import { es } from 'date-fns/locale'
 import {
-  Ban, ChevronDown, ChevronLeft, Loader2, Printer, Receipt, Search, Share2, X,
+  Ban, CalendarDays, ChevronDown, ChevronLeft, Loader2, Printer, Receipt, Search, Share2, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -210,9 +211,28 @@ export default function MostradorVentasPage() {
     }
     return [toDate(range.from), toDate(range.to)].filter(Boolean)
   }, [range])
+  const [rangeOpen, setRangeOpen] = useState(false)
+  const rangeComplete = Boolean(range.from && range.to)
+  const showCalendar = period === 'range' && (rangeOpen || !rangeComplete)
+  const showRangeSummary = period === 'range' && rangeComplete && !rangeOpen
+  const rangeLabel = useMemo(() => {
+    if (rangeValue.length < 2) return ''
+    return `${format(rangeValue[0], 'd MMM', { locale: es })} – ${format(rangeValue[1], 'd MMM', { locale: es })}`
+  }, [rangeValue])
+
+  const onPeriodChange = useCallback((key) => {
+    setPeriod(key)
+    if (key === 'range') setRangeOpen(true)
+  }, [])
   const onRangeChange = useCallback((dates) => {
     const arr = Array.isArray(dates) ? dates : []
     setRange({ from: toDateKey(arr[0]), to: toDateKey(arr[1]) })
+    // Al completar inicio y fin, se oculta el calendario (queda el resumen).
+    if (arr.filter(Boolean).length >= 2) setRangeOpen(false)
+  }, [])
+  const clearRange = useCallback(() => {
+    setRange({ from: '', to: '' })
+    setRangeOpen(true)
   }, [])
   const [toVoid, setToVoid] = useState(null)
 
@@ -340,12 +360,34 @@ export default function MostradorVentasPage() {
                 </div>
                 <ChipGroup options={STATE_FILTERS} value={estado} onChange={setEstado} ariaLabel="Filtrar por estado" />
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <ChipGroup options={SALE_PERIODS} value={period} onChange={setPeriod} ariaLabel="Filtrar por fecha" />
+              <div className="relative flex flex-wrap items-center gap-2">
+                <ChipGroup options={SALE_PERIODS} value={period} onChange={onPeriodChange} ariaLabel="Filtrar por fecha" />
+                {showRangeSummary && (
+                  <div className="inline-flex items-center gap-1.5 rounded-full border bg-muted/60 py-1 pl-3 pr-1 text-sm">
+                    <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => setRangeOpen(true)}
+                      className="font-medium text-foreground hover:underline"
+                    >
+                      {rangeLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={clearRange}
+                      aria-label="Quitar el rango de fechas"
+                      className="rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+                {showCalendar && (
+                  <div className="absolute left-0 top-full z-30 mt-2">
+                    <Calendar inline mode="range" value={rangeValue} onChange={onRangeChange} className="shadow-xl" />
+                  </div>
+                )}
               </div>
-              {period === 'range' && (
-                <Calendar inline mode="range" value={rangeValue} onChange={onRangeChange} />
-              )}
             </div>
           )}
 
