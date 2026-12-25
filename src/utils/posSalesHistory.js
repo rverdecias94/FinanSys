@@ -79,7 +79,6 @@ export const SALE_PERIODS = [
   { key: 'week', label: 'Semana' },
   { key: 'month', label: 'Mes' },
   { key: 'range', label: 'Rango' },
-  { key: 'all', label: 'Todo' },
 ]
 
 /**

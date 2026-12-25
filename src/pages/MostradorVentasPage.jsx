@@ -7,6 +7,7 @@ import {
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Calendar } from '@/components/ui/calendar'
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
@@ -195,8 +196,24 @@ export default function MostradorVentasPage() {
 
   const [query, setQuery] = useState('')
   const [estado, setEstado] = useState('all')
-  const [period, setPeriod] = useState('all')
+  const [period, setPeriod] = useState('month')
   const [range, setRange] = useState({ from: '', to: '' })
+
+  // El Calendar en modo rango habla con Date[]; el filtro usa 'YYYY-MM-DD' local.
+  const toDateKey = (d) =>
+    d ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` : ''
+  const rangeValue = useMemo(() => {
+    const toDate = (s) => {
+      if (!s) return null
+      const [y, m, d] = s.split('-').map(Number)
+      return new Date(y, (m || 1) - 1, d || 1)
+    }
+    return [toDate(range.from), toDate(range.to)].filter(Boolean)
+  }, [range])
+  const onRangeChange = useCallback((dates) => {
+    const arr = Array.isArray(dates) ? dates : []
+    setRange({ from: toDateKey(arr[0]), to: toDateKey(arr[1]) })
+  }, [])
   const [toVoid, setToVoid] = useState(null)
 
   const salesQuery = useQuery({
@@ -327,23 +344,14 @@ export default function MostradorVentasPage() {
                 <ChipGroup options={SALE_PERIODS} value={period} onChange={setPeriod} ariaLabel="Filtrar por fecha" />
               </div>
               {period === 'range' && (
-                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-                  <label className="flex-1 space-y-1 text-sm">
-                    <span className="text-muted-foreground">Desde</span>
-                    <Input
-                      type="date" value={range.from} max={range.to || undefined}
-                      onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
-                      className="h-11" aria-label="Fecha desde"
-                    />
-                  </label>
-                  <label className="flex-1 space-y-1 text-sm">
-                    <span className="text-muted-foreground">Hasta</span>
-                    <Input
-                      type="date" value={range.to} min={range.from || undefined}
-                      onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
-                      className="h-11" aria-label="Fecha hasta"
-                    />
-                  </label>
+                <div className="max-w-xs">
+                  <Calendar
+                    mode="range"
+                    value={rangeValue}
+                    onChange={onRangeChange}
+                    placeholder="Elige el rango de fechas"
+                    className="h-11"
+                  />
                 </div>
               )}
             </div>
