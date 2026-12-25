@@ -23,6 +23,7 @@ const Calendar = React.forwardRef(({
   eventDates,
   options,
   mode = 'single',
+  inline = false,
 }, ref) => {
   const isRange = mode === 'range'
   const [isOpen, setIsOpen] = useState(false)
@@ -141,6 +142,44 @@ const Calendar = React.forwardRef(({
     setIsOpen((v) => !v)
   }
 
+  const flatpickrOptions = {
+    locale: Spanish,
+    mode: isRange ? 'range' : 'single',
+    dateFormat: 'Y-m-d',
+    inline: true,
+    allowInput: false,
+    disableMobile: true,
+    time_24hr: true,
+    static: true,
+    // Evita el <select> nativo (texto claro sobre fondo claro en oscuro).
+    monthSelectorType: 'static',
+    onDayCreate: (_dObj, _dStr, fp, dayElem) => {
+      if (!eventDateSet) return
+      const date = dayElem.dateObj
+      if (!date) return
+      const key = format(date, 'yyyy-MM-dd')
+      if (eventDateSet.has(key)) dayElem.classList.add('has-event')
+    },
+    // Por defecto no se puede elegir futuro; pasar maxDate: null para liberarlo.
+    maxDate: options && Object.prototype.hasOwnProperty.call(options, 'maxDate')
+      ? options.maxDate
+      : new Date(),
+    ...options,
+  }
+
+  const renderHiddenInput = (_props, refInput) => (
+    <input ref={refInput} className="sr-only" aria-hidden="true" tabIndex={-1} />
+  )
+
+  // Modo embebido: el calendario se muestra directamente, sin botón ni popover.
+  if (inline) {
+    return (
+      <div className={cn('inline-block rounded-lg border bg-popover p-2 text-popover-foreground shadow-sm', className)}>
+        <Flatpickr value={value} onChange={handleDateChange} options={flatpickrOptions} render={renderHiddenInput} />
+      </div>
+    )
+  }
+
   const popover = isOpen
     ? createPortal(
       <div
@@ -150,37 +189,7 @@ const Calendar = React.forwardRef(({
         // Radix Dialog pone pointer-events:none en el body; sin esto las flechas/días no reciben clic.
         onPointerDown={(e) => e.stopPropagation()}
       >
-        <Flatpickr
-          value={value}
-          onChange={handleDateChange}
-          options={{
-            locale: Spanish,
-            mode: isRange ? 'range' : 'single',
-            dateFormat: 'Y-m-d',
-            inline: true,
-            allowInput: false,
-            disableMobile: true,
-            time_24hr: true,
-            static: true,
-            // Evita el <select> nativo (texto claro sobre fondo claro en oscuro).
-            monthSelectorType: 'static',
-            onDayCreate: (_dObj, _dStr, fp, dayElem) => {
-              if (!eventDateSet) return
-              const date = dayElem.dateObj
-              if (!date) return
-              const key = format(date, 'yyyy-MM-dd')
-              if (eventDateSet.has(key)) dayElem.classList.add('has-event')
-            },
-            // Por defecto no se puede elegir futuro; pasar maxDate: null para liberarlo.
-            maxDate: options && Object.prototype.hasOwnProperty.call(options, 'maxDate')
-              ? options.maxDate
-              : new Date(),
-            ...options,
-          }}
-          render={(_props, refInput) => (
-            <input ref={refInput} className="sr-only" aria-hidden="true" tabIndex={-1} />
-          )}
-        />
+        <Flatpickr value={value} onChange={handleDateChange} options={flatpickrOptions} render={renderHiddenInput} />
       </div>,
       document.body
     )

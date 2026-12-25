@@ -344,15 +344,7 @@ export default function MostradorVentasPage() {
                 <ChipGroup options={SALE_PERIODS} value={period} onChange={setPeriod} ariaLabel="Filtrar por fecha" />
               </div>
               {period === 'range' && (
-                <div className="max-w-xs">
-                  <Calendar
-                    mode="range"
-                    value={rangeValue}
-                    onChange={onRangeChange}
-                    placeholder="Elige el rango de fechas"
-                    className="h-11"
-                  />
-                </div>
+                <Calendar inline mode="range" value={rangeValue} onChange={onRangeChange} />
               )}
             </div>
           )}
