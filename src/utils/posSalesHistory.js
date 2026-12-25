@@ -66,6 +66,45 @@ export function groupCounterSales(rows) {
     .sort((a, b) => new Date(b.date) - new Date(a.date))
 }
 
+// --- Filtro por fecha (todo en fecha LOCAL del dispositivo, Cuba UTC-5) ---
+const startOfDay = (d) => { const x = new Date(d); x.setHours(0, 0, 0, 0); return x }
+const endOfDay = (d) => { const x = new Date(d); x.setHours(23, 59, 59, 999); return x }
+// Lunes como primer día de la semana.
+const startOfWeek = (d) => { const x = startOfDay(d); const dow = (x.getDay() + 6) % 7; x.setDate(x.getDate() - dow); return x }
+const startOfMonth = (d) => { const x = startOfDay(d); x.setDate(1); return x }
+const parseLocalDate = (s) => { const [y, m, d] = String(s).split('-').map(Number); return new Date(y, (m || 1) - 1, d || 1) }
+
+export const SALE_PERIODS = [
+  { key: 'day', label: 'Hoy' },
+  { key: 'week', label: 'Semana' },
+  { key: 'month', label: 'Mes' },
+  { key: 'range', label: 'Rango' },
+  { key: 'all', label: 'Todo' },
+]
+
+/**
+ * ¿La fecha del ticket cae dentro del periodo elegido?
+ * - day/week/month: desde el inicio de hoy / la semana (lunes) / el mes hasta ahora.
+ * - range: entre `range.from` y `range.to` ('YYYY-MM-DD', inclusive, fecha local).
+ * - all: siempre.
+ */
+export function withinSalePeriod(dateValue, period = 'all', range = null, now = new Date()) {
+  if (!period || period === 'all') return true
+  const t = dateValue ? new Date(dateValue) : null
+  if (!t || Number.isNaN(t.getTime())) return false
+  if (period === 'day') return t >= startOfDay(now)
+  if (period === 'week') return t >= startOfWeek(now)
+  if (period === 'month') return t >= startOfMonth(now)
+  if (period === 'range') {
+    const from = range?.from ? startOfDay(parseLocalDate(range.from)) : null
+    const to = range?.to ? endOfDay(parseLocalDate(range.to)) : null
+    if (from && t < from) return false
+    if (to && t > to) return false
+    return true
+  }
+  return true
+}
+
 /** Arma el modelo de comprobante (posReceipt) a partir de un ticket del historial. */
 export function buildSaleReceipt(ticket, { businessName, storeWhatsapp = '' } = {}) {
   return buildReceipt({

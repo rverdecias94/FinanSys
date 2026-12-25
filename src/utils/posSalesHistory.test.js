@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { groupCounterSales, buildSaleReceipt } from './posSalesHistory'
+import { groupCounterSales, buildSaleReceipt, withinSalePeriod } from './posSalesHistory'
 
 const row = (over = {}) => ({
   id: 1,
@@ -62,6 +62,47 @@ describe('groupCounterSales', () => {
   it('usa details.sold_at como fecha del ticket cuando existe', () => {
     const [t] = groupCounterSales([row({ details: { source: 'mostrador', sold_at: '2026-12-18T08:00:00Z' } })])
     expect(t.date).toBe('2026-12-18T08:00:00Z')
+  })
+})
+
+describe('withinSalePeriod', () => {
+  // «ahora» fijo: miércoles 17/12/2026 15:00 hora local.
+  const now = new Date(2026, 11, 17, 15, 0, 0)
+  const at = (y, m, d, h = 12) => new Date(y, m - 1, d, h).toISOString()
+
+  it('«all» deja pasar todo, incluso sin fecha', () => {
+    expect(withinSalePeriod(null, 'all', null, now)).toBe(true)
+    expect(withinSalePeriod(at(2020, 1, 1), 'all', null, now)).toBe(true)
+  })
+
+  it('«day» = solo hoy', () => {
+    expect(withinSalePeriod(at(2026, 12, 17, 9), 'day', null, now)).toBe(true)
+    expect(withinSalePeriod(at(2026, 12, 16, 23), 'day', null, now)).toBe(false)
+  })
+
+  it('«week» = desde el lunes de esta semana', () => {
+    // 17/12/2026 es jueves → la semana empieza el lunes 14/12. Domingo 13/12 queda fuera.
+    expect(withinSalePeriod(at(2026, 12, 14, 0), 'week', null, now)).toBe(true)
+    expect(withinSalePeriod(at(2026, 12, 13, 23), 'week', null, now)).toBe(false)
+  })
+
+  it('«month» = desde el día 1 del mes', () => {
+    expect(withinSalePeriod(at(2026, 12, 1, 0), 'month', null, now)).toBe(true)
+    expect(withinSalePeriod(at(2026, 11, 30, 23), 'month', null, now)).toBe(false)
+  })
+
+  it('«range» usa from/to inclusivos en fecha local', () => {
+    const range = { from: '2026-12-10', to: '2026-12-12' }
+    expect(withinSalePeriod(at(2026, 12, 10, 0), 'range', range, now)).toBe(true)
+    expect(withinSalePeriod(at(2026, 12, 12, 23), 'range', range, now)).toBe(true)
+    expect(withinSalePeriod(at(2026, 12, 9, 23), 'range', range, now)).toBe(false)
+    expect(withinSalePeriod(at(2026, 12, 13, 0), 'range', range, now)).toBe(false)
+    // Solo «from»: desde esa fecha en adelante.
+    expect(withinSalePeriod(at(2026, 12, 20), 'range', { from: '2026-12-10' }, now)).toBe(true)
+  })
+
+  it('un periodo con fecha inválida no pasa (salvo «all»)', () => {
+    expect(withinSalePeriod(null, 'day', null, now)).toBe(false)
   })
 })
 

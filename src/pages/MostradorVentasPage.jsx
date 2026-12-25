@@ -16,7 +16,7 @@ import { usePermissions } from '@/context/PermissionContext'
 import { listCounterSales } from '@/services/posSales'
 import { getPosContext } from '@/services/store'
 import { reverseSale } from '@/services/finanzas'
-import { groupCounterSales, buildSaleReceipt } from '@/utils/posSalesHistory'
+import { groupCounterSales, buildSaleReceipt, SALE_PERIODS, withinSalePeriod } from '@/utils/posSalesHistory'
 import {
   downloadPosReceiptPdf, folioShortNumber, receiptText, whatsappShareUrl,
 } from '@/utils/posReceipt'
@@ -26,9 +26,31 @@ import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 
 const STATE_FILTERS = [
   { key: 'all', label: 'Todas' },
-  { key: 'active', label: 'Activas' },
+  { key: 'active', label: 'Cobradas' },
   { key: 'void', label: 'Anuladas' },
 ]
+
+// Grupo de «pastillas» para elegir UNA opción (estado o periodo).
+function ChipGroup({ options, value, onChange, ariaLabel }) {
+  return (
+    <div className="flex flex-wrap gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label={ariaLabel}>
+      {options.map((o) => (
+        <button
+          key={o.key}
+          type="button"
+          role="radio"
+          aria-checked={value === o.key}
+          onClick={() => onChange(o.key)}
+          className={`rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${
+            value === o.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 // Filtra por estado y por texto (número corto «#8», folio o cliente).
 function matchesFilters(ticket, query, estado) {
@@ -173,6 +195,8 @@ export default function MostradorVentasPage() {
 
   const [query, setQuery] = useState('')
   const [estado, setEstado] = useState('all')
+  const [period, setPeriod] = useState('all')
+  const [range, setRange] = useState({ from: '', to: '' })
   const [toVoid, setToVoid] = useState(null)
 
   const salesQuery = useQuery({
@@ -189,8 +213,8 @@ export default function MostradorVentasPage() {
 
   const allTickets = useMemo(() => groupCounterSales(salesQuery.data?.rows), [salesQuery.data])
   const tickets = useMemo(
-    () => allTickets.filter((t) => matchesFilters(t, query, estado)),
-    [allTickets, query, estado],
+    () => allTickets.filter((t) => withinSalePeriod(t.date, period, range) && matchesFilters(t, query, estado)),
+    [allTickets, period, range, query, estado],
   )
 
   const voidMutation = useMutation({
@@ -274,49 +298,59 @@ export default function MostradorVentasPage() {
       ) : (
         <>
           {hasAny && (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="relative min-w-0 flex-1">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-                <Input
-                  value={query}
-                  onChange={(e) => setQuery(e.target.value)}
-                  placeholder="Buscar por número o cliente…"
-                  className="h-11 pl-9 pr-9"
-                  inputMode="search"
-                  aria-label="Buscar venta"
-                />
-                {query && (
-                  <button
-                    type="button"
-                    onClick={() => setQuery('')}
-                    aria-label="Limpiar búsqueda"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                )}
+            <div className="space-y-3">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <div className="relative min-w-0 flex-1">
+                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+                  <Input
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder="Buscar por número o cliente…"
+                    className="h-11 pl-9 pr-9"
+                    inputMode="search"
+                    aria-label="Buscar venta"
+                  />
+                  {query && (
+                    <button
+                      type="button"
+                      onClick={() => setQuery('')}
+                      aria-label="Limpiar búsqueda"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-muted-foreground hover:bg-muted"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  )}
+                </div>
+                <ChipGroup options={STATE_FILTERS} value={estado} onChange={setEstado} ariaLabel="Filtrar por estado" />
               </div>
-              <div className="flex shrink-0 gap-1 rounded-lg bg-muted p-1" role="radiogroup" aria-label="Filtrar por estado">
-                {STATE_FILTERS.map((f) => (
-                  <button
-                    key={f.key}
-                    type="button"
-                    role="radio"
-                    aria-checked={estado === f.key}
-                    onClick={() => setEstado(f.key)}
-                    className={`flex-1 rounded-md px-3 py-1.5 text-sm font-medium transition-colors sm:flex-none ${
-                      estado === f.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
-                    }`}
-                  >
-                    {f.label}
-                  </button>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <ChipGroup options={SALE_PERIODS} value={period} onChange={setPeriod} ariaLabel="Filtrar por fecha" />
               </div>
+              {period === 'range' && (
+                <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+                  <label className="flex-1 space-y-1 text-sm">
+                    <span className="text-muted-foreground">Desde</span>
+                    <Input
+                      type="date" value={range.from} max={range.to || undefined}
+                      onChange={(e) => setRange((r) => ({ ...r, from: e.target.value }))}
+                      className="h-11" aria-label="Fecha desde"
+                    />
+                  </label>
+                  <label className="flex-1 space-y-1 text-sm">
+                    <span className="text-muted-foreground">Hasta</span>
+                    <Input
+                      type="date" value={range.to} min={range.from || undefined}
+                      onChange={(e) => setRange((r) => ({ ...r, to: e.target.value }))}
+                      className="h-11" aria-label="Fecha hasta"
+                    />
+                  </label>
+                </div>
+              )}
             </div>
           )}
 
           <ResponsiveListing
-            queryKey={['counter-sales-view', businessId, query, estado, salesQuery.dataUpdatedAt]}
+            queryKey={['counter-sales-view', businessId, query, estado, period, range.from, range.to, salesQuery.dataUpdatedAt]}
             queryFn={listQueryFn}
             enabled={canView}
             renderItem={renderItem}
