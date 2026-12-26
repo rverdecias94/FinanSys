@@ -16,17 +16,18 @@ DECLARE
   M2 uuid := gen_random_uuid();  -- cuenta independiente (producto propio)
   M3 uuid := gen_random_uuid();  -- cuenta independiente (activa en otro negocio)
   M4 uuid := gen_random_uuid();  -- miembro puro que elimina el administrador
-  tm1 uuid; tm2 uuid; tm3 uuid; tm5 uuid;
+  M5 uuid := gen_random_uuid();  -- miembro puro con restos de un negocio propio (sin productos ni ventas)
+  tm1 uuid; tm2 uuid; tm3 uuid; tm5 uuid; tm6 uuid;
   log text := '';
   r json; n int; n2 int; err text; code text; ya boolean;
-  p bigint; ar bigint; it bigint; ri bigint; x uuid;
+  p bigint; c1 bigint; c2 bigint; ar bigint; it bigint; ri bigint; x uuid;
 BEGIN
   -- ---------- Datos inventados ----------
   INSERT INTO auth.users (id, aud, role, email, created_at, updated_at)
   SELECT v.id, 'authenticated', 'authenticated', v.mail, now(), now()
   FROM (VALUES (O,'titular@prueba.invalid'), (O2,'titular2@prueba.invalid'), (A,'admin@prueba.invalid'),
                (M1,'puro@prueba.invalid'), (M2,'indep@prueba.invalid'), (M3,'multi@prueba.invalid'),
-               (M4,'puro2@prueba.invalid')) AS v(id, mail);
+               (M4,'puro2@prueba.invalid'), (M5,'restos@prueba.invalid')) AS v(id, mail);
   INSERT INTO public.subscriptions (user_id, plan_id, status) VALUES (O,'ultra','active'), (O2,'ultra','active');
   -- Suscripción free residual: NO convierte al miembro en independiente (CLAUDE.md §4.2).
   INSERT INTO public.subscriptions (user_id, plan_id, status) VALUES (M1,'free','active');
@@ -56,6 +57,19 @@ BEGIN
       VALUES (O, 'TT-' || x, 'audit', 'TT informe', 'issued', '{}', 'h', x, x) RETURNING id INTO ri;
     INSERT INTO public.report_exports (user_id, instance_id, format, export_code, content_hash, generated_by)
       VALUES (O, ri, 'pdf', 'TT-' || x, 'h', x);
+  END LOOP;
+  -- Restos propios de M5 (dueño = M5) y la caja/almacén del titular, que deben sobrevivir.
+  INSERT INTO public.team_members (owner_id, member_email, member_id, status) VALUES (O,'restos@prueba.invalid',M5,'active') RETURNING id INTO tm6;
+  FOREACH x IN ARRAY ARRAY[M5, O] LOOP
+    INSERT INTO public.accounts (user_id, name, currency_code, opening_balance) VALUES (x,'TT caja 1','USD',10) RETURNING id INTO c1;
+    INSERT INTO public.accounts (user_id, name, currency_code) VALUES (x,'TT caja 2','USD') RETURNING id INTO c2;
+    INSERT INTO public.account_transfers (user_id, from_account_id, to_account_id, amount, currency_code, created_by) VALUES (x,c1,c2,1,'USD',x);
+    INSERT INTO public.recurring_transactions (user_id, type, amount, currency, category, description, frequency, next_run, account_id)
+      VALUES (x,'expense',1,'USD','TT','TT recurrente','monthly',current_date + 30,c1);
+    INSERT INTO public.warehouses (user_id, name) VALUES (x,'TT almacén') RETURNING id INTO c1;
+    INSERT INTO public.warehouse_locations (user_id, warehouse_id, code) VALUES (x,c1,'TT');
+    INSERT INTO public.warehouse_reason_codes (user_id, code, label) VALUES (x,'tt','TT');
+    INSERT INTO public.warehouse_documents (user_id, doc_type, doc_number, created_by) VALUES (x,'count','TT-propio',x);
   END LOOP;
   INSERT INTO public.products (user_id, name, category) VALUES (M2,'TT producto propio','General');
 
@@ -90,6 +104,138 @@ ALTER TABLE public.report_instances          DROP CONSTRAINT IF EXISTS report_in
 ALTER TABLE public.report_exports            DROP CONSTRAINT IF EXISTS report_exports_generated_by_fkey;
 COMMENT ON COLUMN public.audit_logs.user_id IS
   'Usuario al que se refiere el registro. SIN clave foránea a propósito: debe sobrevivir al borrado de la cuenta (CLAUDE.md §4.2).';
+CREATE OR REPLACE FUNCTION public.owner_delete_team_member(p_member_id uuid)
+RETURNS json
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+SET row_security = off
+AS $$
+DECLARE
+  v_owner_id       uuid;
+  v_member_id      uuid;
+  v_member_email   text;
+  v_owner_email    text;
+  v_is_independent boolean;
+BEGIN
+  -- 1) Autenticación
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION 'No autenticado' USING ERRCODE = 'P0001';
+  END IF;
+  IF p_member_id IS NULL THEN
+    RAISE EXCEPTION 'p_member_id requerido' USING ERRCODE = 'P0001';
+  END IF;
+  -- 2) Cargar la fila de membresía
+  SELECT tm.owner_id, tm.member_id, tm.member_email
+    INTO v_owner_id, v_member_id, v_member_email
+  FROM public.team_members tm
+  WHERE tm.id = p_member_id;
+  IF v_owner_id IS NULL THEN
+    RAISE EXCEPTION 'Miembro no encontrado' USING ERRCODE = 'P0001';
+  END IF;
+  -- 3) Gate de owner del negocio (cubre multi-negocio)
+  IF v_owner_id <> auth.uid() THEN
+    RAISE EXCEPTION 'Solo el propietario del negocio puede eliminar a este miembro' USING ERRCODE = 'P0001';
+  END IF;
+  -- 4) No eliminar a un administrador del sistema
+  IF v_member_id IS NOT NULL AND EXISTS (
+    SELECT 1 FROM public.system_admins WHERE user_id = v_member_id
+  ) THEN
+    RAISE EXCEPTION 'No puedes eliminar a un administrador del sistema' USING ERRCODE = 'P0001';
+  END IF;
+  -- 5) No auto-eliminarse
+  IF v_member_id = auth.uid() THEN
+    RAISE EXCEPTION 'No puedes eliminarte a ti mismo' USING ERRCODE = 'P0001';
+  END IF;
+  v_owner_email := public.get_current_user_email();
+  -- ----- Caso A: invitación pendiente sin cuenta vinculada -----
+  IF v_member_id IS NULL THEN
+    INSERT INTO public.audit_logs (business_id, actor_id, user_id, user_email, action, resource, details, area)
+    VALUES (auth.uid(), auth.uid(), auth.uid(), v_owner_email,
+            'Eliminar Miembro', 'Miembro: ' || COALESCE(v_member_email, '(sin email)'),
+            jsonb_build_object('member_email', v_member_email, 'member_id', NULL, 'deleted_auth', false),
+            'Equipo');
+    DELETE FROM public.team_members WHERE id = p_member_id;
+    RETURN json_build_object('removed_membership', true, 'deleted_auth', false,
+                             'reason', 'pending_invite', 'member_email', v_member_email);
+  END IF;
+  -- 6) GUARDA MULTI-NEGOCIO: ¿es una cuenta independiente que NO debemos destruir?
+  --    "Independiente" = tiene CONTENIDO REAL propio, posee su propio equipo, o
+  --    es miembro activo de OTRO negocio. Una suscripción free RESIDUAL (sin
+  --    contenido) NO cuenta: era el residuo de la regresión y hacía que los
+  --    miembros "puros" no se eliminaran (volvían a entrar como titular free).
+  v_is_independent := (
+       EXISTS (SELECT 1 FROM public.transactions   WHERE user_id  = v_member_id)
+    OR EXISTS (SELECT 1 FROM public.products       WHERE user_id  = v_member_id)
+    OR EXISTS (SELECT 1 FROM public.movements      WHERE user_id  = v_member_id)
+    OR EXISTS (SELECT 1 FROM public.team_members   WHERE owner_id = v_member_id)
+    OR EXISTS (SELECT 1 FROM public.team_members
+               WHERE member_id = v_member_id AND owner_id <> v_owner_id AND status = 'active')
+  );
+  IF v_is_independent THEN
+    -- Solo desligar del negocio actual; conservar la cuenta auth.
+    INSERT INTO public.audit_logs (business_id, actor_id, user_id, user_email, action, resource, details, area)
+    VALUES (auth.uid(), auth.uid(), v_member_id, v_owner_email,
+            'Eliminar Miembro', 'Miembro: ' || COALESCE(v_member_email, '(sin email)'),
+            jsonb_build_object('member_email', v_member_email, 'member_id', v_member_id, 'deleted_auth', false),
+            'Equipo');
+    DELETE FROM public.team_members WHERE id = p_member_id;
+    RETURN json_build_object('removed_membership', true, 'deleted_auth', false,
+                             'reason', 'independent_account', 'member_email', v_member_email);
+  END IF;
+  -- ----- Caso B: miembro "puro" -> eliminar la cuenta por completo -----
+  -- Auditar ANTES de borrar, bajo el OWNER (sobrevive al borrado).
+  INSERT INTO public.audit_logs (business_id, actor_id, user_id, user_email, action, resource, details, area)
+  VALUES (auth.uid(), auth.uid(), v_member_id, v_owner_email,
+          'Eliminar Miembro (cuenta)', 'Miembro: ' || COALESCE(v_member_email, '(sin email)'),
+          jsonb_build_object('member_email', v_member_email, 'member_id', v_member_id, 'deleted_auth', true),
+          'Equipo');
+  -- Limpieza del "cascarón" del miembro (incluye la suscripción free residual).
+  -- NO se tocan los audit_logs (se conservan por decisión).
+  DELETE FROM public.movements               WHERE user_id = v_member_id;
+  DELETE FROM public.inventory_items         WHERE user_id = v_member_id;
+  DELETE FROM public.inventory_area_fields   WHERE user_id = v_member_id;
+  DELETE FROM public.inventory_area_prefixes WHERE user_id = v_member_id;
+  DELETE FROM public.inventory_areas         WHERE user_id = v_member_id;
+  DELETE FROM public.products                WHERE user_id = v_member_id;
+  DELETE FROM public.transactions            WHERE user_id = v_member_id;
+  DELETE FROM public.contacts                WHERE user_id = v_member_id;
+  DELETE FROM public.exchange_rates          WHERE user_id = v_member_id;
+  DELETE FROM public.business_currencies     WHERE user_id = v_member_id;
+  DELETE FROM public.business_balances       WHERE user_id = v_member_id;
+  DELETE FROM public.configuracion_balance   WHERE user_id = v_member_id;
+  DELETE FROM public.business_settings       WHERE user_id = v_member_id;
+  DELETE FROM public.usage_metrics           WHERE user_id = v_member_id;
+  DELETE FROM public.subscriptions           WHERE user_id = v_member_id;
+  -- Todas sus membresías (en este negocio; la guarda excluyó otras activas).
+  DELETE FROM public.team_members            WHERE member_id = v_member_id;
+  DELETE FROM public.roles                   WHERE owner_id = v_member_id;  -- cascada role_permissions
+  DELETE FROM public.account_status          WHERE user_id = v_member_id;
+  -- Restos del negocio propio que el miembro pudo abrir antes de entrar al equipo
+  -- (sin productos, ventas ni movimientos: la guarda de arriba lo excluye). Decisión
+  -- de Roberto (2026-12-26): se borran con la cuenta. En estas tablas `user_id` es
+  -- SIEMPRE el titular del dato; el trabajo del miembro en este negocio lleva el
+  -- user_id del titular y no se toca. Hijos antes que padres.
+  DELETE FROM public.recurring_transactions  WHERE user_id = v_member_id;  -- cascada recurring_reminders
+  DELETE FROM public.account_transfers       WHERE user_id = v_member_id;
+  DELETE FROM public.accounts                WHERE user_id = v_member_id;
+  DELETE FROM public.category_budgets        WHERE user_id = v_member_id;
+  DELETE FROM public.report_instances        WHERE user_id = v_member_id;  -- cascada report_exports
+  DELETE FROM public.report_sequences        WHERE user_id = v_member_id;
+  DELETE FROM public.warehouse_tasks         WHERE user_id = v_member_id;
+  DELETE FROM public.warehouse_documents     WHERE user_id = v_member_id;  -- cascada líneas
+  DELETE FROM public.warehouses              WHERE user_id = v_member_id;  -- cascada warehouse_locations
+  DELETE FROM public.warehouse_reason_codes  WHERE user_id = v_member_id;
+  DELETE FROM public.warehouse_doc_counters  WHERE user_id = v_member_id;
+  -- Anular referencias "by/actor" en otros registros (FKs NO ACTION / sin FK)
+  -- para no dejar punteros colgando. audit_logs.user_id/user_email se CONSERVAN.
+  UPDATE public.account_status SET updated_by = NULL WHERE updated_by = v_member_id;
+  -- Finalmente, la cuenta de acceso (cascada de auth.identities/sessions/etc.).
+  DELETE FROM auth.users WHERE id = v_member_id;
+  RETURN json_build_object('removed_membership', true, 'deleted_auth', true,
+                           'member_email', v_member_email, 'member_id', v_member_id);
+END;
+$$;
 NOTIFY pgrst, 'reload schema';
 $mig$;
   END LOOP;
@@ -144,6 +290,21 @@ $mig$;
   r := public.owner_delete_team_member(tm5);
   SELECT count(*) INTO n FROM public.team_members WHERE id = tm5;
   log := log || CASE WHEN r->>'reason' = 'pending_invite' AND n = 0 THEN 'OK   ' ELSE 'FALLA ' END || '5 invitación pendiente retirada' || E'\n';
+
+  -- ---------- 5b. Miembro puro con caja y almacén propios: se borra todo lo suyo ----------
+  BEGIN r := public.owner_delete_team_member(tm6); err := 'sin error';
+  EXCEPTION WHEN OTHERS THEN err := SQLSTATE || ' ' || SQLERRM; END;
+  SELECT (SELECT count(*) FROM auth.users WHERE id = M5)
+       + (SELECT count(*) FROM public.accounts WHERE user_id = M5) + (SELECT count(*) FROM public.account_transfers WHERE user_id = M5)
+       + (SELECT count(*) FROM public.recurring_transactions WHERE user_id = M5) + (SELECT count(*) FROM public.warehouses WHERE user_id = M5)
+       + (SELECT count(*) FROM public.warehouse_locations WHERE user_id = M5) + (SELECT count(*) FROM public.warehouse_reason_codes WHERE user_id = M5)
+       + (SELECT count(*) FROM public.warehouse_documents WHERE user_id = M5) INTO n;
+  SELECT (SELECT count(*) FROM public.accounts WHERE user_id = O AND name LIKE 'TT caja%') + (SELECT count(*) FROM public.account_transfers WHERE user_id = O)
+       + (SELECT count(*) FROM public.recurring_transactions WHERE user_id = O) + (SELECT count(*) FROM public.warehouses WHERE user_id = O AND name = 'TT almacén')
+       + (SELECT count(*) FROM public.warehouse_locations WHERE user_id = O) + (SELECT count(*) FROM public.warehouse_reason_codes WHERE user_id = O AND label = 'TT')
+       + (SELECT count(*) FROM public.warehouse_documents WHERE user_id = O AND doc_number = 'TT-propio') INTO n2;
+  log := log || CASE WHEN err = 'sin error' AND n = 0 AND n2 = 8 THEN 'OK   ' ELSE 'FALLA ' END
+      || '5b con caja y almacén propios: ' || err || ', restos suyos=' || n || ', lo del titular=' || n2 || ' de 8' || E'\n';
 
   -- ---------- 6. admin_delete_user sobre un miembro que trabajó ----------
   PERFORM set_config('request.jwt.claim.sub', A::text, true);
