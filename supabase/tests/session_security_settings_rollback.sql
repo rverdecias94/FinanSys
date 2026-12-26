@@ -46,6 +46,9 @@ BEGIN
   END IF;
 
   SELECT * INTO s FROM public.security_settings WHERE id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Faltan los ajustes de seguridad' USING ERRCODE = 'P0002';
+  END IF;
 
   IF (public.get_user_business_context(v_uid) ->> 'isOwner')::boolean IS FALSE THEN
     v_cap := s.cap_member;
@@ -69,21 +72,24 @@ SECURITY DEFINER
 SET search_path = public, pg_temp
 SET row_security = off
 AS $$
+DECLARE
+  s public.security_settings%ROWTYPE;
 BEGIN
   IF NOT public.is_system_admin() THEN
     RAISE EXCEPTION 'No autorizado' USING ERRCODE = '42501';
   END IF;
 
-  RETURN (
-    SELECT jsonb_build_object(
-      'cap_free', s.cap_free,
-      'cap_premium', s.cap_premium,
-      'cap_ultra', s.cap_ultra,
-      'cap_member', s.cap_member,
-      'inactivity_minutes', s.inactivity_minutes
-    )
-    FROM public.security_settings AS s
-    WHERE s.id
+  SELECT * INTO s FROM public.security_settings WHERE id;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Faltan los ajustes de seguridad' USING ERRCODE = 'P0002';
+  END IF;
+
+  RETURN jsonb_build_object(
+    'cap_free', s.cap_free,
+    'cap_premium', s.cap_premium,
+    'cap_ultra', s.cap_ultra,
+    'cap_member', s.cap_member,
+    'inactivity_minutes', s.inactivity_minutes
   );
 END;
 $$;
@@ -107,15 +113,18 @@ BEGIN
   END IF;
 
   -- NULL o fuera de rango: lo rechazan NOT NULL / CHECK de la tabla.
-  UPDATE public.security_settings
-  SET cap_free = p_cap_free,
-      cap_premium = p_cap_premium,
-      cap_ultra = p_cap_ultra,
-      cap_member = p_cap_member,
-      inactivity_minutes = p_inactivity_minutes,
-      updated_at = now(),
-      updated_by = (select auth.uid())
-  WHERE id;
+  INSERT INTO public.security_settings
+    (id, cap_free, cap_premium, cap_ultra, cap_member, inactivity_minutes, updated_at, updated_by)
+  VALUES
+    (true, p_cap_free, p_cap_premium, p_cap_ultra, p_cap_member, p_inactivity_minutes, now(), (select auth.uid()))
+  ON CONFLICT (id) DO UPDATE
+  SET cap_free = excluded.cap_free,
+      cap_premium = excluded.cap_premium,
+      cap_ultra = excluded.cap_ultra,
+      cap_member = excluded.cap_member,
+      inactivity_minutes = excluded.inactivity_minutes,
+      updated_at = excluded.updated_at,
+      updated_by = excluded.updated_by;
 END;
 $$;
 
@@ -158,8 +167,6 @@ BEGIN
     (u_owner, u_owner || '@test.invalid'),
     (u_member, u_member || '@test.invalid');
   INSERT INTO public.system_admins (user_id) VALUES (u_admin);
-  INSERT INTO public.team_members (owner_id, member_id, member_email, status)
-    VALUES (u_owner, u_member, u_member || '@test.invalid', 'active');
 
   -- Sin sesión → rechazado.
   PERFORM set_config('request.jwt.claim.sub', '', true);
@@ -197,6 +204,24 @@ BEGIN
   EXCEPTION WHEN not_null_violation THEN NULL;
   END;
 
+  -- Sin la fila: los lectores fallan y el escritor la recrea.
+  DELETE FROM public.security_settings;
+  BEGIN
+    PERFORM public.get_security_settings();
+    RAISE EXCEPTION 'FALLA get sin fila no falló';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+  BEGIN
+    PERFORM public.admin_get_security_settings();
+    RAISE EXCEPTION 'FALLA admin get sin fila no falló';
+  EXCEPTION WHEN no_data_found THEN NULL;
+  END;
+  PERFORM public.admin_set_security_settings(3, 4, 6, 7, 45);
+  r := public.admin_get_security_settings();
+  IF r IS DISTINCT FROM '{"cap_free":3,"cap_premium":4,"cap_ultra":6,"cap_member":7,"inactivity_minutes":45}'::jsonb THEN
+    RAISE EXCEPTION 'FALLA el setter no recreó la fila: %', r;
+  END IF;
+
   -- Titular free (sin datos de negocio): cupo de plan, no de miembro.
   PERFORM set_config('request.jwt.claim.sub', u_owner::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', u_owner, 'role', 'authenticated')::text, true);
@@ -224,6 +249,10 @@ BEGIN
     r := public.get_security_settings();
     IF (r ->> 'cap')::integer IS DISTINCT FROM p.cap THEN RAISE EXCEPTION 'FALLA titular %: %', p.plan_id, r; END IF;
   END LOOP;
+
+  -- Alta del miembro con el titular ya en Élite: trg_enforce_partner_limit rechaza altas en free.
+  INSERT INTO public.team_members (owner_id, member_id, member_email, status)
+    VALUES (u_owner, u_member, u_member || '@test.invalid', 'active');
 
   -- Miembro de un titular Élite: cupo de miembro.
   PERFORM set_config('request.jwt.claim.sub', u_member::text, true);
