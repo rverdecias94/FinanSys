@@ -18,16 +18,15 @@ BEGIN
   WHERE s.catalog_enabled AND s.store_enabled AND s.catalog_slug IS NOT NULL
     AND public.get_effective_plan_id(s.user_id) = 'ultra'
     AND NOT EXISTS (SELECT 1 FROM public.system_admins AS a WHERE a.user_id = s.user_id)
-    AND EXISTS (SELECT 1 FROM public.products AS p WHERE p.user_id = s.user_id)
   LIMIT 1;
-  IF v_biz IS NULL THEN RAISE EXCEPTION 'FALLO: no hay ninguna tienda Élite publicada con productos para probar'; END IF;
+  IF v_biz IS NULL THEN RAISE EXCEPTION 'FALLO: no hay ninguna tienda Élite publicada para probar'; END IF;
 
   SELECT COALESCE((SELECT grace_days FROM public.billing_config WHERE id = 1), 3) INTO v_grace;
 
-  -- Producto con existencias y tienda con tarjeta (solo dentro de esta transacción).
-  SELECT id INTO v_pid FROM public.products WHERE user_id = v_biz ORDER BY id LIMIT 1;
-  UPDATE public.products SET stock = 1000, sale_quota = NULL, is_for_sale = true, sale_channel = 'all',
-         unit_price = 1 WHERE id = v_pid;
+  -- Producto de prueba y tienda con tarjeta (solo dentro de esta transacción).
+  INSERT INTO public.products (user_id, name, category, stock, unit_price, currency, is_for_sale, sale_channel)
+  VALUES (v_biz, 'Prueba candado', 'Prueba', 1000, 1, 'CUP', true, 'all')
+  RETURNING id INTO v_pid;
   UPDATE public.business_settings SET store_card_number = '1234567812345678' WHERE user_id = v_biz;
   v_proof := v_biz::text || '/' || gen_random_uuid()::text || '.webp';
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_pid::text, 'quantity', '1'));
