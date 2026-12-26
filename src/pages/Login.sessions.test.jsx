@@ -4,10 +4,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
+import { AuthApiError, AuthSessionMissingError } from '@supabase/supabase-js'
 
 const h = vi.hoisted(() => ({
   listeners: new Set(),
-  auth: { signInWithPassword: vi.fn(), getSession: vi.fn(), signOut: vi.fn() },
+  auth: { signInWithPassword: vi.fn(), getSession: vi.fn(), signOut: vi.fn(), refreshSession: vi.fn() },
   navigate: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
   from: vi.fn(),
@@ -201,6 +202,38 @@ describe('Login · higiene al entrar', () => {
     expect(h.navigate).toHaveBeenCalledExactlyOnceWith('/', { replace: true })
   })
 
+  // Sin saber si la invitación se aceptó, un contexto vacío no prueba que sea titular (CLAUDE.md §4.1).
+  it('si la invitación agota el tiempo, entra pero no crea suscripción', async () => {
+    vi.useFakeTimers()
+    h.auth.getSession.mockResolvedValue({ data: { session } })
+    acceptPendingInvitations.mockReturnValue(new Promise(() => {}))
+    getBusinessContext.mockResolvedValue(null)
+    render(ui())
+    await act(() => vi.advanceTimersByTimeAsync(NETWORK_BUDGET_MS))
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith('/', { replace: true })
+    expect(h.from).not.toHaveBeenCalled()
+  })
+
+  it('si la invitación falló y además hubo que cerrar otro dispositivo, tampoco', async () => {
+    const user = userEvent.setup()
+    h.auth.getSession.mockResolvedValue({ data: { session } })
+    acceptPendingInvitations.mockRejectedValue(new Error('x'))
+    getBusinessContext.mockResolvedValue(null)
+    registerSession.mockResolvedValueOnce(BLOCKED)
+    render(ui())
+    await user.click(await closeButton('Android · Chrome'))
+    await waitFor(() => expect(h.navigate).toHaveBeenCalledWith('/', { replace: true }))
+    expect(h.from).not.toHaveBeenCalled()
+  })
+
+  it('con la invitación comprobada, a un titular sí se le asegura la suscripción', async () => {
+    h.auth.getSession.mockResolvedValue({ data: { session } })
+    getBusinessContext.mockResolvedValue(null)
+    render(ui())
+    await waitFor(() => expect(h.navigate).toHaveBeenCalledWith('/', { replace: true }))
+    expect(h.from).toHaveBeenCalledWith('subscriptions')
+  })
+
   it('si falla el contexto no trata a un miembro como titular', async () => {
     h.auth.getSession.mockResolvedValue({ data: { session } })
     // Como el servicio real: soft (por defecto) → null; soft:false → lanza.
@@ -371,6 +404,17 @@ describe('Login · sesión cerrada a distancia', () => {
     expect(await screen.findByText('Tu sesión se cerró. Vuelve a entrar.')).toBeInTheDocument()
     expect(await formIsVisible()).toBeInTheDocument()
     expect(h.auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it('con buena red, la respuesta real del servidor (sesión inexistente) no se cuenta como fallo de red', async () => {
+    h.auth.signOut.mockResolvedValue({ error: new AuthSessionMissingError() })
+    h.auth.refreshSession.mockImplementation(async () => {
+      h.auth.getSession.mockResolvedValue({ data: { session: null }, error: null })
+      return { data: { session: null }, error: new AuthApiError('x', 400, 'refresh_token_not_found') }
+    })
+    render(ui())
+    expect(await screen.findByText('Tu sesión se cerró. Vuelve a entrar.')).toBeInTheDocument()
     expect(h.navigate).not.toHaveBeenCalled()
   })
 

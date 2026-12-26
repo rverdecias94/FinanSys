@@ -82,7 +82,7 @@ async function ensureOwnerSubscription(userId, email) {
 let revokedKey = null
 
 /** Alta de la sesión y, si hay plaza, la higiene previa a entrar. No lanza. */
-async function admitSession({ key, user, source }) {
+async function admitSession({ key, user, source, invitationChecked }) {
   const { status, cap, sessions } = await registerSession()
   if (status === 'revoked') {
     revokedKey = key
@@ -90,7 +90,7 @@ async function admitSession({ key, user, source }) {
   }
   if (status === 'blocked') {
     const { inactivity_minutes: inactivityMinutes } = await getSecuritySettings()
-    return { status, key, user, source, cap, sessions, inactivityMinutes }
+    return { status, key, user, source, invitationChecked, cap, sessions, inactivityMinutes }
   }
 
   let isTeamMember = false
@@ -99,7 +99,8 @@ async function admitSession({ key, user, source }) {
     // soft:false → un error NO se confunde con «es titular» (crearía una suscripción a un miembro).
     const context = await getBusinessContext(user.id, { soft: false })
     isTeamMember = Boolean(context && !context.isOwner)
-    if (!isTeamMember) await ensureOwnerSubscription(user.id, user.email)
+    // Sin saber si se aceptó la invitación, puede ser un miembro que aún se lee como titular.
+    if (!isTeamMember && invitationChecked) await ensureOwnerSubscription(user.id, user.email)
     const billing = await getEffectivePlanState(context?.businessId || user.id)
     paymentBlocked = billing?.payment_state === 'blocked'
   }
@@ -112,14 +113,16 @@ async function admitSession({ key, user, source }) {
 }
 
 async function decideEntry(entry) {
+  let invitationChecked = false
   try {
     // Antes del alta: aceptar la invitación decide si el cupo es de miembro o de titular.
     const { email } = entry.user
     if (email) await withTimeout(acceptPendingInvitations(email), NETWORK_BUDGET_MS)
+    invitationChecked = true
   } catch {
     // Se reintenta en BusinessContext.
   }
-  return admitSession(entry)
+  return admitSession({ ...entry, invitationChecked })
 }
 
 /**
