@@ -139,7 +139,7 @@ Pedidos guardados, días de entrega por proveedor, teléfono del proveedor, tend
 en la campana, ingredientes de elaborados.
 
 ## Para quien construya
-- **Migración** `supabase/migrations/20270114_purchase_suggestions.sql`, idempotente:
+- **Migración** `supabase/migrations/20270124_purchase_suggestions.sql`, idempotente:
   - `business_settings.purchase_cover_days smallint NOT NULL DEFAULT 15`, CHECK `IN (7, 15, 30)`. Escribe solo el
     titular (RLS actual de `business_settings`).
   - RPC `public.get_purchase_suggestions()` → jsonb. `STABLE SECURITY DEFINER`, `search_path` fijo, sin acceso de
