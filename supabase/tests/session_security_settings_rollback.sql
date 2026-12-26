@@ -1,4 +1,4 @@
--- Prueba de 20261225_session_security_settings.sql con ROLLBACK: no persiste nada.
+-- Prueba de 20270111_session_security_settings.sql con ROLLBACK: no persiste nada.
 -- Ejecutar COMPLETO en el editor SQL de Supabase (antes o después de aplicar la migración).
 -- Incluye una copia del cuerpo de la migración (sin su BEGIN/COMMIT): si la migración cambia,
 -- actualizar la copia. Crea usuarios de prueba dentro de la transacción.
