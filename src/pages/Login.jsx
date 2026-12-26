@@ -12,8 +12,9 @@ import { getSupabaseErrorMessage, isEmailNotConfirmedError } from '@/services/no
 import { notifyAdminsNewFreeUser } from '@/services/pushNotifications'
 import { registerSession, revokeSession, getSecuritySettings } from '@/services/sessions'
 import { shouldTreatAsOffline } from '@/offline/isNetworkError'
-import { closeSession } from '@/offline/closeSession'
+import { closeSession, closeSettled } from '@/offline/closeSession'
 import { NETWORK_BUDGET_MS, withTimeout } from '@/utils/withTimeout'
+import { getAuthSessionId } from '@/utils/authSession'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { AuthDivider, GoogleAuthButton } from '@/components/auth/GoogleAuthButton'
@@ -27,10 +28,21 @@ const OFFLINE_LOGIN_MSG =
 const fieldClass =
   'h-11 border-[hsl(152_22%_28%/0.35)] bg-[hsl(152_18%_22%/0.12)] pl-10 shadow-none transition-all placeholder:text-foreground/45 focus-visible:border-[hsl(152_28%_32%/0.5)] focus-visible:bg-[hsl(152_18%_22%/0.18)] dark:border-[hsl(152_22%_28%/0.4)] dark:bg-[hsl(152_18%_20%/0.22)] dark:focus-visible:border-[hsl(152_30%_36%/0.55)] dark:focus-visible:bg-[hsl(152_18%_22%/0.3)]'
 
-/** pending = buscando JWT local; ready = no hay sesión (mostrar formulario); redirecting = hay sesión → ir a / */
+/** pending = buscando JWT local; ready = no hay sesión (mostrar formulario); redirecting = hay sesión → ir a /; leaving = saliendo de una sesión cerrada a distancia */
 const SESSION_PENDING = 'pending'
 const SESSION_READY = 'ready'
 const SESSION_REDIRECTING = 'redirecting'
+const SESSION_LEAVING = 'leaving'
+
+const REVOKED_MSG = 'Tu sesión se cerró. Vuelve a entrar.'
+const REVOKED_OFFLINE_MSG =
+  'Tu sesión se cerró, pero falló la conexión al salir de este dispositivo. Revisa tu conexión y vuelve a entrar.'
+
+/** Lo que puede tardar en salir la sesión anterior: subir la cola (10 s) + signOut. */
+const PREVIOUS_CLOSE_BUDGET_MS = 10000 + NETWORK_BUDGET_MS
+
+/** Identifica la sesión aunque se renueve su token. */
+const sessionKey = (session) => getAuthSessionId(session) ?? session.access_token
 
 async function ensureOwnerSubscription(userId, email) {
   const { data: existingSubscription, error: fetchError } = await supabase
@@ -63,48 +75,59 @@ async function ensureOwnerSubscription(userId, email) {
   void notifyAdminsNewFreeUser({ userId, email })
 }
 
+/**
+ * Última sesión que el servidor dio por cerrada. Si salir falla por la red sigue guardada en el
+ * dispositivo, y sin este recuerdo la entrada sin conexión la daría por buena.
+ */
+let revokedKey = null
+
 /** Alta de la sesión y, si hay plaza, la higiene previa a entrar. No lanza. */
-async function admitSession(user, source) {
+async function admitSession({ key, user, source }) {
   const { status, cap, sessions } = await registerSession()
-  if (status === 'revoked') return { status }
+  if (status === 'revoked') {
+    revokedKey = key
+    return { status }
+  }
   if (status === 'blocked') {
     const { inactivity_minutes: inactivityMinutes } = await getSecuritySettings()
-    return { status, user, source, cap, sessions, inactivityMinutes }
+    return { status, key, user, source, cap, sessions, inactivityMinutes }
   }
 
   let isTeamMember = false
   let paymentBlocked = false
-  try {
-    const context = await getBusinessContext(user.id)
+  const hygiene = async () => {
+    // soft:false → un error NO se confunde con «es titular» (crearía una suscripción a un miembro).
+    const context = await getBusinessContext(user.id, { soft: false })
     isTeamMember = Boolean(context && !context.isOwner)
     if (!isTeamMember) await ensureOwnerSubscription(user.id, user.email)
     const billing = await getEffectivePlanState(context?.businessId || user.id)
     paymentBlocked = billing?.payment_state === 'blocked'
+  }
+  try {
+    await withTimeout(hygiene(), NETWORK_BUDGET_MS)
   } catch {
-    // No bloquear la entrada si falla la higiene post-login.
+    // No bloquear la entrada si la higiene post-login falla o se cuelga.
   }
   return { status: 'ok', source, isTeamMember, paymentBlocked }
 }
 
-async function decideEntry(user, source) {
+async function decideEntry(entry) {
   try {
     // Antes del alta: aceptar la invitación decide si el cupo es de miembro o de titular.
-    if (user.email) await acceptPendingInvitations(user.email)
+    const { email } = entry.user
+    if (email) await withTimeout(acceptPendingInvitations(email), NETWORK_BUDGET_MS)
   } catch {
     // Se reintenta en BusinessContext.
   }
-  return admitSession(user, source)
+  return admitSession(entry)
 }
 
 /**
- * Decisión de entrada en curso: `{ token, promise }`. Vive fuera del componente porque, tras
+ * Decisión de entrada en curso: `{ key, promise }`. Vive fuera del componente porque, tras
  * SIGNED_IN, AppInitializer puede poner el splash y desmontar Login a mitad de la entrada; la
  * instancia nueva recoge esta misma decisión en vez de repetir el alta. Solo se usa una vez.
  */
 let pendingEntry = null
-
-/** Margen de closeSession para subir la cola (10 s) + el de red para salir. */
-const LEAVE_BUDGET_MS = 10000 + NETWORK_BUDGET_MS
 
 export default function Login() {
   const navigate = useNavigate()
@@ -121,7 +144,7 @@ export default function Login() {
   const [resending, setResending] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [sessionGate, setSessionGate] = useState(SESSION_PENDING)
-  /** Tope lleno: lo que devolvió admitSession + { busy, error }. */
+  /** Tope lleno: lo que devolvió admitSession + { busy, error, unsynced }. */
   const [limit, setLimit] = useState(null)
   /** Una vía ya se ocupa de la entrada (también mientras se ve el tope lleno). */
   const enteringRef = useRef(false)
@@ -154,10 +177,6 @@ export default function Login() {
   const isOffline = () =>
     !online || (typeof navigator !== 'undefined' && navigator.onLine === false)
 
-  /** Sale en este dispositivo sin perder la cola offline. Con `error` la sesión sigue abierta. */
-  const leave = () =>
-    withTimeout(closeSession(queryClient), LEAVE_BUDGET_MS).catch((error) => ({ error }))
-
   const showForm = (message = null) => {
     enteringRef.current = false
     setLimit(null)
@@ -168,18 +187,15 @@ export default function Login() {
 
   const applyEntry = async (entry) => {
     if (entry.status === 'blocked') {
-      setLimit({ ...entry, busy: false, error: null })
+      setLimit({ ...entry, busy: false, error: null, unsynced: false })
       return
     }
     setLimit(null)
     if (entry.status === 'revoked') {
-      const { error: leaveError } = await leave()
+      setSessionGate(SESSION_LEAVING)
+      const { error: leaveError } = await closeSession(queryClient, { force: true })
       if (!mountedRef.current) return
-      showForm(
-        leaveError
-          ? 'Tu sesión se cerró, pero falló la conexión al salir de este dispositivo. Revisa tu conexión y vuelve a entrar.'
-          : 'Tu sesión se cerró. Vuelve a entrar.',
-      )
+      showForm(leaveError ? REVOKED_OFFLINE_MSG : REVOKED_MSG)
       return
     }
     // Pago vencido: ir a ruta auxiliar sin toast de bienvenida ni panel.
@@ -199,8 +215,29 @@ export default function Login() {
     navigate('/', { replace: true })
   }
 
+  /** Sesión que ya se sabe cerrada: se queda en el formulario y termina de salir por detrás. */
+  const finishRevoked = async () => {
+    const note = (failed) =>
+      setError((current) =>
+        !current || current === REVOKED_MSG || current === REVOKED_OFFLINE_MSG
+          ? failed ? REVOKED_OFFLINE_MSG : REVOKED_MSG
+          : current,
+      )
+    setSessionGate(SESSION_READY)
+    note(isOffline())
+    if (isOffline()) return
+    const { error: leaveError } = await closeSession(queryClient, { force: true })
+    if (mountedRef.current && !enteringRef.current) note(Boolean(leaveError))
+  }
+
   /** Única puerta de entrada. `source`: 'password' | 'google' | 'saved'. */
   const enter = async (session, source) => {
+    const key = sessionKey(session)
+    if (key === revokedKey) {
+      await finishRevoked()
+      return
+    }
+
     enteringRef.current = true
     setSessionGate(SESSION_REDIRECTING)
 
@@ -213,8 +250,8 @@ export default function Login() {
       return
     }
 
-    if (!pendingEntry || pendingEntry.token !== session.access_token) {
-      pendingEntry = { token: session.access_token, promise: decideEntry(session.user, source) }
+    if (!pendingEntry || pendingEntry.key !== key) {
+      pendingEntry = { key, promise: decideEntry({ key, user: session.user, source }) }
     }
     const current = pendingEntry
     const entry = await current.promise
@@ -227,29 +264,42 @@ export default function Login() {
   }
 
   const handleCloseAndEnter = async (id) => {
-    setLimit((l) => ({ ...l, busy: true, error: null }))
+    setLimit((l) => ({ ...l, busy: true, error: null, unsynced: false }))
     try {
       await withTimeout(revokeSession(id), NETWORK_BUDGET_MS)
-    } catch {
-      setLimit((l) => ({
-        ...l,
-        busy: false,
-        error: 'No se pudo cerrar ese dispositivo. Revisa tu conexión e inténtalo otra vez.',
-      }))
-      return
+    } catch (err) {
+      // Sin código no respondió el servidor (red o tiempo agotado). Con código rechazó el cierre
+      // (p. ej. también se cerró esta sesión): se le vuelve a preguntar.
+      if (!err?.code || shouldTreatAsOffline(err)) {
+        setLimit((l) => ({
+          ...l,
+          busy: false,
+          error: 'No se pudo cerrar ese dispositivo. Revisa tu conexión e inténtalo otra vez.',
+        }))
+        return
+      }
     }
-    const entry = await admitSession(limit.user, limit.source)
-    if (mountedRef.current) await applyEntry(entry)
+    const entry = await admitSession(limit)
+    if (!mountedRef.current) return
+    await applyEntry(entry)
+    if (entry.status === 'blocked' && entry.sessions.some((s) => s.id === id)) {
+      setLimit((l) => ({ ...l, error: 'No se pudo cerrar ese dispositivo. Inténtalo otra vez.' }))
+    }
   }
 
-  const handleCancelLimit = async () => {
+  const handleCancelLimit = async ({ force = false } = {}) => {
     setLimit((l) => ({ ...l, busy: true, error: null }))
-    const { error: leaveError } = await leave()
+    const { error: leaveError, unsynced } = await closeSession(queryClient, { force })
     if (!mountedRef.current) return
+    if (unsynced) {
+      setLimit((l) => ({ ...l, busy: false, unsynced: true }))
+      return
+    }
     if (leaveError) {
       setLimit((l) => ({
         ...l,
         busy: false,
+        unsynced: false,
         error: 'No se pudo salir. Revisa tu conexión e inténtalo otra vez.',
       }))
       return
@@ -321,6 +371,16 @@ export default function Login() {
     enteringRef.current = true
 
     try {
+      // Un signOut que aún siga en marcha borraría la sesión nueva al terminar.
+      await withTimeout(closeSettled(), PREVIOUS_CLOSE_BUDGET_MS)
+    } catch {
+      enteringRef.current = false
+      setLoading(false)
+      setError('Todavía se está cerrando la sesión anterior. Espera unos segundos e inténtalo otra vez.')
+      return
+    }
+
+    try {
       const { data, error: signError } = await supabase.auth.signInWithPassword({ email, password })
       if (signError) throw signError
       await enter(data.session, 'password')
@@ -363,12 +423,15 @@ export default function Login() {
         busy={limit.busy}
         error={limit.error}
         onCloseAndEnter={handleCloseAndEnter}
-        onCancel={handleCancelLimit}
+        onCancel={() => handleCancelLimit()}
+        unsynced={limit.unsynced}
+        onKeep={() => setLimit((l) => ({ ...l, unsynced: false }))}
+        onDiscard={() => handleCancelLimit({ force: true })}
       />
     )
   }
 
-  if (sessionGate === SESSION_PENDING || sessionGate === SESSION_REDIRECTING) {
+  if (sessionGate !== SESSION_READY) {
     return (
       <AuthShell title="Iniciar sesión" subtitle="Accede a tu espacio de trabajo.">
         <div
@@ -380,7 +443,9 @@ export default function Login() {
           <p className="text-sm text-muted-foreground">
             {sessionGate === SESSION_REDIRECTING
               ? 'Entrando con tu sesión…'
-              : 'Comprobando si ya tienes sesión en este dispositivo…'}
+              : sessionGate === SESSION_LEAVING
+                ? 'Cerrando sesión…'
+                : 'Comprobando si ya tienes sesión en este dispositivo…'}
           </p>
         </div>
       </AuthShell>

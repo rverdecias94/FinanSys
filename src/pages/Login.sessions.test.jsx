@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { StrictMode } from 'react'
-import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   auth: { signInWithPassword: vi.fn(), getSession: vi.fn(), signOut: vi.fn() },
   navigate: vi.fn(),
   toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+  from: vi.fn(),
 }))
 
 vi.mock('@/config/supabase', () => ({
@@ -21,7 +22,7 @@ vi.mock('@/config/supabase', () => ({
         return { data: { subscription: { unsubscribe: () => h.listeners.delete(cb) } } }
       },
     },
-    from: () => ({
+    from: (table) => (h.from(table), {
       select: () => ({
         eq: () => ({
           maybeSingle: async () => ({
@@ -51,6 +52,8 @@ import Login from './Login'
 import { acceptPendingInvitations, getBusinessContext } from '@/services/team'
 import { getEffectivePlanState } from '@/services/billing'
 import { registerSession, revokeSession, getSecuritySettings } from '@/services/sessions'
+import { addFailedPosSale, reloadFailedPosSales } from '@/offline/posFailedSales'
+import { NETWORK_BUDGET_MS } from '@/utils/withTimeout'
 
 const OK = { status: 'ok', cap: 1, sessions: [] }
 const row = (id, device_label) => ({ id, device_label, last_seen_at: new Date().toISOString() })
@@ -58,6 +61,8 @@ const BLOCKED = { status: 'blocked', cap: 1, sessions: [row('s1', 'Android · Ch
 
 let n = 0
 let session
+/** Token con el claim session_id, como el de Supabase. */
+const token = (id) => `h.${btoa(JSON.stringify({ session_id: id }))}.f${++n}`
 let queryClient
 
 const ui = () => (
@@ -96,8 +101,10 @@ beforeEach(() => {
   vi.resetAllMocks()
   h.listeners.clear()
   onlineManager.setOnline(true)
+  localStorage.clear()
+  reloadFailedPosSales()
   queryClient = new QueryClient()
-  session = { access_token: `t${++n}`, user: { id: 'u1', email: 'a@b.com' } }
+  session = { access_token: token(`sid${++n}`), user: { id: 'u1', email: 'a@b.com' } }
   h.auth.getSession.mockResolvedValue({ data: { session: null } })
   h.auth.signInWithPassword.mockImplementation(signInLikeAuthJs)
   h.auth.signOut.mockResolvedValue({ error: null })
@@ -175,6 +182,38 @@ describe('Login · entrada permitida', () => {
   })
 })
 
+describe('Login · higiene al entrar', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it.each([
+    ['aceptar la invitación', () => acceptPendingInvitations],
+    ['el contexto de negocio', () => getBusinessContext],
+    ['el estado del plan', () => getEffectivePlanState],
+  ])('si %s se cuelga, se entra igual al agotar el tiempo', async (_name, fn) => {
+    vi.useFakeTimers()
+    h.auth.getSession.mockResolvedValue({ data: { session } })
+    fn().mockReturnValue(new Promise(() => {}))
+    render(ui())
+    await act(() => vi.advanceTimersByTimeAsync(NETWORK_BUDGET_MS - 1))
+    expect(h.navigate).not.toHaveBeenCalled()
+    await act(() => vi.advanceTimersByTimeAsync(1))
+    expect(registerSession).toHaveBeenCalledOnce()
+    expect(h.navigate).toHaveBeenCalledExactlyOnceWith('/', { replace: true })
+  })
+
+  it('si falla el contexto no trata a un miembro como titular', async () => {
+    h.auth.getSession.mockResolvedValue({ data: { session } })
+    // Como el servicio real: soft (por defecto) → null; soft:false → lanza.
+    getBusinessContext.mockImplementation(async (_id, { soft = true } = {}) => {
+      if (!soft) throw new Error('rpc')
+      return null
+    })
+    render(ui())
+    await waitFor(() => expect(h.navigate).toHaveBeenCalledWith('/', { replace: true }))
+    expect(h.from).not.toHaveBeenCalled()
+  })
+})
+
 // AppInitializer desmonta Login (splash) en cuanto llega SIGNED_IN si el dispositivo no tiene caché.
 describe('Login · el splash lo desmonta a mitad de la entrada', () => {
   it('ok: una sola alta, un solo aviso y una sola navegación', async () => {
@@ -221,7 +260,7 @@ describe('Login · tope lleno', () => {
 
   it('muestra la lista y no navega ni saluda', async () => {
     await openLimit()
-    expect(screen.getByText(/se liberan solas a los 45 min/)).toBeInTheDocument()
+    expect(screen.getByText(/se libera sola a los 45 min/)).toBeInTheDocument()
     expect(registerSession).toHaveBeenCalledOnce()
     expect(h.navigate).not.toHaveBeenCalled()
     expect(h.toast.success).not.toHaveBeenCalled()
@@ -264,6 +303,39 @@ describe('Login · tope lleno', () => {
     expect(registerSession).toHaveBeenCalledOnce()
     await user.click(await closeButton('Android · Chrome'))
     await waitFor(() => expect(h.navigate).toHaveBeenCalledWith('/', { replace: true }))
+  })
+
+  it('si el servidor rechaza el cierre, vuelve a preguntar: sesión propia cerrada → formulario', async () => {
+    const user = await openLimit()
+    revokeSession.mockRejectedValueOnce({ code: '42501', message: 'No autorizado' })
+    registerSession.mockResolvedValueOnce({ status: 'revoked', cap: null, sessions: [] })
+    await user.click(await closeButton('Android · Chrome'))
+    expect(await screen.findByText('Tu sesión se cerró. Vuelve a entrar.')).toBeInTheDocument()
+    expect(h.navigate).not.toHaveBeenCalled()
+  })
+
+  it('si el servidor rechaza el cierre y ese dispositivo sigue ahí, lo dice sin culpar a la red', async () => {
+    const user = await openLimit()
+    revokeSession.mockRejectedValueOnce({ code: 'P0001', message: 'x' })
+    registerSession.mockResolvedValueOnce(BLOCKED)
+    await user.click(await closeButton('Android · Chrome'))
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'No se pudo cerrar ese dispositivo. Inténtalo otra vez.')
+    expect(await closeButton('Android · Chrome')).toBeEnabled()
+  })
+
+  it('cancelar con ventas sin subir pide confirmación antes de perderlas', async () => {
+    const user = await openLimit()
+    addFailedPosSale({ clientUuid: 'v1' }, 'stock')
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await user.click(await screen.findByRole('button', { name: 'Volver' }))
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeEnabled()
+    expect(h.auth.signOut).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar' }))
+    await user.click(await screen.findByRole('button', { name: 'Salir y perderlos' }))
+    expect(await formIsVisible()).toBeInTheDocument()
+    expect(h.auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
   })
 
   it('cancelar cierra solo aquí y deja el formulario listo para otro intento', async () => {
@@ -314,10 +386,63 @@ describe('Login · sesión cerrada a distancia', () => {
     expect(h.auth.signOut).toHaveBeenCalledOnce()
   })
 
-  it('si la salida falla por la red, lo dice', async () => {
-    h.auth.signOut.mockResolvedValue({ error: new Error('Failed to fetch') })
-    render(ui())
-    expect(await screen.findByText(/falló la conexión al salir/)).toBeInTheDocument()
-    expect(h.navigate).not.toHaveBeenCalled()
+  describe('la salida falla por falta de red', () => {
+    const OFFLINE_NOTE = /falló la conexión al salir/
+    // Como networkGuard: el fetch fallido de /logout marca la app sin conexión.
+    beforeEach(() => {
+      h.auth.signOut.mockImplementation(async () => {
+        onlineManager.setOnline(false)
+        return { error: new Error('Failed to fetch') }
+      })
+    })
+
+    it('lo dice y no entra, ni al volver a la pestaña ni al remontar', async () => {
+      const first = render(ui())
+      expect(await screen.findByText(OFFLINE_NOTE)).toBeInTheDocument()
+      await emit('SIGNED_IN')
+      expect(await formIsVisible()).toBeInTheDocument()
+      first.unmount()
+
+      // El token pudo renovarse: es la misma sesión.
+      const sid = JSON.parse(atob(session.access_token.split('.')[1])).session_id
+      session = { ...session, access_token: token(sid) }
+      h.auth.getSession.mockResolvedValue({ data: { session } })
+      render(ui())
+      expect(await formIsVisible()).toBeInTheDocument()
+      expect(screen.getByText(OFFLINE_NOTE)).toBeInTheDocument()
+      expect(h.navigate).not.toHaveBeenCalled()
+      expect(registerSession).toHaveBeenCalledOnce()
+    })
+
+    it('al volver la red termina de salir sin tocar lo que se escribe', async () => {
+      const user = userEvent.setup()
+      render(ui())
+      await screen.findByText(OFFLINE_NOTE)
+      await user.type(screen.getByLabelText(/^Contraseña$/i), 'Clave')
+      h.auth.signOut.mockReset().mockResolvedValue({ error: null })
+      await act(async () => onlineManager.setOnline(true))
+      expect(await screen.findByText('Tu sesión se cerró. Vuelve a entrar.')).toBeInTheDocument()
+      expect(h.auth.signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
+      expect(screen.getByLabelText(/^Contraseña$/i)).toHaveValue('Clave')
+      expect(h.navigate).not.toHaveBeenCalled()
+    })
+
+    it('un login nuevo sí entra, y nunca antes de que termine la salida pendiente', async () => {
+      const user = userEvent.setup()
+      render(ui())
+      await screen.findByText(OFFLINE_NOTE)
+      const late = deferred()
+      h.auth.signOut.mockReset().mockReturnValue(late.promise)
+      registerSession.mockResolvedValue(OK)
+      await act(async () => onlineManager.setOnline(true))
+      session = { ...session, access_token: token('nueva') }
+      await submit(user)
+      await act(async () => {})
+      expect(h.auth.signInWithPassword).not.toHaveBeenCalled()
+
+      await act(async () => late.resolve({ error: null }))
+      await waitFor(() => expect(h.navigate).toHaveBeenCalledExactlyOnceWith('/', { replace: true }))
+      expect(h.auth.signInWithPassword).toHaveBeenCalledOnce()
+    })
   })
 })

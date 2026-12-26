@@ -48,6 +48,29 @@ describe('SessionLimitScreen', () => {
     expect(
       screen.getByText('Esta cuenta ya está abierta en otro dispositivo. Ciérralo para entrar aquí.')
     ).toBeInTheDocument()
+    expect(screen.getByText('Si quedó colgada, se libera sola a los 30 min.')).toBeInTheDocument()
+  })
+
+  it('con trabajo sin subir pide confirmación, con «Volver» enfocado', async () => {
+    const user = userEvent.setup()
+    const onKeep = vi.fn()
+    const onDiscard = vi.fn()
+    const { rerender } = render(ui({ onKeep, onDiscard }))
+    rerender(ui({ unsynced: true, onKeep, onDiscard }))
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'En este dispositivo quedan ventas o cambios sin subir. Si sales ahora, se perderán.'
+    )
+    expect(screen.queryByRole('button', { name: 'Cancelar' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Volver' })).toHaveFocus()
+    await user.click(screen.getByRole('button', { name: 'Volver' }))
+    expect(onKeep).toHaveBeenCalledOnce()
+    expect(onDiscard).not.toHaveBeenCalled()
+    await user.click(screen.getByRole('button', { name: 'Salir y perderlos' }))
+    expect(onDiscard).toHaveBeenCalledOnce()
+
+    rerender(ui({ onKeep, onDiscard }))
+    expect(screen.getByRole('button', { name: 'Cancelar' })).toBeInTheDocument()
+    expect(screen.getByText(/Cierra uno para entrar aquí/)).toHaveFocus()
   })
 
   it('el nombre accesible del botón dice qué dispositivo cierra', async () => {

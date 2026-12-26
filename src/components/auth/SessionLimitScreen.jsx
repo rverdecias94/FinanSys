@@ -6,10 +6,12 @@ import { Button } from '@/components/ui/button'
 import { sessionLastSeen } from '@/utils/sessionTime'
 
 const CANCEL = 'cancel'
+const DISCARD = 'discard'
 
 /**
  * Tope de dispositivos lleno: muestra los abiertos y deja cerrar uno para entrar aquí.
  * `sessions` puede traer más filas que `cap` (p. ej. si se bajó el cupo).
+ * `unsynced`: al cancelar se perdería trabajo sin subir; pide confirmar con `onKeep` / `onDiscard`.
  */
 export function SessionLimitScreen({
   cap,
@@ -17,18 +19,22 @@ export function SessionLimitScreen({
   inactivityMinutes,
   onCloseAndEnter,
   onCancel,
+  unsynced = false,
+  onKeep,
+  onDiscard,
   busy = false,
   error = null,
 }) {
   const messageRef = useRef(null)
   const errorRef = useRef(null)
+  const keepRef = useRef(null)
   const [pressed, setPressed] = useState(null)
 
-  // Al aparecer, al cambiar la lista (el botón pulsado ya no existe) y al fallar.
+  // Al aparecer, al cambiar la lista (el botón pulsado ya no existe), al fallar y al confirmar.
   useEffect(() => {
-    const target = errorRef.current || messageRef.current
+    const target = keepRef.current || errorRef.current || messageRef.current
     target?.focus()
-  }, [sessions, error])
+  }, [sessions, error, unsynced])
 
   const press = (key, action) => () => {
     setPressed(key)
@@ -79,7 +85,7 @@ export function SessionLimitScreen({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-11 w-full"
+                  className="h-11 w-full border-foreground/25 font-semibold"
                   aria-label={`Cerrar esta y entrar: ${[device, lastSeen].filter(Boolean).join(', ')}`}
                   disabled={busy}
                   loading={busy && pressed === id}
@@ -93,19 +99,42 @@ export function SessionLimitScreen({
         </ul>
 
         <p className="text-xs leading-relaxed text-muted-foreground">
-          {`Si las otras están colgadas, se liberan solas a los ${inactivityMinutes} min.`}
+          {cap === 1
+            ? `Si quedó colgada, se libera sola a los ${inactivityMinutes} min.`
+            : `Si las otras están colgadas, se liberan solas a los ${inactivityMinutes} min.`}
         </p>
 
-        <Button
-          type="button"
-          variant="ghost"
-          className="h-11 w-full"
-          disabled={busy}
-          loading={busy && pressed === CANCEL}
-          onClick={press(CANCEL, onCancel)}
-        >
-          Cancelar
-        </Button>
+        {unsynced ? (
+          <div className="space-y-3 rounded-lg border border-warning/30 bg-warning/10 p-3">
+            <p role="alert" className="text-sm leading-relaxed text-foreground">
+              En este dispositivo quedan ventas o cambios sin subir. Si sales ahora, se perderán.
+            </p>
+            <Button ref={keepRef} type="button" className="h-11 w-full" disabled={busy} onClick={onKeep}>
+              Volver
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              className="h-11 w-full"
+              disabled={busy}
+              loading={busy && pressed === DISCARD}
+              onClick={press(DISCARD, onDiscard)}
+            >
+              Salir y perderlos
+            </Button>
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="ghost"
+            className="h-11 w-full"
+            disabled={busy}
+            loading={busy && pressed === CANCEL}
+            onClick={press(CANCEL, onCancel)}
+          >
+            Cancelar
+          </Button>
+        )}
       </div>
     </AuthShell>
   )

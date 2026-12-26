@@ -5,7 +5,8 @@ vi.mock('@/config/supabase', () => ({ supabase: { auth: { signOut: vi.fn() } } }
 
 import { supabase } from '@/config/supabase'
 import { addFailedPosSale, reloadFailedPosSales } from '@/offline/posFailedSales'
-import { closeSession, hasUnsyncedWork } from './closeSession'
+import { NETWORK_BUDGET_MS } from '@/utils/withTimeout'
+import { closeSession, closeSettled, hasUnsyncedWork } from './closeSession'
 
 const { signOut } = supabase.auth
 let queryClient
@@ -64,7 +65,7 @@ describe('hasUnsyncedWork', () => {
 
 describe('closeSession', () => {
   it('sin cola cierra al momento y solo en este dispositivo', async () => {
-    await expect(closeSession(queryClient)).resolves.toEqual({ error: null })
+    await expect(closeSession(queryClient)).resolves.toEqual({ error: null, unsynced: false })
     expect(signOut).toHaveBeenCalledExactlyOnceWith({ scope: 'local' })
   })
 
@@ -97,10 +98,10 @@ describe('closeSession', () => {
     expect(signOut).toHaveBeenCalledOnce()
   })
 
-  it('no espera más de maxWaitMs', async () => {
+  it('no espera más de maxWaitMs; con force sale igual', async () => {
     startMutation()
     await vi.advanceTimersByTimeAsync(0)
-    const closing = closeSession(queryClient, { maxWaitMs: 500 })
+    const closing = closeSession(queryClient, { maxWaitMs: 500, force: true })
     await vi.advanceTimersByTimeAsync(499)
     expect(signOut).not.toHaveBeenCalled()
     await vi.advanceTimersByTimeAsync(1)
@@ -108,18 +109,70 @@ describe('closeSession', () => {
     expect(signOut).toHaveBeenCalledOnce()
   })
 
-  it('sin red no espera, y devuelve el error de signOut', async () => {
+  it('sin red y con force no espera, y devuelve el error de signOut', async () => {
     onlineManager.setOnline(false)
     startMutation()
     await vi.advanceTimersByTimeAsync(0)
     const error = new Error('Failed to fetch')
     signOut.mockResolvedValue({ error })
-    await expect(closeSession(queryClient)).resolves.toEqual({ error })
+    await expect(closeSession(queryClient, { force: true })).resolves.toMatchObject({ error })
+  })
+
+  describe('sin force no sale si se perdería trabajo', () => {
+    const UNSYNCED = { error: null, unsynced: true }
+
+    it('la cola no terminó de subir', async () => {
+      startMutation()
+      await vi.advanceTimersByTimeAsync(0)
+      const closing = closeSession(queryClient, { maxWaitMs: 500 })
+      await vi.advanceTimersByTimeAsync(500)
+      await expect(closing).resolves.toEqual(UNSYNCED)
+    })
+
+    it('cola sin red', async () => {
+      onlineManager.setOnline(false)
+      startMutation()
+      await vi.advanceTimersByTimeAsync(0)
+      await expect(closeSession(queryClient)).resolves.toEqual(UNSYNCED)
+    })
+
+    it('ventas en la bandeja de rechazadas; con force sí sale', async () => {
+      addFailedPosSale({ clientUuid: 'u1' }, 'stock')
+      await expect(closeSession(queryClient)).resolves.toEqual(UNSYNCED)
+      expect(signOut).not.toHaveBeenCalled()
+      await closeSession(queryClient, { force: true })
+      expect(signOut).toHaveBeenCalledOnce()
+    })
+
+    afterEach(() => {
+      reloadFailedPosSales()
+    })
+  })
+
+  it('signOut colgado: devuelve error a tiempo y closeSettled espera al de verdad', async () => {
+    let finish
+    signOut.mockReturnValue(new Promise((resolve) => { finish = resolve }))
+    const closing = closeSession(queryClient)
+    await vi.advanceTimersByTimeAsync(NETWORK_BUDGET_MS)
+    expect((await closing).error).toBeInstanceOf(Error)
+
+    // Reintentar no lanza un segundo signOut mientras el primero siga en marcha.
+    const retry = closeSession(queryClient)
+    const settled = vi.fn()
+    closeSettled().then(settled)
+    await vi.advanceTimersByTimeAsync(NETWORK_BUDGET_MS)
+    await retry
+    expect(signOut).toHaveBeenCalledOnce()
+    expect(settled).not.toHaveBeenCalled()
+
+    finish({ error: null })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(settled).toHaveBeenCalledOnce()
   })
 
   it('si signOut lanza, lo devuelve como error', async () => {
     const error = new Error('lock')
     signOut.mockRejectedValue(error)
-    await expect(closeSession(queryClient)).resolves.toEqual({ error })
+    await expect(closeSession(queryClient)).resolves.toEqual({ error, unsynced: false })
   })
 })
