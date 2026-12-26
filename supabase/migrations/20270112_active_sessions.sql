@@ -143,6 +143,25 @@ BEGIN
 END;
 $$;
 
+-- Exige que la sesión que llama siga abierta. Una sesión ya cerrada conserva su JWT hasta 1 h:
+-- que no pueda cerrar las demás en represalia ni, si es de superadmin, listar a los usuarios.
+CREATE OR REPLACE FUNCTION private.require_open_session()
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_sid uuid := private.current_session_id();
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM auth.sessions x WHERE x.id = v_sid AND x.user_id = (select auth.uid())
+  ) THEN
+    RAISE EXCEPTION 'Tu sesión está cerrada' USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
 -- Cierre común. El permiso sobre p_id lo comprueba antes cada RPC. Idempotente: solo el primer
 -- cierre borra y audita.
 CREATE OR REPLACE FUNCTION private.close_session(p_id uuid, p_reason text)
@@ -152,9 +171,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := (select auth.uid());
-  v_sid uuid := private.current_session_id();
   s public.active_sessions%ROWTYPE;
 BEGIN
+  PERFORM private.current_session_id();  -- sin claim session_id → 42501
+
   SELECT * INTO s FROM public.active_sessions a WHERE a.id = p_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Sesión no encontrada' USING ERRCODE = 'P0002';
@@ -163,10 +183,7 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Una sesión ya cerrada conserva su JWT hasta 1 h: que no pueda cerrar las demás en represalia.
-  IF NOT EXISTS (SELECT 1 FROM auth.sessions x WHERE x.id = v_sid AND x.user_id = v_uid) THEN
-    RAISE EXCEPTION 'Tu sesión está cerrada' USING ERRCODE = '42501';
-  END IF;
+  PERFORM private.require_open_session();
 
   UPDATE public.active_sessions a
   SET revoked_at = now(), revoked_reason = p_reason
@@ -193,6 +210,7 @@ REVOKE ALL ON FUNCTION private.current_session_id() FROM PUBLIC, anon, authentic
 REVOKE ALL ON FUNCTION private.is_session_live(public.active_sessions) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.session_cap_for_caller() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.own_session_state() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.require_open_session() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.close_session(uuid, text) FROM PUBLIC, anon, authenticated;
 
 -- ── RPC ──────────────────────────────────────────────────────
@@ -356,6 +374,7 @@ BEGIN
   IF NOT public.is_system_admin() THEN
     RAISE EXCEPTION 'No autorizado' USING ERRCODE = '42501';
   END IF;
+  PERFORM private.require_open_session();
 
   RETURN QUERY
   SELECT a.id, u.email::text, b.label, a.device_label, a.created_at, a.last_seen_at

@@ -269,6 +269,25 @@ BEGIN
 END;
 $$;
 
+-- Exige que la sesión que llama siga abierta. Una sesión ya cerrada conserva su JWT hasta 1 h:
+-- que no pueda cerrar las demás en represalia ni, si es de superadmin, listar a los usuarios.
+CREATE OR REPLACE FUNCTION private.require_open_session()
+RETURNS void
+LANGUAGE plpgsql
+STABLE
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_sid uuid := private.current_session_id();
+BEGIN
+  IF NOT EXISTS (
+    SELECT 1 FROM auth.sessions x WHERE x.id = v_sid AND x.user_id = (select auth.uid())
+  ) THEN
+    RAISE EXCEPTION 'Tu sesión está cerrada' USING ERRCODE = '42501';
+  END IF;
+END;
+$$;
+
 -- Cierre común. El permiso sobre p_id lo comprueba antes cada RPC. Idempotente: solo el primer
 -- cierre borra y audita.
 CREATE OR REPLACE FUNCTION private.close_session(p_id uuid, p_reason text)
@@ -278,9 +297,10 @@ SET search_path = public, pg_temp
 AS $$
 DECLARE
   v_uid uuid := (select auth.uid());
-  v_sid uuid := private.current_session_id();
   s public.active_sessions%ROWTYPE;
 BEGIN
+  PERFORM private.current_session_id();  -- sin claim session_id → 42501
+
   SELECT * INTO s FROM public.active_sessions a WHERE a.id = p_id FOR UPDATE;
   IF NOT FOUND THEN
     RAISE EXCEPTION 'Sesión no encontrada' USING ERRCODE = 'P0002';
@@ -289,10 +309,7 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Una sesión ya cerrada conserva su JWT hasta 1 h: que no pueda cerrar las demás en represalia.
-  IF NOT EXISTS (SELECT 1 FROM auth.sessions x WHERE x.id = v_sid AND x.user_id = v_uid) THEN
-    RAISE EXCEPTION 'Tu sesión está cerrada' USING ERRCODE = '42501';
-  END IF;
+  PERFORM private.require_open_session();
 
   UPDATE public.active_sessions a
   SET revoked_at = now(), revoked_reason = p_reason
@@ -319,6 +336,7 @@ REVOKE ALL ON FUNCTION private.current_session_id() FROM PUBLIC, anon, authentic
 REVOKE ALL ON FUNCTION private.is_session_live(public.active_sessions) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.session_cap_for_caller() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.own_session_state() FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION private.require_open_session() FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION private.close_session(uuid, text) FROM PUBLIC, anon, authenticated;
 
 -- ── RPC ──────────────────────────────────────────────────────
@@ -482,6 +500,7 @@ BEGIN
   IF NOT public.is_system_admin() THEN
     RAISE EXCEPTION 'No autorizado' USING ERRCODE = '42501';
   END IF;
+  PERFORM private.require_open_session();
 
   RETURN QUERY
   SELECT a.id, u.email::text, b.label, a.device_label, a.created_at, a.last_seen_at
@@ -576,7 +595,8 @@ DECLARE
   u_admin uuid := gen_random_uuid();
   u_owner uuid := gen_random_uuid();   -- titular Negocio (premium): cupo 2
   u_boss uuid := gen_random_uuid();    -- titular Élite (ultra)
-  u_member uuid := gen_random_uuid();  -- miembro activo de u_boss: cupo 1
+  u_member uuid := gen_random_uuid();  -- miembro activo de u_boss, con plan propio Élite: cupo 1
+  u_free uuid := gen_random_uuid();    -- titular sin suscripción: cupo 1
   o1 uuid; o2 uuid; o3 uuid; o4 uuid; m1 uuid; m2 uuid; a1 uuid; x uuid;
   row_o1 uuid; row_o3 uuid; row_m1 uuid;
   r jsonb;
@@ -598,11 +618,13 @@ BEGIN
     (u_admin, u_admin || '@test.invalid'),
     (u_owner, u_owner || '@test.invalid'),
     (u_boss, u_boss || '@test.invalid'),
-    (u_member, u_member || '@test.invalid');
+    (u_member, u_member || '@test.invalid'),
+    (u_free, u_free || '@test.invalid');
   INSERT INTO public.system_admins (user_id) VALUES (u_admin);
   INSERT INTO public.subscriptions (user_id, plan_id, status, current_period_end) VALUES
     (u_owner, 'premium', 'active', now() + interval '30 days'),
-    (u_boss, 'ultra', 'active', now() + interval '30 days');
+    (u_boss, 'ultra', 'active', now() + interval '30 days'),
+    (u_member, 'ultra', 'active', now() + interval '30 days');
   -- Con el titular ya en Élite: trg_enforce_partner_limit rechaza altas en free.
   INSERT INTO public.team_members (owner_id, member_id, member_email, status)
     VALUES (u_boss, u_member, u_member || '@test.invalid', 'active');
@@ -634,6 +656,25 @@ BEGIN
   IF NOT FOUND THEN RAISE EXCEPTION 'FALLA 1: etiqueta larga sin recortar'; END IF;
   r := public.get_security_settings();
   IF r IS DISTINCT FROM '{"cap":2,"inactivity_minutes":30}'::jsonb THEN RAISE EXCEPTION 'FALLA 1: get_security_settings: %', r; END IF;
+
+  -- Cupo de los otros dos planes por el helper común.
+  PERFORM pg_temp.como(u_free, NULL);
+  r := public.get_security_settings();
+  IF (r ->> 'cap')::integer IS DISTINCT FROM 1 THEN RAISE EXCEPTION 'FALLA cupo free: %', r; END IF;
+  PERFORM pg_temp.como(u_boss, NULL);
+  r := public.get_security_settings();
+  IF (r ->> 'cap')::integer IS DISTINCT FROM 5 THEN RAISE EXCEPTION 'FALLA cupo ultra: %', r; END IF;
+
+  -- El alta toma un lock exclusivo POR USUARIO. Los locks duran hasta el final del script: los de
+  -- u_owner ya cuentan en n, así que el alta de otro usuario tiene que sumar exactamente uno.
+  SELECT count(*) INTO n FROM pg_locks
+    WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND mode = 'ExclusiveLock' AND granted;
+  PERFORM pg_temp.entra(u_free);
+  r := public.register_session('Free');
+  IF r ->> 'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'FALLA lock: alta free: %', r; END IF;
+  SELECT count(*) - n INTO n FROM pg_locks
+    WHERE locktype = 'advisory' AND pid = pg_backend_pid() AND mode = 'ExclusiveLock' AND granted;
+  IF n <> 1 THEN RAISE EXCEPTION 'FALLA lock: el alta sumó % locks por usuario', n; END IF;
 
   -- 2. Recarga: misma sesión, con el cupo lleno → ok, refresca y no crea fila.
   UPDATE public.active_sessions SET last_seen_at = now() - interval '10 minutes' WHERE auth_session_id = o1;
@@ -681,12 +722,6 @@ BEGIN
   SELECT count(*) INTO n FROM public.active_sessions WHERE user_id = u_owner;
   IF n <> 3 THEN RAISE EXCEPTION 'FALLA 4: filas=%', n; END IF;
 
-  -- Lista propia: solo las vivas (o1 y o3), la actual primero.
-  PERFORM pg_temp.como(u_owner, o3);
-  SELECT array_agg(l.is_current ORDER BY l.ord) INTO flags
-  FROM public.list_my_sessions() WITH ORDINALITY AS l(id, device_label, created_at, last_seen_at, is_current, ord);
-  IF flags IS DISTINCT FROM ARRAY[true, false] THEN RAISE EXCEPTION 'FALLA lista propia: %', flags; END IF;
-
   -- 5. Miembro de un negocio Élite: cupo 1.
   m1 := pg_temp.entra(u_member);
   r := public.register_session('Android · Chrome');
@@ -703,6 +738,13 @@ BEGIN
     r := public.register_session('Admin ' || i);
     IF r ->> 'status' IS DISTINCT FROM 'ok' THEN RAISE EXCEPTION 'FALLA 6: alta %: %', i, r; END IF;
   END LOOP;
+
+  -- Lista propia: solo las vivas (o1 y o3), la actual primero. Va aquí porque
+  -- ya hay sesiones vivas de otros usuarios que no deben aparecer.
+  PERFORM pg_temp.como(u_owner, o3);
+  SELECT array_agg(l.is_current ORDER BY l.ord) INTO flags
+  FROM public.list_my_sessions() WITH ORDINALITY AS l(id, device_label, created_at, last_seen_at, is_current, ord);
+  IF flags IS DISTINCT FROM ARRAY[true, false] THEN RAISE EXCEPTION 'FALLA lista propia: %', flags; END IF;
 
   SELECT id INTO row_o1 FROM public.active_sessions WHERE auth_session_id = o1;
   SELECT id INTO row_o3 FROM public.active_sessions WHERE auth_session_id = o3;
@@ -730,6 +772,15 @@ BEGIN
     RAISE EXCEPTION 'FALLA 7: una sesión cerrada cerró otra';
   EXCEPTION WHEN insufficient_privilege THEN NULL;
   END;
+  -- Ni aunque su fila de auth.sessions reapareciera: manda revoked_at.
+  INSERT INTO auth.sessions (id, user_id, created_at, updated_at) VALUES (o1, u_owner, now(), now());
+  r := public.touch_session();
+  IF r ->> 'status' IS DISTINCT FROM 'revoked' THEN RAISE EXCEPTION 'FALLA 7: touch revivió la cerrada: %', r; END IF;
+  r := public.register_session('Windows · Chrome');
+  IF r ->> 'status' IS DISTINCT FROM 'revoked' THEN RAISE EXCEPTION 'FALLA 7: register revivió la cerrada: %', r; END IF;
+  PERFORM 1 FROM public.active_sessions WHERE id = row_o1 AND revoked_at IS NOT NULL AND revoked_reason = 'user';
+  IF NOT FOUND THEN RAISE EXCEPTION 'FALLA 7: se limpió revoked_at'; END IF;
+  DELETE FROM auth.sessions WHERE id = o1;
   -- «Cerrar esta y entrar»: la plaza liberada la ocupa un login nuevo.
   o4 := pg_temp.entra(u_owner);
   r := public.register_session('Linux · Firefox');
@@ -789,6 +840,14 @@ BEGIN
   SELECT count(*) INTO n FROM public.admin_list_sessions(u_member::text);
   IF n <> 0 THEN RAISE EXCEPTION 'FALLA admin: lista sesiones cerradas'; END IF;
 
+  -- Superadmin con la sesión ya cerrada (JWT vigente, sin fila en auth.sessions): no lista a nadie.
+  PERFORM pg_temp.como(u_admin, gen_random_uuid());
+  BEGIN
+    PERFORM * FROM public.admin_list_sessions();
+    RAISE EXCEPTION 'FALLA admin: una sesión cerrada listó a los usuarios';
+  EXCEPTION WHEN insufficient_privilege THEN NULL;
+  END;
+
   -- 9. Privilegios reales, cambiando de rol. El JWT es válido: lo que falla es el permiso.
   PERFORM pg_temp.como(u_owner, o4);
   EXECUTE 'SET LOCAL ROLE authenticated';
@@ -831,6 +890,7 @@ BEGIN
       'private.is_session_live(public.active_sessions)'::regprocedure,
       'private.session_cap_for_caller()'::regprocedure,
       'private.own_session_state()'::regprocedure,
+      'private.require_open_session()'::regprocedure,
       'private.close_session(uuid,text)'::regprocedure,
       'public.get_security_settings()'::regprocedure,
       'public.register_session(text)'::regprocedure,
