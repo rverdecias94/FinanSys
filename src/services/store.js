@@ -26,10 +26,26 @@ export async function uploadPaymentProof({ businessId, blob, ext = 'webp', type 
   return supabase.storage.from('payment-proofs').getPublicUrl(path).data.publicUrl
 }
 
+// Hasta 3 decimales (productos a granel); sin ruido de coma flotante (0.1+0.2).
+const toRpcItems = (items) => items.map(({ productId, quantity }) => ({
+  product_id: String(productId),
+  quantity: String(Number(Number(quantity).toFixed(3))),
+}))
+
+/** Total del carrito con un cupón, calculado por el servidor. No crea nada. */
+export async function quoteStoreOrder({ slug, items, couponCode }) {
+  const { data, error } = await supabase.rpc('quote_store_order', {
+    p_slug: slug, p_items: toRpcItems(items), p_coupon_code: couponCode,
+  })
+  if (error) throw error
+  return data
+}
+
 export async function submitStoreOrder({
   slug, customerName, customerContact, notes, items,
   deliveryMethod = 'pickup', deliveryAddress = null, deliveryZoneId = null,
   paymentMethod = null, paymentProofUrl = null, payments = null,
+  couponCode = null, expectedTotals = null,
 }) {
   const { data, error } = await supabase.rpc('submit_public_catalog_order', {
     p_slug: slug,
@@ -39,16 +55,15 @@ export async function submitStoreOrder({
     p_source: 'tienda',
     p_delivery_method: deliveryMethod,
     p_delivery_address: deliveryAddress || null,
-    p_items: items.map(({ productId, quantity }) => ({
-      product_id: String(productId),
-      // Hasta 3 decimales (productos a granel); sin ruido de coma flotante (0.1+0.2).
-      quantity: String(Number(Number(quantity).toFixed(3))),
-    })),
+    p_items: toRpcItems(items),
     p_delivery_zone_id: deliveryZoneId != null ? Number(deliveryZoneId) : null,
     p_payment_method: paymentMethod === 'transfer' ? 'transfer' : null,
     p_payment_proof_url: paymentMethod === 'transfer' ? paymentProofUrl : null,
     // F3b: solo viaja si hay varias monedas con transferencia (sin esto, la RPC de siempre).
     ...(payments ? { p_payments: payments } : {}),
+    // Ofertas y cupones: solo viajan si la tienda dice que los admite (get_store.offers_enabled).
+    ...(couponCode ? { p_coupon_code: couponCode } : {}),
+    ...(expectedTotals ? { p_expected_totals: expectedTotals } : {}),
   })
   if (error) throw error
   return data
@@ -399,6 +414,35 @@ const isMissingTrackingColumn = (error) => (
   (error?.code === '42703' || error?.code === 'PGRST204') && /tracking_token/.test(error?.message || '')
 )
 
+// Ofertas y cupones (migración 20270122): sin las columnas se lee como antes.
+const ITEM_COLUMNS = 'order_id, product_name, quantity, unit_price, currency, stock_unit'
+let discountColumnsSupported = null
+
+async function fetchOrderItems(orderIds) {
+  const read = (columns) => supabase.from('catalog_order_items').select(columns).in('order_id', orderIds).order('id')
+  if (discountColumnsSupported !== false) {
+    const { data, error } = await read(`${ITEM_COLUMNS}, list_price, discount`)
+    if (!error) {
+      discountColumnsSupported = true
+      return data || []
+    }
+    if (error.code !== '42703' && error.code !== 'PGRST204') throw error
+    discountColumnsSupported = false
+  }
+  const { data, error } = await read(ITEM_COLUMNS)
+  if (error) throw error
+  return data || []
+}
+
+/** Código del cupón de los pedidos que lo usaron: { [orderId]: código }. */
+async function fetchOrderCoupons(items) {
+  const ids = [...new Set(items.filter((i) => Number(i.discount) > 0).map((i) => i.order_id))]
+  if (!ids.length) return {}
+  const { data, error } = await supabase.from('catalog_orders').select('id, coupon_code').in('id', ids)
+  if (error) throw error
+  return Object.fromEntries((data || []).map((o) => [o.id, o.coupon_code]))
+}
+
 export async function listStoreOrders(businessId) {
   const baseColumns = () => (trackingColumnSupported === false ? ORDER_COLUMNS : `${ORDER_COLUMNS}, tracking_token`)
   let { data: orders, error } = await fetchStoreOrders(
@@ -420,13 +464,8 @@ export async function listStoreOrders(businessId) {
   if (error) throw error
   if (!orders?.length) return []
 
-  const { data: items, error: itemsError } = await supabase
-    .from('catalog_order_items')
-    .select('order_id, product_name, quantity, unit_price, currency, stock_unit')
-    .in('order_id', orders.map((o) => o.id))
-    .order('id')
-
-  if (itemsError) throw itemsError
+  const items = await fetchOrderItems(orders.map((o) => o.id))
+  const coupons = await fetchOrderCoupons(items)
 
   const itemsByOrder = (items || []).reduce((acc, item) => {
     acc[item.order_id] ||= []
@@ -434,7 +473,11 @@ export async function listStoreOrders(businessId) {
     return acc
   }, {})
 
-  return orders.map((order) => ({ ...order, items: itemsByOrder[order.id] || [] }))
+  return orders.map((order) => ({
+    ...order,
+    ...(coupons[order.id] && { coupon_code: coupons[order.id] }),
+    items: itemsByOrder[order.id] || [],
+  }))
 }
 
 // ── Zonas de entrega del negocio (gestionadas por el dueño) ──────────────

@@ -25,37 +25,37 @@ muestra. El descuento del cupón vive por línea en `catalog_order_items.discoun
 ## Tareas
 
 ### 1. Migración, parte independiente: `supabase/migrations/20270122_store_offers.sql`
-- [ ] Tablas `store_offers`, `store_coupons`; columnas `catalog_orders.coupon_id|coupon_code` y
+- [x] Tablas `store_offers`, `store_coupons`; columnas `catalog_orders.coupon_id|coupon_code` y
   `catalog_order_items.list_price|discount`; índices; RLS (leer y borrar: titular; crear y editar: titular Élite).
-- [ ] `private.active_offer_price(business uuid, product bigint, unit_price numeric, currency text, on_date date) → numeric|NULL`
-- [ ] `private.price_store_cart(business uuid, items jsonb, coupon_code text, at timestamptz) → jsonb`
+- [x] `private.active_offer_price(business uuid, product bigint, unit_price numeric, currency text, on_date date) → numeric|NULL`
+- [x] `private.price_store_cart(business uuid, items jsonb, coupon_code text, at timestamptz) → jsonb`
   `{lines:[{product_id,quantity,unit_price,list_price,currency,discount}], totals:{MON:n}, coupon:{id,code,discounts:{MON:n}}|null, coupon_error:text|null}`
-- [ ] `public.quote_store_order(p_slug, p_items, p_coupon_code) → jsonb` (anónimo, sin `id` del cupón).
-- [ ] Parches sobre definición viva: `accept_store_order`, `get_store_order`, `get_store_orders_for_stats`.
+- [x] `public.quote_store_order(p_slug, p_items, p_coupon_code) → jsonb` (anónimo, sin `id` del cupón).
+- [x] Parches sobre definición viva: `accept_store_order`, `get_store_order`, `get_store_orders_for_stats`.
 
 ### 2. Prueba: `supabase/tests/store_offers_prod_rollback.sql`
-- [ ] Casos del apartado 9 del diseño que no dependen de la Tarea 7. Ejecutar en Postgres 17 local con las definiciones
+- [x] Casos del apartado 9 del diseño que no dependen de la Tarea 7. Ejecutar en Postgres 17 local con las definiciones
   vivas. Esperado: `OK ofertas y cupones`; aplicar la migración dos veces no cambia nada.
 
 ### 3. Lógica pura: `src/utils/storeOffers.js`, `src/utils/orderLines.js` (con tests)
-- [ ] `lineNet(item)`, `netTotals(items) → [{currency, amount}]`, `orderDiscounts(items) → [{currency, amount}]`
-- [ ] `offerPercent(price, offerPrice)`, `offerStatus(offer, product, today)` → `active|scheduled|expired|no_effect`,
+- [x] `lineNet(item)`, `netTotals(items) → [{currency, amount}]`, `orderDiscounts(items) → [{currency, amount}]`
+- [x] `offerPercent(price, offerPrice)`, `offerStatus(offer, product, today)` → `active|scheduled|expired|no_effect`,
   `offerMargin(offerPrice, product)` → `{kind: 'loss'|'gain'|'unknown', amount}`, `couponStatus(coupon, uses, today)`,
   `productsBelowCost(products, percent, offersByProduct)`, `validateOffer(form, product)`, `validateCoupon(form)`,
   `normalizeCouponCode(text)`
-- [ ] Sustituir las sumas repetidas en `MiTiendaPage`, `myOrders`, `storeStats`.
+- [x] Sustituir las sumas repetidas en `MiTiendaPage`, `myOrders`, `storeStats`.
 
 ### 4. Tienda del comprador: `src/pages/Tienda.jsx`, `src/components/tienda/CouponField.jsx`, `src/services/store.js`
-- [ ] Precio tachado, porcentaje, «Hasta el…», filtro «Ofertas», cupón y desglose; WhatsApp y pantalla de éxito.
-- [ ] `quoteStoreOrder({slug, items, couponCode})`; `submitStoreOrder` acepta `couponCode` y `expectedTotals`, que solo
+- [x] Precio tachado, porcentaje, «Hasta el…», filtro «Ofertas», cupón y desglose; WhatsApp y pantalla de éxito.
+- [x] `quoteStoreOrder({slug, items, couponCode})`; `submitStoreOrder` acepta `couponCode` y `expectedTotals`, que solo
   viajan si `get_store` devuelve `offers_enabled: true`.
-- [ ] El cupón se recalcula al cambiar el carrito y, mientras tanto, no se puede enviar.
+- [x] El cupón se recalcula al cambiar el carrito y, mientras tanto, no se puede enviar.
 
 ### 5. Panel del titular: `src/components/tienda/OffersTab.jsx`, `src/services/storeOffers.js`
-- [ ] Pestaña «Ofertas» (no en modo limitado): lista, alta y edición de ofertas y cupones, avisos de pérdida, «Usado N de M».
+- [x] Pestaña «Ofertas» (no en modo limitado): lista, alta y edición de ofertas y cupones, avisos de pérdida, «Usado N de M».
 
 ### 6. Pedido del panel, seguimiento y estadísticas
-- [ ] Línea del cupón y precio normal tachado; importes netos en estadísticas y Excel.
+- [x] Línea del cupón y precio normal tachado; importes netos en estadísticas y Excel.
 
 ### 7. BLOQUEADA hasta que `20270121` esté en `main`
 - [ ] `get_store`: `unit_price` rebajado, `list_price`, `offer_ends_on`, `accepts_coupons`, `offers_enabled`.
@@ -64,4 +64,4 @@ muestra. El descuento del cupón vive por línea en `catalog_order_items.discoun
 - [ ] Prueba completa, carrera con dos conexiones, y `store_requires_elite_prod_rollback.sql` como regresión.
 
 ### 8. Cierre
-- [ ] Suite completa, lint, build, revisión a 360, 375, 414 y escritorio en claro y oscuro; `CLAUDE.md` §5.21.
+- [x] Suite completa, lint, build, revisión a 360, 375, 414 y escritorio en claro y oscuro; `CLAUDE.md` §5.21.

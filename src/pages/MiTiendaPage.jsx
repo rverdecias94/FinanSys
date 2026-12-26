@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom'
 import {
   Bell, Check, ChevronDown, ChevronLeft, ChevronRight, Crown, ExternalLink, Image, Link2, Loader2, MessageCircle,
-  Package, Plus, Rocket, Search, Settings, ShoppingBag, Store, X,
+  Package, Plus, Rocket, Search, Settings, ShoppingBag, Store, Tag, X,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -15,6 +15,7 @@ import { useCurrency } from '@/context/CurrencyContext'
 import {
   getStoreSettings, listStoreOrders, uploadProductImage, acceptStoreOrder, rejectStoreOrder,
 } from '@/services/store'
+import { cn } from '@/lib/utils'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 import { saleQuotaStatus } from '@/utils/saleQuota'
@@ -26,6 +27,8 @@ import {
 } from '@/components/tienda/PreparedProducts'
 import { isSetupPending, resolveStoreTab } from '@/utils/storeTabs'
 import { orderTrackingUrl } from '@/utils/myOrders'
+import { netTotals, orderDiscounts } from '@/utils/orderLines'
+import OffersTab from '@/components/tienda/OffersTab'
 import { useStoreSettingsForm, usePublishStore } from '@/components/tienda/useStoreSettingsForm'
 import StoreSettingsTab from '@/components/tienda/StoreSettingsTab'
 import StoreSetupWizard from '@/components/tienda/StoreSetupWizard'
@@ -60,11 +63,7 @@ const ORDER_FILTERS = [
 // Total del pedido por moneda: solo productos. La mensajería es dinero de paso del mensajero
 // (no es ingreso del negocio) y se muestra aparte en la línea de entrega.
 function orderTotals(order) {
-  const byCurrency = {}
-  for (const item of order.items || []) {
-    byCurrency[item.currency] = (byCurrency[item.currency] || 0) + Number(item.unit_price) * Number(item.quantity)
-  }
-  return Object.entries(byCurrency).map(([currency, amount]) => formatCatalogPrice(amount, currency))
+  return netTotals(order.items).map(({ currency, amount }) => formatCatalogPrice(amount, currency))
 }
 
 // Tiempo transcurrido legible para escanear la cola de pedidos.
@@ -427,10 +426,21 @@ function StoreOrders({ businessId, slug = null }) {
                             {Number(Number(item.quantity).toFixed(3))} {Number(item.quantity) === 1
                               ? stockUnitShort(item.stock_unit)
                               : stockUnitPlural(item.stock_unit)} · {item.product_name}
+                            {item.list_price != null && (
+                              <span className="text-xs text-muted-foreground">
+                                {' '}(oferta, antes <s>{formatCatalogPrice(item.list_price, item.currency)}</s>)
+                              </span>
+                            )}
                           </span>
                           <span className="shrink-0 tabular-nums">
                             {formatCatalogPrice(item.unit_price * item.quantity, item.currency)}
                           </span>
+                        </li>
+                      ))}
+                      {orderDiscounts(order.items).map(({ currency, amount }) => (
+                        <li key={`cupon-${currency}`} className="flex justify-between gap-x-3 font-medium">
+                          <span className="min-w-0 break-all">Cupón {order.coupon_code}</span>
+                          <span className="shrink-0 tabular-nums">−{formatCatalogPrice(amount, currency)}</span>
                         </li>
                       ))}
                     </ul>
@@ -909,27 +919,41 @@ export function StoreWorkspace({ businessId, settings, storeUrl, onSaved, limite
   const sf = useStoreSettingsForm({ businessId, settings, onSaved })
   const publish = usePublishStore({ businessId, settings, onSaved })
 
+  // Ofertas y cupones: con la tienda publicada (Élite). Con cuatro pestañas, en teléfonos estrechos
+  // se quitan los iconos para que quepan en una sola fila.
+  const showOffers = !limited && !setupPending
+  const tabClass = cn(
+    'min-h-11 flex-1 gap-1.5 sm:flex-none',
+    showOffers && 'px-1.5 sm:px-3 max-[430px]:[&>svg]:hidden',
+  )
+
   return (
     <Tabs value={activeTab} onValueChange={changeTab} className="space-y-5">
       {limited && <NegocioStoreNotice />}
       <TabsList className="h-auto w-full flex-wrap sm:w-auto">
         {setupPending && (
-          <TabsTrigger value="setup" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+          <TabsTrigger value="setup" className={tabClass}>
             <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
             Asistente
           </TabsTrigger>
         )}
         {!limited && (
-          <TabsTrigger value="orders" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+          <TabsTrigger value="orders" className={tabClass}>
             <ShoppingBag className="h-3.5 w-3.5" aria-hidden="true" />
             Pedidos
           </TabsTrigger>
         )}
-        <TabsTrigger value="products" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+        <TabsTrigger value="products" className={tabClass}>
           <Package className="h-3.5 w-3.5" aria-hidden="true" />
           Catálogo
         </TabsTrigger>
-        <TabsTrigger value="settings" className="min-h-11 flex-1 gap-1.5 sm:flex-none">
+        {showOffers && (
+          <TabsTrigger value="offers" className={tabClass}>
+            <Tag className="h-3.5 w-3.5" aria-hidden="true" />
+            Ofertas
+          </TabsTrigger>
+        )}
+        <TabsTrigger value="settings" className={tabClass}>
           <Settings className="h-3.5 w-3.5" aria-hidden="true" />
           Ajustes
         </TabsTrigger>
@@ -950,6 +974,12 @@ export function StoreWorkspace({ businessId, settings, storeUrl, onSaved, limite
       <TabsContent value="products">
         <StoreProducts businessId={businessId} />
       </TabsContent>
+
+      {showOffers && (
+        <TabsContent value="offers">
+          <OffersTab businessId={businessId} storeUrl={storeUrl} />
+        </TabsContent>
+      )}
 
       <TabsContent value="settings">
         <StoreSettingsTab sf={sf} publish={publish} storeUrl={storeUrl} limited={limited} />

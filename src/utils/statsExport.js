@@ -43,6 +43,7 @@ export function storeStatsSheets(stats, { period, days }) {
         ['Aceptación (%)', pct(stats.acceptanceRate)],
         ['Tiempo de respuesta típico', formatDuration(stats.medianResponseMinutes)],
         ...stats.sales.map((s) => ['Ventas aceptadas', s.value, s.currency]),
+        ...(stats.couponDiscounts || []).map((d) => ['Descontado con cupones', d.amount, d.currency]),
         ...stats.trend.map((t) => [`Frente al periodo anterior (${trendText(t)})`, t.current - t.previous, t.currency]),
         ['Pedidos a recoger', stats.delivery.pickup],
         ['Pedidos con envío', stats.delivery.shipping],

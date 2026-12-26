@@ -216,6 +216,14 @@
 - UI: `/tienda/:slug/pedido/:token` (`pages/TiendaPedido.jsx`, refresca cada 45 s mientras está `pending`) y `/tienda/:slug/mis-pedidos` (`TiendaMisPedidos`). «Mis pedidos» = `localStorage` `gestia:my-orders:<slug>` (máx. 20, `utils/myOrders.js`). En `Tienda.jsx`: «Ver mi pedido» / «Copiar enlace» tras enviar, el enlace va en el WhatsApp al negocio y el encabezado muestra «Mis pedidos» si hay guardados. Panel: «Copiar enlace de seguimiento» y el WhatsApp al cliente lleva el enlace (`listStoreOrders` lee `tracking_token` y degrada si la columna falta).
 - Estados visibles: solo los de la base (`pending` → «Recibido», `accepted`, `rejected`). Sin «en camino/entregado» ni avisos automáticos. Privacidad §3.8 describe el enlace (no se subió la versión legal).
 
+## 5.22 Ofertas y cupones del Sitio Web (Élite, 2026-12-26; migración `20270122_store_offers.sql` SIN aplicar e INCOMPLETA)
+- **Pendiente (bloquea la publicación):** falta la sección 6 de la migración (`get_store` y `submit_public_catalog_order`), que se escribe cuando `20270121_store_requires_elite.sql` esté en `main`. **No aplicar ni fusionar antes:** el titular podría crear ofertas que la tienda aún no muestra ni cobra.
+- **Oferta** = precio rebajado por fechas, una por producto (`store_offers`). **Cupón** = código (`store_coupons`): porcentaje, o monto fijo en una moneda con compra mínima. El cupón no se suma a productos en oferta ni descuenta mensajería; uno por pedido; usos = pedidos no rechazados. Solo Sitio Web: el Mostrador cobra el precio normal.
+- **El precio lo calcula SOLO el servidor** (`private.price_store_cart`). El cliente muestra lo que devuelve `quote_store_order` y envía `p_expected_totals` como comprobación, nunca como precio a cobrar.
+- **Importe neto de una línea = `quantity * unit_price - discount`** (`catalog_order_items.discount`; `list_price` = precio normal si se vendió en oferta). Para sumar pedidos web usar `utils/orderLines.js` (`netTotals`, `orderDiscounts`), no repetir la multiplicación.
+- UI: pestaña «Ofertas» en Sitio Web (`OffersTab`, `OfferDialogs`; no en modo `limited` ni con la tienda sin publicar), `StorePrice` y `CouponField` en `Tienda.jsx`. Lógica en `utils/storeOffers.js`, datos en `services/storeOffers.js`. La tienda solo ofrece y envía cupones si `get_store` devuelve `offers_enabled`; sin la migración todo se ve como antes.
+- Diseño y plan: `docs/superpowers/specs|plans/2026-12-26-ofertas-cupones*`. Prueba con rollback: `supabase/tests/store_offers_prod_rollback.sql`.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:

@@ -1,8 +1,10 @@
 import {
   addToCurrencyMap, countsPerDay, countsPerHour, currencyEntries, median, periodWindow, salesTrend, splitByPeriod, topN,
 } from '@/utils/statsCommon'
+import { orderDiscounts } from '@/utils/orderLines'
 
-const itemTotal = (item) => (Number(item.quantity) || 0) * (Number(item.unit_price) || 0)
+// Importe neto: lo que de verdad se cobró, ya sin la parte del cupón.
+const itemTotal = (item) => (Number(item.quantity) || 0) * (Number(item.unit_price) || 0) - (Number(item.discount) || 0)
 
 /**
  * Estadísticas del Sitio Web a partir de los pedidos del periodo (con sus `items`).
@@ -67,7 +69,11 @@ export function buildStoreStats(orders, { days = 30, period = days, now = new Da
   }
 
   const created = list.map((o) => o.created_at)
+  // Lo que se dejó de cobrar por cupones en los pedidos aceptados.
+  const couponDiscounts = orderDiscounts(accepted.flatMap((o) => o.items || []))
+
   return {
+    couponDiscounts,
     trend: salesTrend(salesByCurrency, previousSales),
     total: list.length,
     pending: pending.length,

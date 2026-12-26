@@ -9,6 +9,7 @@ import { generateStorePalette } from '@/utils/storeColorPalette'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { formatStoreQty } from '@/utils/storeStock'
 import { notify } from '@/services/notifications'
+import { orderDiscounts } from '@/utils/orderLines'
 import {
   forgetOrders, isTrackingToken, myOrdersPath, orderStatusInfo, orderSteps, orderTotals,
   orderTrackingPath, readMyOrders, rememberOrder,
@@ -146,10 +147,21 @@ export default function TiendaPedido() {
             <li key={i} className="flex items-baseline justify-between gap-3 py-2 text-sm">
               <span className="tienda-ink min-w-0">
                 {it.name} <span className="tienda-muted">× {formatStoreQty(it.quantity, it)}</span>
+                {it.list_price != null && (
+                  <span className="tienda-muted block text-xs">
+                    En oferta, antes <s>{formatCatalogPrice(it.list_price, it.currency)}</s>
+                  </span>
+                )}
               </span>
               <span className="tienda-ink shrink-0 font-semibold tabular-nums">
                 {formatCatalogPrice(Number(it.unit_price) * Number(it.quantity), it.currency)}
               </span>
+            </li>
+          ))}
+          {orderDiscounts(order.items).map(({ currency, amount }) => (
+            <li key={`cupon-${currency}`} className="tienda-accent flex items-baseline justify-between gap-3 py-2 text-sm font-semibold">
+              <span className="min-w-0 break-all">Cupón {order.coupon_code}</span>
+              <span className="shrink-0 tabular-nums">−{formatCatalogPrice(amount, currency)}</span>
             </li>
           ))}
         </ul>

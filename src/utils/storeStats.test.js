@@ -74,6 +74,19 @@ describe('buildStoreStats', () => {
     expect(s.perHour).toHaveLength(24)
     expect(s.perHour[9].value).toBe(2)
   })
+  it('ventas netas: resta el cupón y dice cuánto se descontó', () => {
+    const r = buildStoreStats([
+      order({ created_at: at(13, 9), updated_at: at(13, 10), items: [
+        { product_name: 'Café', quantity: 2, unit_price: 900, discount: 180, currency: 'CUP' },
+        { product_name: 'Pan', quantity: 1, unit_price: 80, discount: 0, currency: 'CUP' },
+      ] }),
+      order({ status: 'rejected', created_at: at(13, 9), updated_at: at(13, 10), items: [
+        { product_name: 'Café', quantity: 1, unit_price: 900, discount: 90, currency: 'CUP' }] }),
+    ], { days: 7, now: NOW })
+    expect(r.sales).toEqual([{ currency: 'CUP', value: 1700, orders: 1, average: 1700 }])
+    expect(r.couponDiscounts).toEqual([{ currency: 'CUP', amount: 180 }])
+    expect(r.topProducts[0].revenue).toEqual([{ currency: 'CUP', value: 1620 }])
+  })
   it('sin pedidos no revienta', () => {
     const e = buildStoreStats([], { days: 30, now: NOW })
     expect(e).toMatchObject({ total: 0, acceptanceRate: null, sales: [], medianResponseMinutes: null, topProducts: [] })

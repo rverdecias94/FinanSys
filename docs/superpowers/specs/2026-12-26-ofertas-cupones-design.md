@@ -1,6 +1,7 @@
 # Ofertas y cupones del Sitio Web (plan Élite): diseño
 
-**Fecha:** 2026-12-26 · **Estado:** propuesta, **pendiente de aprobación de Roberto**. No hay código ni migración.
+**Fecha:** 2026-12-26 · **Estado:** aprobado por Roberto el 2026-12-26 (enfoque B, «Ofertas y cupones»). Construido salvo
+`get_store` y `submit_public_catalog_order`, que esperan a que el candado de la tienda (`20270121`) esté en `main`.
 
 ## 1. Intención
 
