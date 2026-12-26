@@ -109,7 +109,7 @@ también para Negocio. No cambia el cobro ni `register_counter_sale`: ya acepta 
 - Las consultas de Clientes no se guardan en el dispositivo (`NEVER_PERSIST` en `queryPersister.js`): sin conexión no hay
   Clientes, y no queda una lista de personas en un teléfono perdido.
 
-## Base de datos (`supabase/migrations/20270113_customer_history.sql`)
+## Base de datos (`supabase/migrations/20270123_customer_history.sql`)
 Sin tablas, columnas ni triggers nuevos: no puede romper una venta.
 - `private.customer_phone_key(text)`: normaliza el teléfono (inmutable).
 - `private.customer_purchases(uuid)`: compras ya identificadas de un negocio; base común de las dos siguientes.
