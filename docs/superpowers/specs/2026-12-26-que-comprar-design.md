@@ -1,6 +1,6 @@
 # «Qué comprar» (plan Élite): diseño
 
-**Fecha:** 2026-12-26 · **Estado:** APROBADO por Roberto (enfoque A, lista sencilla) y construido. Migración sin aplicar en producción.
+**Fecha:** 2026-12-26 · **Estado:** APROBADO por Roberto (enfoque A, lista sencilla) y construido. Migración aplicada en producción el 2026-12-26 (`purchase_suggestions`).
 
 ## Intención
 Que el dueño abra Almacén y sepa **qué reponer, cuánto pedir y para cuántos días le alcanza lo que queda**, sin
@@ -77,6 +77,8 @@ Se descarta predecir temporadas o tendencias: no hay historia suficiente y no se
 
 ### Costo estimado
 - Último costo de entrada del producto; si no hay, su costo promedio. Las entradas de regalo (costo 0) no se usan.
+- Las entradas no guardan su moneda. Si el último costo difiere más de 20 veces del promedio, se usa el promedio
+  (caso real: 0,35 frente a 2 750 CUP en un producto que cambió de moneda).
 - Un total **por cada moneda**; nunca se suman monedas distintas ni se convierten.
 - Si falta el costo, se dice: «No incluye 2 productos sin costo».
 

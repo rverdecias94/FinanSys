@@ -12,6 +12,7 @@ const MIN_STOCK_DAYS = 7
 const MIN_OUT_DAYS = 3
 // Mismo mínimo por defecto que list_reorder_alerts.
 const DEFAULT_MIN_STOCK = 5
+const MAX_COST_JUMP = 20
 export const SOON_DAYS = 7
 export const ALL_SUPPLIERS = 'all'
 const NO_SUPPLIER = 'none'
@@ -30,6 +31,18 @@ export function normalizeCoverDays(value) {
 function ceilTo(value, decimals) {
   const f = 10 ** decimals
   return Math.ceil(Number((value * f).toFixed(6))) / f
+}
+
+/**
+ * Último costo de entrada o, si falta, el promedio. Las entradas no guardan moneda: si el producto
+ * cambió de moneda después (0,35 USD frente a 2 750 CUP), el último costo ya no sirve y vale el promedio.
+ */
+function estimateUnitCost(row) {
+  const last = positive(row.last_cost)
+  const avg = positive(row.avg_cost)
+  if (last == null || avg == null) return last ?? avg
+  const ratio = last / avg
+  return ratio > MAX_COST_JUMP || ratio < 1 / MAX_COST_JUMP ? avg : last
 }
 
 function roundPurchase(need, unit, packFactor) {
@@ -57,7 +70,7 @@ function toItem(row, coverDays) {
     periodFrom: row.period_from || null,
     periodTo: row.period_to || null,
     pack: packFactor ? { unit: row.purchase_unit, factor: packFactor } : null,
-    unitCost: positive(row.last_cost) ?? positive(row.avg_cost),
+    unitCost: estimateUnitCost(row),
     currency: row.currency || 'USD',
     supplier,
     supplierKey: supplier ? `s:${supplier.toLocaleLowerCase('es')}` : NO_SUPPLIER,

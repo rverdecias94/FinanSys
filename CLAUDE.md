@@ -216,11 +216,11 @@
 - UI: `/tienda/:slug/pedido/:token` (`pages/TiendaPedido.jsx`, refresca cada 45 s mientras está `pending`) y `/tienda/:slug/mis-pedidos` (`TiendaMisPedidos`). «Mis pedidos» = `localStorage` `gestia:my-orders:<slug>` (máx. 20, `utils/myOrders.js`). En `Tienda.jsx`: «Ver mi pedido» / «Copiar enlace» tras enviar, el enlace va en el WhatsApp al negocio y el encabezado muestra «Mis pedidos» si hay guardados. Panel: «Copiar enlace de seguimiento» y el WhatsApp al cliente lleva el enlace (`listStoreOrders` lee `tracking_token` y degrada si la columna falta).
 - Estados visibles: solo los de la base (`pending` → «Recibido», `accepted`, `rejected`). Sin «en camino/entregado» ni avisos automáticos. Privacidad §3.8 describe el enlace (no se subió la versión legal).
 
-## 5.24 «Qué comprar» (Élite, 2026-12-26; migración PENDIENTE de aplicar)
+## 5.24 «Qué comprar» (Élite, 2026-12-26; migración APLICADA en prod, versión 20261226175320 `purchase_suggestions`)
 - **Regla:** lo que sale al día × días a cubrir − existencias. Vive arriba en Almacén → Alertas (`PurchaseSuggestionsPanel`); el aviso de mínimo sigue igual para todos. **Nunca cambia existencias** ni guarda pedidos: «Ya llegó» abre Recibir con los productos y el proveedor, con cantidad y costo en blanco.
 - **BD:** `20270124_purchase_suggestions.sql` = `business_settings.purchase_cover_days` (7/15/30, default 15, solo titular) + RPC `get_purchase_suggestions()` (solo lectura; exige `warehouse.move` y plan efectivo `ultra`). Devuelve HECHOS; la cantidad la decide `src/utils/purchaseSuggestions.js` (puro, con tests). Sin la migración el panel no se muestra.
 - **Cuenta como salida:** ventas no `void` + `issue`/`quick_out` vigentes (salvo `DONATION`). No: reversos, ajustes, conteos, elaborados. **Ritmo:** últimos 30 días CON existencias, hasta 90 atrás, reconstruidas hacia atrás desde `products.stock` (hay productos con stock inicial sin movimiento: no sumar desde cero).
-- Con menos de 7 días con existencias o 3 días con salidas NO se recomienda cantidad («Decide tú la cantidad»). Costos por moneda, nunca sumados; WhatsApp va sin costos. Prueba con rollback: `supabase/tests/purchase_suggestions_prod_rollback.sql`.
+- Con menos de 7 días con existencias o 3 días con salidas NO se recomienda cantidad («Decide tú la cantidad»). Costos por moneda, nunca sumados; el último costo se descarta si difiere >20× del promedio (las entradas no guardan moneda); WhatsApp va sin costos. Prueba con rollback: `supabase/tests/purchase_suggestions_prod_rollback.sql`.
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.

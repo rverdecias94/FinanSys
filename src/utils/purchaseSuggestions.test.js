@@ -56,6 +56,11 @@ describe('buildPurchaseList', () => {
     expect(one({ last_cost: null }).unitCost).toBe(7)
     expect(one({ last_cost: null, avg_cost: 0 }).unitCost).toBe(null)
   })
+  it('descarta un último costo que quedó en otra moneda', () => {
+    expect(one({ last_cost: 0.35, avg_cost: 2750 }).unitCost).toBe(2750)
+    expect(one({ last_cost: 900, avg_cost: 2 }).unitCost).toBe(2)
+    expect(one({ last_cost: 1000, avg_cost: 250 }).unitCost).toBe(1000)
+  })
   it('ordena: agotados, luego los que menos alcanzan, y al final los que decide la persona', () => {
     const { items } = buildPurchaseList([
       row({ product_id: 1, name: 'A', stock: 20 }),
@@ -89,7 +94,7 @@ describe('cantidades y totales', () => {
   it('nunca suma monedas distintas y avisa de las que no tienen costo', () => {
     const { items } = buildPurchaseList([
       row(), row({ product_id: 2, currency: 'CUP', last_cost: 100 }),
-      row({ product_id: 3, last_cost: null, avg_cost: 0 }), row({ product_id: 4, last_cost: 0.1 }),
+      row({ product_id: 3, last_cost: null, avg_cost: 0 }), row({ product_id: 4, last_cost: 0.1, avg_cost: 0.1 }),
     ], 15)
     expect(totalsByCurrency(linesToBuy(items, {}))).toEqual({
       totals: [{ currency: 'CUP', amount: 2000 }, { currency: 'USD', amount: 162 }], withoutCost: 1,
