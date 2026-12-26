@@ -216,6 +216,12 @@
 - UI: `/tienda/:slug/pedido/:token` (`pages/TiendaPedido.jsx`, refresca cada 45 s mientras está `pending`) y `/tienda/:slug/mis-pedidos` (`TiendaMisPedidos`). «Mis pedidos» = `localStorage` `gestia:my-orders:<slug>` (máx. 20, `utils/myOrders.js`). En `Tienda.jsx`: «Ver mi pedido» / «Copiar enlace» tras enviar, el enlace va en el WhatsApp al negocio y el encabezado muestra «Mis pedidos» si hay guardados. Panel: «Copiar enlace de seguimiento» y el WhatsApp al cliente lleva el enlace (`listStoreOrders` lee `tracking_token` y degrada si la columna falta).
 - Estados visibles: solo los de la base (`pending` → «Recibido», `accepted`, `rejected`). Sin «en camino/entregado» ni avisos automáticos. Privacidad §3.8 describe el enlace (no se subió la versión legal).
 
+## 5.21 La tienda web exige plan efectivo Élite (2026-12-26; migración APLICADA en prod, `store_requires_elite`, versión 20261226174507)
+- `20270121_store_requires_elite.sql`: regla única `private.store_plan_active(negocio)` = `get_effective_plan_id` es `ultra` (gracia incluida) y cuenta no suspendida; superadmin exento. Se comprueba al leer y al enviar en `get_store`, `get_public_catalog` (catálogo viejo, sin uso en la app pero abierto a anónimos), `submit_public_catalog_order` y `can_upload_payment_proof`. NO se toca `store_enabled`: al volver a Élite la tienda reaparece igual. Cualquier función pública nueva de la tienda debe llamar a esta regla.
+- Sin control de plan a propósito: `accept_store_order`, `set_catalog_order_status`, `get_store_order` y las RPC del Mostrador. Prueba con rollback: `supabase/tests/store_requires_elite_prod_rollback.sql`.
+- UI: con pedidos web pendientes y sin Élite, `/sitio-web` muestra solo «Pedidos web pendientes» (`ClosedStoreOrders`) y Mostrador/Ajustes avisan (`components/tienda/PendingWebOrders.jsx`); sin pendientes, todo como antes. `Tienda.jsx` cerrada: aviso sin mencionar el plan + «Ver mis pedidos» si el navegador guarda alguno.
+- `PlansPanel`: la tarjeta de Élite es «Todo lo de Negocio, y además…» (`highlights` = exclusivo, `more` = ampliaciones desde `PLAN_LIMITS`). Lo exclusivo nuevo se añade a `highlights`.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
