@@ -89,7 +89,7 @@ export default function Signup() {
         return
       }
 
-      await supabase.auth.signOut()
+      await supabase.auth.signOut({ scope: 'local' })
 
       navigate('/login', {
         replace: true,

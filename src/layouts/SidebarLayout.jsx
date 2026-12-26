@@ -258,7 +258,7 @@ function SidebarLayoutContent() {
   }, [openGroups])
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
   }
 
   const toggleGroup = (id) => {

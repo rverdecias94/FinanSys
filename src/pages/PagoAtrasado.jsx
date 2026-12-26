@@ -120,7 +120,7 @@ export default function PagoAtrasado() {
   })
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await supabase.auth.signOut({ scope: 'local' })
     navigate('/login', { replace: true })
   }
 
