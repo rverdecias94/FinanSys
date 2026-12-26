@@ -437,6 +437,18 @@ export async function listStoreOrders(businessId) {
   return orders.map((order) => ({ ...order, items: itemsByOrder[order.id] || [] }))
 }
 
+/** Pedidos web sin resolver (p. ej. los que quedaron al dejar el plan Élite). Solo el titular. */
+export async function countPendingStoreOrders(businessId) {
+  const { count, error } = await supabase
+    .from('catalog_orders')
+    .select('id', { count: 'exact', head: true })
+    .eq('business_id', businessId)
+    .eq('source', 'tienda')
+    .eq('status', 'pending')
+  if (error) throw error
+  return count || 0
+}
+
 // ── Zonas de entrega del negocio (gestionadas por el dueño) ──────────────
 export async function listStoreZones(businessId) {
   const { data, error } = await supabase

@@ -746,15 +746,22 @@ export default function Tienda() {
           <Store className="h-8 w-8" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
         </div>
         <h1 className="tienda-display tienda-ink text-2xl font-bold">
-          {storeQuery.isError ? 'No se pudo cargar la tienda' : 'Tienda no disponible'}
+          {storeQuery.isError ? 'No se pudo cargar la tienda' : 'Esta tienda no está disponible'}
         </h1>
         <p className="tienda-muted mt-2 max-w-sm">
           {storeQuery.isError
             ? 'Comprueba tu conexión e inténtalo de nuevo.'
-            : 'Este enlace no existe o la tienda no está activa.'}
+            : 'Ahora mismo no recibe pedidos por internet. Si llegaste por un enlace, comprueba que esté bien escrito.'}
         </p>
         {storeQuery.isError && (
           <button className="tienda-btn mt-6 px-5 py-2.5" onClick={() => storeQuery.refetch()}>Reintentar</button>
+        )}
+        {/* La tienda puede cerrar con pedidos en curso: el comprador los sigue viendo. */}
+        {!storeQuery.isError && hasMyOrders && (
+          <>
+            <p className="tienda-muted mt-4 max-w-sm text-sm">Puedes seguir viendo los pedidos que ya hiciste aquí.</p>
+            <a href={myOrdersPath(slug)} className="tienda-btn mt-3 px-5 py-2.5">Ver mis pedidos</a>
+          </>
         )}
       </div>
     )
