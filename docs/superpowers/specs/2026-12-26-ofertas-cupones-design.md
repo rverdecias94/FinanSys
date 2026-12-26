@@ -89,7 +89,7 @@ Hasta el 31 dic              [ VERANO10      ][Quitar]
 
 ## 6. Cómo se garantiza el dinero
 
-### Datos (migración `20270112_store_offers.sql`)
+### Datos (migración `20270122_store_offers.sql`)
 - `store_offers`: `user_id`, `product_id` (único, borrado en cascada), `offer_price numeric(12,2) > 0`, `currency`
   (copia para detectar un cambio), `starts_on`, `ends_on`.
 - `store_coupons`: `user_id`, `code` (único por negocio, en mayúsculas), `kind` (`percent`|`amount`), `value`, `currency`
@@ -145,7 +145,7 @@ códigos**: solo `accepts_coupons`. Un código inexistente y uno pausado dan el 
 estadísticas propias de promociones.
 
 ## 8. Orden y despliegue
-1. Esperar a que `20270111_store_requires_elite.sql` (candado de la tienda) esté en `main`. A 2026-12-26 **no está**.
+1. Esperar a que `20270121_store_requires_elite.sql` (candado de la tienda) esté en `main`. A 2026-12-26 **no está**.
 2. Partir de las funciones vivas en ese momento; no de copias antiguas.
 3. Construir ofertas, después cupones, cada parte con sus pruebas.
 4. Con el OK de Roberto, la prueba con ROLLBACK y luego la migración en producción **antes** de publicar la página.
