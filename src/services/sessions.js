@@ -1,13 +1,15 @@
 import { supabase } from '@/config/supabase'
 import { shouldTreatAsOffline } from '@/offline/isNetworkError'
 import { deviceLabel } from '@/utils/deviceLabel'
+import { NETWORK_BUDGET_MS, withTimeout } from '@/utils/withTimeout'
 
 /**
  * Sesiones activas y ajustes de seguridad (RPC de las migraciones 20270111/20270112).
  *
- * `registerSession`, `touchSession` y `getSecuritySettings` nunca lanzan: ante un fallo técnico
- * devuelven una respuesta neutra, así que solo un 'blocked' / 'revoked' explícito del servidor
- * puede sacar o bloquear a alguien. El resto de funciones lanza el error.
+ * `registerSession`, `touchSession` y `getSecuritySettings` nunca lanzan ni se quedan colgadas: ante
+ * un fallo técnico o al agotar el tiempo (la respuesta tardía se ignora) devuelven una respuesta
+ * neutra, así que solo un 'blocked' / 'revoked' explícito del servidor puede sacar o bloquear a
+ * alguien. El resto de funciones lanza el error.
  */
 
 /** Migración sin aplicar (o caché de esquema de PostgREST sin refrescar). */
@@ -21,7 +23,7 @@ async function call(name, params) {
 
 async function callOrNeutral(name, params, neutral) {
   try {
-    const data = await call(name, params)
+    const data = await withTimeout(call(name, params), NETWORK_BUDGET_MS)
     if (data) return data
     console.warn(`[sesiones] ${name} respondió vacío`)
   } catch (error) {

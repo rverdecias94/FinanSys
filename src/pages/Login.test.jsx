@@ -39,6 +39,15 @@ vi.mock('@/services/team', () => ({
   getBusinessContext: vi.fn().mockResolvedValue({ isOwner: true, businessId: 'u1' }),
 }))
 
+vi.mock('@/services/sessions', () => ({
+  registerSession: vi.fn().mockResolvedValue({ status: 'ok', cap: null, sessions: [] }),
+}))
+
+vi.mock('@tanstack/react-query', async (importOriginal) => ({
+  ...(await importOriginal()),
+  useQueryClient: () => ({}),
+}))
+
 vi.mock('@/services/billing', () => ({
   getEffectivePlanState: vi.fn().mockResolvedValue({ payment_state: 'ok', plan_id: 'free' }),
 }))

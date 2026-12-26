@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react'
 import { useNavigate, Link, useLocation } from 'react-router-dom'
+import { useQueryClient } from '@tanstack/react-query'
 import { supabase } from '@/config/supabase'
 import { acceptPendingInvitations, getBusinessContext } from '@/services/team'
 import { Button } from '@/components/ui/button'
@@ -9,10 +10,14 @@ import { toast } from 'sonner'
 import { emailSchema, validateForm } from '@/utils/formSchemas'
 import { getSupabaseErrorMessage, isEmailNotConfirmedError } from '@/services/notifications'
 import { notifyAdminsNewFreeUser } from '@/services/pushNotifications'
+import { registerSession, revokeSession, getSecuritySettings } from '@/services/sessions'
 import { shouldTreatAsOffline } from '@/offline/isNetworkError'
+import { closeSession } from '@/offline/closeSession'
+import { NETWORK_BUDGET_MS, withTimeout } from '@/utils/withTimeout'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { AuthDivider, GoogleAuthButton } from '@/components/auth/GoogleAuthButton'
+import { SessionLimitScreen } from '@/components/auth/SessionLimitScreen'
 import { getEffectivePlanState } from '@/services/billing'
 
 /** Mensaje honesto: nunca guardamos la contraseña en el dispositivo. */
@@ -27,9 +32,84 @@ const SESSION_PENDING = 'pending'
 const SESSION_READY = 'ready'
 const SESSION_REDIRECTING = 'redirecting'
 
+async function ensureOwnerSubscription(userId, email) {
+  const { data: existingSubscription, error: fetchError } = await supabase
+    .from('subscriptions')
+    .select('plan_id, admin_new_user_notified_at')
+    .eq('user_id', userId)
+    .maybeSingle()
+
+  if (fetchError) return
+
+  // Si otro camino (p. ej. SubscriptionContext) ya creó el free, igual avisamos
+  // (la Edge Function es idempotente con admin_new_user_notified_at).
+  if (existingSubscription) {
+    if (existingSubscription.plan_id === 'free' && !existingSubscription.admin_new_user_notified_at) {
+      void notifyAdminsNewFreeUser({ userId, email })
+    }
+    return
+  }
+
+  const { error: insertError } = await supabase.from('subscriptions').insert({
+    user_id: userId,
+    plan_id: 'free',
+    status: 'active',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  })
+  // Si hubo carrera y otro insert ganó, igual intentamos avisar.
+  if (insertError && insertError.code !== '23505') return
+
+  void notifyAdminsNewFreeUser({ userId, email })
+}
+
+/** Alta de la sesión y, si hay plaza, la higiene previa a entrar. No lanza. */
+async function admitSession(user, source) {
+  const { status, cap, sessions } = await registerSession()
+  if (status === 'revoked') return { status }
+  if (status === 'blocked') {
+    const { inactivity_minutes: inactivityMinutes } = await getSecuritySettings()
+    return { status, user, source, cap, sessions, inactivityMinutes }
+  }
+
+  let isTeamMember = false
+  let paymentBlocked = false
+  try {
+    const context = await getBusinessContext(user.id)
+    isTeamMember = Boolean(context && !context.isOwner)
+    if (!isTeamMember) await ensureOwnerSubscription(user.id, user.email)
+    const billing = await getEffectivePlanState(context?.businessId || user.id)
+    paymentBlocked = billing?.payment_state === 'blocked'
+  } catch {
+    // No bloquear la entrada si falla la higiene post-login.
+  }
+  return { status: 'ok', source, isTeamMember, paymentBlocked }
+}
+
+async function decideEntry(user, source) {
+  try {
+    // Antes del alta: aceptar la invitación decide si el cupo es de miembro o de titular.
+    if (user.email) await acceptPendingInvitations(user.email)
+  } catch {
+    // Se reintenta en BusinessContext.
+  }
+  return admitSession(user, source)
+}
+
+/**
+ * Decisión de entrada en curso: `{ token, promise }`. Vive fuera del componente porque, tras
+ * SIGNED_IN, AppInitializer puede poner el splash y desmontar Login a mitad de la entrada; la
+ * instancia nueva recoge esta misma decisión en vez de repetir el alta. Solo se usa una vez.
+ */
+let pendingEntry = null
+
+/** Margen de closeSession para subir la cola (10 s) + el de red para salir. */
+const LEAVE_BUDGET_MS = 10000 + NETWORK_BUDGET_MS
+
 export default function Login() {
   const navigate = useNavigate()
   const location = useLocation()
+  const queryClient = useQueryClient()
   const online = useOnlineStatus()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -41,7 +121,18 @@ export default function Login() {
   const [resending, setResending] = useState(false)
   const [resendCooldown, setResendCooldown] = useState(0)
   const [sessionGate, setSessionGate] = useState(SESSION_PENDING)
+  /** Tope lleno: lo que devolvió admitSession + { busy, error }. */
+  const [limit, setLimit] = useState(null)
+  /** Una vía ya se ocupa de la entrada (también mientras se ve el tope lleno). */
   const enteringRef = useRef(false)
+  const mountedRef = useRef(false)
+
+  useEffect(() => {
+    mountedRef.current = true
+    return () => {
+      mountedRef.current = false
+    }
+  }, [])
 
   useEffect(() => {
     if (location.state?.email) {
@@ -60,35 +151,110 @@ export default function Login() {
     return () => clearTimeout(timer)
   }, [resendCooldown])
 
-  const ensureOwnerSubscription = async (userId, email) => {
-    const { data: existingSubscription, error: fetchError } = await supabase
-      .from('subscriptions')
-      .select('plan_id, admin_new_user_notified_at')
-      .eq('user_id', userId)
-      .maybeSingle()
+  const isOffline = () =>
+    !online || (typeof navigator !== 'undefined' && navigator.onLine === false)
 
-    if (fetchError) return
+  /** Sale en este dispositivo sin perder la cola offline. Con `error` la sesión sigue abierta. */
+  const leave = () =>
+    withTimeout(closeSession(queryClient), LEAVE_BUDGET_MS).catch((error) => ({ error }))
 
-    // Si otro camino (p. ej. SubscriptionContext) ya creó el free, igual avisamos
-    // (la Edge Function es idempotente con admin_new_user_notified_at).
-    if (existingSubscription) {
-      if (existingSubscription.plan_id === 'free' && !existingSubscription.admin_new_user_notified_at) {
-        void notifyAdminsNewFreeUser({ userId, email })
-      }
+  const showForm = (message = null) => {
+    enteringRef.current = false
+    setLimit(null)
+    setPassword('')
+    setError(message)
+    setSessionGate(SESSION_READY)
+  }
+
+  const applyEntry = async (entry) => {
+    if (entry.status === 'blocked') {
+      setLimit({ ...entry, busy: false, error: null })
+      return
+    }
+    setLimit(null)
+    if (entry.status === 'revoked') {
+      const { error: leaveError } = await leave()
+      if (!mountedRef.current) return
+      showForm(
+        leaveError
+          ? 'Tu sesión se cerró, pero falló la conexión al salir de este dispositivo. Revisa tu conexión y vuelve a entrar.'
+          : 'Tu sesión se cerró. Vuelve a entrar.',
+      )
+      return
+    }
+    // Pago vencido: ir a ruta auxiliar sin toast de bienvenida ni panel.
+    if (entry.paymentBlocked) {
+      navigate('/pago-atrasado', { replace: true })
+      return
+    }
+    if (entry.source === 'password') {
+      toast.success(entry.isTeamMember ? 'Bienvenido al negocio' : 'Bienvenido de nuevo', {
+        description: entry.isTeamMember
+          ? 'Has accedido a la cuenta del negocio con tu rol asignado.'
+          : 'Has iniciado sesión correctamente.',
+      })
+    } else if (entry.source === 'google') {
+      toast.success('Bienvenido', { description: 'Sesión iniciada con Google.' })
+    }
+    navigate('/', { replace: true })
+  }
+
+  /** Única puerta de entrada. `source`: 'password' | 'google' | 'saved'. */
+  const enter = async (session, source) => {
+    enteringRef.current = true
+    setSessionGate(SESSION_REDIRECTING)
+
+    if (isOffline()) {
+      toast.info('Sin conexión', {
+        description: 'Entrando con la sesión guardada en este dispositivo.',
+        duration: 4000,
+      })
+      navigate('/', { replace: true })
       return
     }
 
-    const { error: insertError } = await supabase.from('subscriptions').insert({
-      user_id: userId,
-      plan_id: 'free',
-      status: 'active',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
-    // Si hubo carrera y otro insert ganó, igual intentamos avisar.
-    if (insertError && insertError.code !== '23505') return
+    if (!pendingEntry || pendingEntry.token !== session.access_token) {
+      pendingEntry = { token: session.access_token, promise: decideEntry(session.user, source) }
+    }
+    const current = pendingEntry
+    const entry = await current.promise
+    // Desmontada por el splash: un login con contraseña permitido entra igual (sin volver a pasar
+    // por aquí); el resto necesita pantalla y lo recoge la instancia que se monte después.
+    const canApply = mountedRef.current || (entry.status === 'ok' && entry.source === 'password')
+    if (pendingEntry !== current || !canApply) return
+    pendingEntry = null
+    await applyEntry(entry)
+  }
 
-    void notifyAdminsNewFreeUser({ userId, email })
+  const handleCloseAndEnter = async (id) => {
+    setLimit((l) => ({ ...l, busy: true, error: null }))
+    try {
+      await withTimeout(revokeSession(id), NETWORK_BUDGET_MS)
+    } catch {
+      setLimit((l) => ({
+        ...l,
+        busy: false,
+        error: 'No se pudo cerrar ese dispositivo. Revisa tu conexión e inténtalo otra vez.',
+      }))
+      return
+    }
+    const entry = await admitSession(limit.user, limit.source)
+    if (mountedRef.current) await applyEntry(entry)
+  }
+
+  const handleCancelLimit = async () => {
+    setLimit((l) => ({ ...l, busy: true, error: null }))
+    const { error: leaveError } = await leave()
+    if (!mountedRef.current) return
+    if (leaveError) {
+      setLimit((l) => ({
+        ...l,
+        busy: false,
+        error: 'No se pudo salir. Revisa tu conexión e inténtalo otra vez.',
+      }))
+      return
+    }
+    showForm()
   }
 
   // Opción B: sesión persistida o retorno OAuth (Google) → higiene + entrar.
@@ -96,45 +262,9 @@ export default function Login() {
   useEffect(() => {
     let cancelled = false
 
-    const enterWithSession = async (session, { fromOAuth = false } = {}) => {
+    const enterWithSession = (session, { fromOAuth = false } = {}) => {
       if (!session?.user || cancelled || enteringRef.current) return
-      enteringRef.current = true
-      setSessionGate(SESSION_REDIRECTING)
-
-      const offlineNow =
-        !online || (typeof navigator !== 'undefined' && navigator.onLine === false)
-
-      let paymentBlocked = false
-      if (!offlineNow) {
-        try {
-          const email = session.user.email
-          if (email) await acceptPendingInvitations(email)
-          const context = await getBusinessContext(session.user.id)
-          if (!(context && !context.isOwner)) {
-            await ensureOwnerSubscription(session.user.id, session.user.email)
-          }
-          const businessId = context?.businessId || session.user.id
-          const billing = await getEffectivePlanState(businessId)
-          paymentBlocked = billing?.payment_state === 'blocked'
-        } catch {
-          // No bloquear la entrada si falla la higiene post-login.
-        }
-      }
-
-      if (cancelled) return
-      if (paymentBlocked) {
-        navigate('/pago-atrasado', { replace: true })
-        return
-      }
-      if (offlineNow) {
-        toast.info('Sin conexión', {
-          description: 'Entrando con la sesión guardada en este dispositivo.',
-          duration: 4000,
-        })
-      } else if (fromOAuth) {
-        toast.success('Bienvenido', { description: 'Sesión iniciada con Google.' })
-      }
-      navigate('/', { replace: true })
+      enter(session, fromOAuth ? 'google' : 'saved')
     }
 
     ;(async () => {
@@ -144,7 +274,7 @@ export default function Login() {
         const { data } = await supabase.auth.getSession()
         if (cancelled) return
         if (data?.session) {
-          await enterWithSession(data.session, { fromOAuth: hasAuthCode })
+          enterWithSession(data.session, { fromOAuth: hasAuthCode })
           return
         }
       } catch {
@@ -164,7 +294,7 @@ export default function Login() {
       cancelled = true
       authListener?.subscription?.unsubscribe?.()
     }
-    // ensureOwnerSubscription es estable por render; no hace falta en deps.
+    // `enter` cambia en cada render, pero solo depende de `online` y de refs: no hace falta en deps.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, online])
 
@@ -181,52 +311,21 @@ export default function Login() {
 
     // Estrategia segura: login con contraseña SIEMPRE requiere red.
     // No almacenamos ni hasheamos la clave en el dispositivo.
-    if (!online || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+    if (isOffline()) {
       setError(OFFLINE_LOGIN_MSG)
       return
     }
 
     setLoading(true)
+    // Esta vía se ocupa de la entrada: el SIGNED_IN que dispara signInWithPassword se ignora.
+    enteringRef.current = true
 
     try {
       const { data, error: signError } = await supabase.auth.signInWithPassword({ email, password })
       if (signError) throw signError
-
-      await acceptPendingInvitations(email)
-
-      const context = await getBusinessContext(data.user.id)
-      const isTeamMember = context && !context.isOwner
-
-      if (!isTeamMember) {
-        await ensureOwnerSubscription(data.user.id, data.user.email)
-      }
-
-      const businessId = context?.businessId || data.user.id
-      let paymentBlocked = false
-      try {
-        const billing = await getEffectivePlanState(businessId)
-        paymentBlocked = billing?.payment_state === 'blocked'
-      } catch {
-        paymentBlocked = false
-      }
-
-      // Pago vencido: ir a ruta auxiliar sin toast de bienvenida ni panel.
-      if (paymentBlocked) {
-        navigate('/pago-atrasado', { replace: true })
-        return
-      }
-
-      toast.success(
-        isTeamMember ? 'Bienvenido al negocio' : 'Bienvenido de nuevo',
-        {
-          description: isTeamMember
-            ? 'Has accedido a la cuenta del negocio con tu rol asignado.'
-            : 'Has iniciado sesión correctamente.',
-        },
-      )
-
-      navigate('/')
+      await enter(data.session, 'password')
     } catch (err) {
+      enteringRef.current = false
       if (shouldTreatAsOffline(err)) {
         setError(OFFLINE_LOGIN_MSG)
       } else {
@@ -253,6 +352,20 @@ export default function Login() {
     } finally {
       setResending(false)
     }
+  }
+
+  if (limit) {
+    return (
+      <SessionLimitScreen
+        cap={limit.cap}
+        sessions={limit.sessions}
+        inactivityMinutes={limit.inactivityMinutes}
+        busy={limit.busy}
+        error={limit.error}
+        onCloseAndEnter={handleCloseAndEnter}
+        onCancel={handleCancelLimit}
+      />
+    )
   }
 
   if (sessionGate === SESSION_PENDING || sessionGate === SESSION_REDIRECTING) {
@@ -305,7 +418,7 @@ export default function Login() {
           )}
 
           {error && (
-            <div className="flex items-center rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-sm text-destructive animate-in fade-in slide-in-from-top-1">
+            <div role="alert" className="flex items-center rounded-lg border border-destructive/20 bg-destructive/10 p-2.5 text-sm text-destructive animate-in fade-in slide-in-from-top-1">
               <span className="font-medium">{error}</span>
             </div>
           )}

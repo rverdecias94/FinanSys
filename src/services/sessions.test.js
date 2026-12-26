@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 vi.mock('@/config/supabase', () => ({ supabase: { rpc: vi.fn() } }))
 
 import { supabase } from '@/config/supabase'
+import { NETWORK_BUDGET_MS } from '@/utils/withTimeout'
 import {
   registerSession,
   touchSession,
@@ -110,6 +111,50 @@ describe('un fallo técnico nunca saca ni bloquea a nadie', () => {
     arrange()
     await assertNeutral()
     expect(warn).toHaveBeenCalledTimes(3)
+  })
+})
+
+describe('petición colgada (mala conexión)', () => {
+  const unhandled = vi.fn()
+  beforeEach(() => {
+    vi.useFakeTimers()
+    unhandled.mockReset()
+    globalThis.process.on('unhandledRejection', unhandled)
+  })
+  afterEach(() => {
+    globalThis.process.off('unhandledRejection', unhandled)
+    vi.useRealTimers()
+  })
+
+  it.each([
+    ['registerSession', () => registerSession(), NEUTRAL_REGISTER],
+    ['touchSession', () => touchSession(), { status: 'ok' }],
+    ['getSecuritySettings', () => getSecuritySettings(), NEUTRAL_SETTINGS],
+  ])('%s responde neutro al agotar el tiempo', async (_name, run, neutral) => {
+    supabase.rpc.mockReturnValue(new Promise(() => {}))
+    const settled = vi.fn()
+    run().then(settled)
+    await vi.advanceTimersByTimeAsync(NETWORK_BUDGET_MS - 1)
+    expect(settled).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(settled).toHaveBeenCalledExactlyOnceWith(neutral)
+  })
+
+  it.each([
+    ['respuesta', (late) => late.resolve(ok({ status: 'blocked', cap: 1, sessions: [] }))],
+    ['rechazo', (late) => late.reject(new Error('tarde'))],
+  ])('%s tardía: se ignora y no escapa ningún rechazo', async (_name, finish) => {
+    const late = {}
+    supabase.rpc.mockReturnValue(
+      new Promise((resolve, reject) => Object.assign(late, { resolve, reject }))
+    )
+    const result = registerSession()
+    await vi.advanceTimersByTimeAsync(NETWORK_BUDGET_MS)
+    finish(late)
+    await expect(result).resolves.toEqual(NEUTRAL_REGISTER)
+    vi.useRealTimers()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(unhandled).not.toHaveBeenCalled()
   })
 })
 
