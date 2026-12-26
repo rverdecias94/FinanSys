@@ -708,6 +708,27 @@ export async function listReorderAlerts() {
   return data || []
 }
 
+/**
+ * «Qué comprar» (Élite): hechos por producto para calcular la reposición. Solo lectura.
+ * Devuelve null si la migración 20270124 no está aplicada (la UI oculta el bloque).
+ */
+export async function getPurchaseSuggestions() {
+  const { data, error } = await supabase.rpc('get_purchase_suggestions')
+  if (error) {
+    if (error.code === 'PGRST202' || error.code === '42883') return null
+    throw error
+  }
+  return { coverDays: data?.cover_days, products: data?.products || [] }
+}
+
+/** Días a cubrir del negocio (7, 15 o 30). Solo el titular: lo exige la RLS de business_settings. */
+export async function savePurchaseCoverDays(days, userId, businessId) {
+  const { error } = await supabase
+    .from('business_settings')
+    .upsert({ user_id: getEffectiveUserUuid(userId, businessId), purchase_cover_days: days }, { onConflict: 'user_id' })
+  if (error) throw error
+}
+
 export async function listWarehouseTasks({ status = 'open', userId, businessId } = {}) {
   if (!userId) throw new Error('User ID is required')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)

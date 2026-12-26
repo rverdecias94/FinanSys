@@ -171,3 +171,16 @@ describe('ReceiveGoodsModal: campos obligatorios', () => {
     expect(screen.getByLabelText(/Observaciones/)).toBeInTheDocument()
   })
 })
+
+describe('ReceiveGoodsModal: llega desde «Qué comprar»', () => {
+  it('trae los productos y el proveedor, con cantidad y costo en blanco', () => {
+    render(
+      <ReceiveGoodsModal open onOpenChange={() => {}} onSuccess={() => {}} initialProductIds={[7, 8]} initialPartner="Sol"
+        products={[...products, { id: 8, name: 'Malta', stock: 0, stock_unit: 'unit' }]} />,
+    )
+    expect(screen.getByLabelText(/Proveedor/)).toHaveValue('Sol')
+    const numbers = screen.getAllByRole('spinbutton')
+    expect(numbers).toHaveLength(4)
+    numbers.forEach((n) => expect(n).toHaveValue(null))
+  })
+})

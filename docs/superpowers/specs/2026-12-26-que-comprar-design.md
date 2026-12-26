@@ -1,6 +1,6 @@
 # «Qué comprar» (plan Élite): diseño
 
-**Fecha:** 2026-12-26 · **Estado:** PROPUESTO, pendiente de que Roberto lo apruebe. No hay código escrito.
+**Fecha:** 2026-12-26 · **Estado:** APROBADO por Roberto (enfoque A, lista sencilla) y construido. Migración sin aplicar en producción.
 
 ## Intención
 Que el dueño abra Almacén y sepa **qué reponer, cuánto pedir y para cuántos días le alcanza lo que queda**, sin

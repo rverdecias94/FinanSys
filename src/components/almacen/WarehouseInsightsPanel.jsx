@@ -14,8 +14,9 @@ import {
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { usePermissions } from '@/context/PermissionContext'
 import { AlertTriangle, CheckSquare, Package } from 'lucide-react'
+import { PurchaseSuggestionsPanel } from '@/components/almacen/PurchaseSuggestionsPanel'
 
-export function WarehouseInsightsPanel({ userId, businessId, products = [], enabled = true }) {
+export function WarehouseInsightsPanel({ userId, businessId, products = [], enabled = true, onReceive, receivedCount = 0 }) {
   const { hasPermission } = usePermissions()
   const queryClient = useQueryClient()
   const key = businessId || userId
@@ -82,6 +83,14 @@ export function WarehouseInsightsPanel({ userId, businessId, products = [], enab
 
   return (
     <div className="space-y-4">
+      <PurchaseSuggestionsPanel
+        userId={userId}
+        businessId={businessId}
+        enabled={enabled}
+        onReceive={onReceive}
+        receivedCount={receivedCount}
+      />
+
       <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
         {loadingKpis ? (
           Array.from({ length: 4 }).map((_, i) => (
