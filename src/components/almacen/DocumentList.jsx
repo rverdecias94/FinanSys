@@ -14,6 +14,7 @@ import {
 } from '@/services/almacen'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
+import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { usePermissions } from '@/context/PermissionContext'
 import {
   DOC_TYPE_LABELS as DOC_LABELS,
@@ -38,6 +39,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
   const [docType, setDocType] = useState('all')
   const [detail, setDetail] = useState(null)
   const [busyId, setBusyId] = useState(null)
+  const [confirmReverse, setConfirmReverse] = useState(null)
   const { hasPermission, isOwner } = usePermissions()
   const queryClient = useQueryClient()
 
@@ -74,6 +76,13 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
     } finally {
       setBusyId(null)
     }
+  }
+
+  const confirmReverseNow = async () => {
+    const doc = confirmReverse
+    if (!doc) return
+    await runAction(doc.id, 'reverse')
+    setConfirmReverse(null)
   }
 
   const downloadIr = async (id) => {
@@ -126,7 +135,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
             variant="outline"
             size="sm"
             disabled={busyId === d.id}
-            onClick={() => runAction(d.id, 'reverse')}
+            onClick={() => setConfirmReverse(d)}
             className="gap-1"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -246,6 +255,20 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
           )}
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={!!confirmReverse}
+        onOpenChange={(o) => { if (!o) setConfirmReverse(null) }}
+        title="¿Reversar este comprobante?"
+        description={confirmReverse
+          ? `Reversar ${confirmReverse.doc_number} (${docTypeLabel(confirmReverse.doc_type)}) deshace su movimiento de stock: las existencias y el costo promedio vuelven a como estaban antes y se crea un comprobante REV- que deja constancia. Esta acción no se puede editar ni deshacer.`
+          : ''}
+        confirmText="Sí, reversar"
+        cancelText="Cancelar"
+        tone="destructive"
+        loading={!!confirmReverse && busyId === confirmReverse.id}
+        onConfirm={confirmReverseNow}
+      />
     </div>
   )
 }
