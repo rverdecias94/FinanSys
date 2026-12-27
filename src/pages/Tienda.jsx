@@ -212,7 +212,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
 
   return (
     <article
-      className="tienda-card tienda-card-hover group flex cursor-pointer flex-col overflow-hidden"
+      className="tienda-card tienda-card-hover group flex h-full cursor-pointer flex-col overflow-hidden"
       onClick={() => onOpen(product)}
       role="button"
       tabIndex={0}
@@ -971,7 +971,7 @@ export default function Tienda() {
         {filtered.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {filtered.map((product, i) => (
-              <RevealOnView key={product.id} delay={(i % 4) * 60}>
+              <RevealOnView key={product.id} delay={(i % 4) * 60} className="h-full">
                 <ProductCard
                   product={product}
                   quantity={Number(cart[product.id]) || 0}

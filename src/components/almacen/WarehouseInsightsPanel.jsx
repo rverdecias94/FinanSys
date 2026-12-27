@@ -16,6 +16,11 @@ import { usePermissions } from '@/context/PermissionContext'
 import { AlertTriangle, CheckSquare, Package } from 'lucide-react'
 import { PurchaseSuggestionsPanel } from '@/components/almacen/PurchaseSuggestionsPanel'
 
+// Traducción de estados y códigos técnicos: nunca mostrar inglés en la interfaz.
+const ALERT_LABEL = { out: 'Agotado', below_min: 'Bajo mínimo', above_max: 'Sobre máximo', low: 'Bajo mínimo' }
+const TASK_TYPE_LABEL = { count: 'Conteo', putaway: 'Guardado', pick: 'Preparación', picking: 'Preparación', move: 'Movimiento', receive: 'Recepción' }
+const PRIORITY_LABEL = { low: 'Baja', normal: 'Normal', high: 'Alta', urgent: 'Urgente' }
+
 export function WarehouseInsightsPanel({ userId, businessId, products = [], enabled = true, onReceive, receivedCount = 0 }) {
   const { hasPermission } = usePermissions()
   const queryClient = useQueryClient()
@@ -110,7 +115,7 @@ export function WarehouseInsightsPanel({ userId, businessId, products = [], enab
 
       <Card>
         <CardHeader className="pb-3">
-          <CardTitle className="text-base">Alertas Min / Max</CardTitle>
+          <CardTitle className="text-base">Alertas de mínimo / máximo</CardTitle>
           <CardDescription>Reposición sugerida según stock mínimo y máximo.</CardDescription>
         </CardHeader>
         <CardContent className="space-y-2">
@@ -131,7 +136,7 @@ export function WarehouseInsightsPanel({ userId, businessId, products = [], enab
                     {a.sku ? ` · ${a.sku}` : ''}
                   </div>
                 </div>
-                <Badge variant={a.alert === 'out' ? 'destructive' : 'secondary'}>{a.alert}</Badge>
+                <Badge variant={a.alert === 'out' ? 'destructive' : 'secondary'}>{ALERT_LABEL[a.alert] || a.alert}</Badge>
               </div>
             ))
           )}
@@ -142,7 +147,7 @@ export function WarehouseInsightsPanel({ userId, businessId, products = [], enab
         <CardHeader className="pb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <CardTitle className="text-base">Tareas de almacén</CardTitle>
-            <CardDescription>Cola simple de putaway / picking / conteo.</CardDescription>
+            <CardDescription>Cola simple de guardado / preparación / conteo.</CardDescription>
           </div>
           {hasPermission('warehouse.move') && (
             <Button variant="outline" size="sm" onClick={handleQuickTask}>Crear tarea conteo</Button>
@@ -160,7 +165,7 @@ export function WarehouseInsightsPanel({ userId, businessId, products = [], enab
             tasks.map((t) => (
               <div key={t.id} className="flex flex-col gap-2 rounded-md border p-3 sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
-                  <div className="font-medium capitalize">{t.task_type} · {t.priority}</div>
+                  <div className="font-medium">{TASK_TYPE_LABEL[t.task_type] || t.task_type} · {PRIORITY_LABEL[t.priority] || t.priority}</div>
                   <div className="text-xs text-muted-foreground truncate">
                     {t.products?.name || 'Sin producto'}{t.notes ? ` — ${t.notes}` : ''}
                   </div>

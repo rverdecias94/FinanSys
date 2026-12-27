@@ -85,13 +85,19 @@ export function ReplacementMarginPanel({ onApplied }) {
   })
 
   const currentRateLive = Number(ratesQuery.data?.[quoteCode]?.units_per_base)
+  // El usuario escribe la tasa natural «1 <extranjera> = N <local>». Internamente se guarda
+  // units_per_base (cuánta moneda-quote por 1 base); con CUP de base hay que invertir (N es
+  // local por extranjera). naturalLive = esa misma tasa viva, pero en el sentido que lee el usuario.
+  const naturalLive = Number.isFinite(currentRateLive) && currentRateLive > 0
+    ? (defaultCode === 'CUP' ? Number((1 / currentRateLive).toFixed(2)) : currentRateLive)
+    : null
   const currentRate = useMemo(() => {
     if (canBatch && scenarioRate !== '') {
       const n = Number(scenarioRate)
-      if (Number.isFinite(n) && n > 0) return n
+      if (Number.isFinite(n) && n > 0) return defaultCode === 'CUP' ? 1 / n : n
     }
     return Number.isFinite(currentRateLive) && currentRateLive > 0 ? currentRateLive : null
-  }, [canBatch, scenarioRate, currentRateLive])
+  }, [canBatch, scenarioRate, currentRateLive, defaultCode])
 
   const rows = useMemo(() => {
     const products = productsQuery.data || []
@@ -201,7 +207,7 @@ export function ReplacementMarginPanel({ onApplied }) {
           <div className="grid gap-2 rounded-md border p-3 sm:max-w-sm">
             <Label htmlFor="fx-scenario" className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <Sparkles className="h-3.5 w-3.5" />
-              Escenario Élite: simular 1 {defaultCode === 'CUP' ? quoteCode : defaultCode} = ¿cuántos CUP?
+              Escenario Élite: simular 1 {defaultCode === 'CUP' ? quoteCode : defaultCode} = ¿cuántos {defaultCode === 'CUP' ? 'CUP' : quoteCode}?
             </Label>
             <Input
               id="fx-scenario"
@@ -210,7 +216,7 @@ export function ReplacementMarginPanel({ onApplied }) {
               min="0"
               step="any"
               
-              placeholder={String(currentRateLive || '')}
+              placeholder={String(naturalLive ?? '')}
               value={scenarioRate}
               onChange={(e) => setScenarioRate(e.target.value)}
             />

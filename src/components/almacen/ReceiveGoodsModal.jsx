@@ -545,7 +545,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                     <div className="grid grid-cols-2 gap-3">
                       {extras && (
                         <div className="grid gap-2">
-                          <Label htmlFor={`${l.key}-doc`}>Según documento</Label>
+                          <Label htmlFor={`${l.key}-doc`}>Según documento{unit ? ` (${unit})` : ''}</Label>
                           <Input
                             id={`${l.key}-doc`}
                             type="number"
