@@ -236,6 +236,14 @@
 - **BD:** `20270124_purchase_suggestions.sql` = `business_settings.purchase_cover_days` (7/15/30, default 15, solo titular) + RPC `get_purchase_suggestions()` (solo lectura; exige `warehouse.move` y plan efectivo `ultra`). Devuelve HECHOS; la cantidad la decide `src/utils/purchaseSuggestions.js` (puro, con tests). Sin la migración el panel no se muestra.
 - **Cuenta como salida:** ventas no `void` + `issue`/`quick_out` vigentes (salvo `DONATION`). No: reversos, ajustes, conteos, elaborados. **Ritmo:** últimos 30 días CON existencias, hasta 90 atrás, reconstruidas hacia atrás desde `products.stock` (hay productos con stock inicial sin movimiento: no sumar desde cero).
 - Con menos de 7 días con existencias o 3 días con salidas NO se recomienda cantidad («Decide tú la cantidad»). Costos por moneda, nunca sumados; el último costo se descarta si difiere >20× del promedio (las entradas no guardan moneda); WhatsApp va sin costos. Prueba con rollback: `supabase/tests/purchase_suggestions_prod_rollback.sql`.
+## 5.25 Clientes (Élite, 2026-12-26; migración `20270123_customer_history.sql` APLICADA en prod el 2026-12-26, versión 20261227023832 `customer_history`)
+- **Ventas → Clientes** (`/clientes`, `ClientesPage`): solo **titular con Élite** (`eliteOnly` en `navConfig`). La lista se arma al abrirla: no hay tabla de clientes ni triggers. Spec: `docs/superpowers/specs/2026-12-26-clientes-elite-design.md`.
+- **RPC de solo lectura** `get_customers()` y `get_customer_detail(p_key)`: `SECURITY DEFINER`, puerta `private.assert_customers_access` (titular + `get_effective_plan_id = 'ultra'`, si no `42501`), anon sin acceso. Sin la migración la página avisa «aún no está activo».
+- **Persona = teléfono** (`private.customer_phone_key`, espejo `phoneKey()` en `utils/phoneCu.js`; **no usar `localDigits` para comparar**, recorta). Sin teléfono válido, la persona es el contacto. Empleados nunca cuentan. Un teléfono con contacto inactivo y ninguno activo no aparece («Quitar de la lista»).
+- **Compra** = ingreso «Ventas» no anulado, un ticket o pedido aunque tenga varias monedas; excluye `mostrador_fx` y mensajería. Importes siempre por moneda.
+- **«Dejó de venir»** (`utils/customers.js`): más del doble de su ritmo (mediana entre visitas, mínimo 15 días) con 3+ visitas; 45 días con 1 o 2.
+- **Mostrador:** `components/mostrador/CustomerPicker.jsx` busca por nombre o teléfono y crea «Nuevo cliente» (en línea y `finanzas.create`; también en Negocio). El Cajero sigue sin elegir cliente.
+- **Privacidad:** la 3.8 promete que solo el titular ve los datos del comprador web, por eso el Administrador no entra. La clave `customers` está en `NEVER_PERSIST`. Texto ampliado de la 3.8 propuesto en la spec, **sin aplicar**.
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.

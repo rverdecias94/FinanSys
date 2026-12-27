@@ -31,9 +31,9 @@ import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import PosFailedSales from '@/components/mostrador/PosFailedSales'
 import { MostradorCajaNotice } from '@/components/config/ConfigReview'
 import { PendingWebOrdersNotice } from '@/components/tienda/PendingWebOrders'
+import CustomerPicker from '@/components/mostrador/CustomerPicker'
 import WeightDialog from '@/components/mostrador/WeightDialog'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
-import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
 import { getPosContext, uploadPaymentProof } from '@/services/store'
@@ -143,92 +143,11 @@ function Stepper({ quantity, max, onChange, ariaName }) {
   )
 }
 
-/* ── Cliente opcional (búsqueda en Contactos) ─────────────────────────── */
-
-function CustomerPicker({ businessId, customer, onChange }) {
-  const [term, setTerm] = useState('')
-  const [debounced, setDebounced] = useState('')
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(term.trim()), 250)
-    return () => clearTimeout(t)
-  }, [term])
-
-  const contactsQuery = useQuery({
-    queryKey: ['pos-contacts', businessId, debounced],
-    queryFn: () => listContacts({
-      userId: businessId, businessId, search: debounced, kind: 'cliente', pageSize: 6,
-    }),
-    enabled: Boolean(businessId && debounced),
-    staleTime: 30_000,
-  })
-  const results = contactsQuery.data?.data || []
-
-  if (customer) {
-    return (
-      <div className="flex min-h-10 items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-1.5">
-        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="truncate">{customer.name}</span>
-        </span>
-        <button
-          type="button"
-          onClick={() => onChange(null)}
-          aria-label="Quitar cliente"
-          className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-1.5">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input
-          id="pos-customer"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder="Buscar cliente…"
-          className="h-10 pl-9"
-          autoComplete="off"
-        />
-      </div>
-      {debounced && (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          {contactsQuery.isLoading ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">Buscando…</p>
-          ) : results.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">Sin resultados. Puedes dejarlo vacío.</p>
-          ) : (
-            <ul className="max-h-44 divide-y overflow-y-auto">
-              {results.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => { onChange({ id: c.id, name: c.name, phone: c.phone || '' }); setTerm(''); setDebounced('') }}
-                    className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60"
-                  >
-                    <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">{c.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /* ── Ticket ───────────────────────────────────────────────────────────── */
 
 function TicketPanel({
   lines, totals, onQty, onWeight, onClear, businessId,
-  customer, onCustomer, canPickCustomer, note, onNote,
+  customer, onCustomer, canPickCustomer, canCreateCustomer, note, onNote,
   onCheckout, inSheet = false,
 }) {
   const count = ticketItemCount(lines)
@@ -323,7 +242,7 @@ function TicketPanel({
           {canPickCustomer && (
             <div className="space-y-1.5">
               <Label htmlFor="pos-customer" className="text-xs font-medium text-muted-foreground">Cliente (opcional)</Label>
-              <CustomerPicker businessId={businessId} customer={customer} onChange={onCustomer} />
+              <CustomerPicker businessId={businessId} customer={customer} onChange={onCustomer} canCreate={canCreateCustomer} />
             </div>
           )}
 
@@ -1269,6 +1188,7 @@ export default function MostradorPage() {
     customer,
     onCustomer: setCustomer,
     canPickCustomer: isOwner || hasPermission('finanzas.view'),
+    canCreateCustomer: online && (isOwner || hasPermission('finanzas.create')),
     note,
     onNote: setNote,
     onCheckout: openCheckout,

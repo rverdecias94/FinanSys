@@ -53,6 +53,7 @@ const Tienda = lazyRetry(() => import('@/pages/Tienda'))
 const TiendaPedido = lazyRetry(() => import('@/pages/TiendaPedido'))
 const TiendaMisPedidos = lazyRetry(() => import('@/pages/TiendaPedido').then((m) => ({ default: m.TiendaMisPedidos })))
 const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
+const ClientesPage = lazyRetry(() => import('@/pages/ClientesPage'))
 const MostradorPage = lazyRetry(() => import('@/pages/MostradorPage'))
 const MostradorAjustesPage = lazyRetry(() => import('@/pages/MiTiendaPage').then((m) => ({ default: m.MostradorAjustesPage })))
 const MostradorVentasPage = lazyRetry(() => import('@/pages/MostradorVentasPage'))
@@ -158,6 +159,8 @@ export default function App() {
                     <Route path="/cuenta" element={<Navigate to="/cuenta/negocio" replace />} />
 
                     <Route path="/sitio-web" element={<MiTiendaPage />} />
+                    {/* Clientes: la página gatea a titular Élite; la base también lo exige. */}
+                    <Route path="/clientes" element={<ClientesPage />} />
                     <Route path="/mi-tienda" element={<LegacySitioWebRedirect />} />
                     <Route path="/mostrador" element={<ProtectedRoute requiredPermission="pos.use" />}>
                       <Route index element={<MostradorPage />} />
