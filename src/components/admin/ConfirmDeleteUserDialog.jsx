@@ -8,8 +8,15 @@ import { Label } from '@/components/ui/label'
 // Etiquetas legibles para los conteos del impacto (admin_preview_user_deletion).
 const COUNT_LABELS = {
   transactions: 'Movimientos',
+  recurring_transactions: 'Pagos recurrentes',
+  accounts: 'Cajas',
+  account_transfers: 'Transferencias entre cajas',
   products: 'Productos',
   movements: 'Movimientos',
+  warehouse_documents: 'Comprobantes de almacén',
+  warehouses: 'Almacenes',
+  catalog_orders: 'Pedidos web',
+  report_instances: 'Informes',
   inventory_areas: 'Áreas de inventario',
   inventory_items: 'Ítems de inventario',
   inventory_area_fields: 'Campos de inventario',
