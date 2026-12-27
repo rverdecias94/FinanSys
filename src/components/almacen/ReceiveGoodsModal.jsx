@@ -101,7 +101,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const [lines, setLines] = useState(() => [newLine()])
   const [result, setResult] = useState(null)
   const [created, setCreated] = useState([])
-  const { businessCurrencies } = useCurrency() || {}
+  const { businessCurrencies, formatCurrency } = useCurrency() || {}
   const currencyCodes = (businessCurrencies || []).map((c) => c.code).filter(Boolean)
   // Moneda propuesta para un producto nuevo: la que más usan los productos que ya tienes
   // (así no queda en USD un negocio que vende en CUP); si no hay, la principal del negocio.
@@ -452,6 +452,15 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                     >
                       {isNew ? 'Elegir uno que ya existe' : '¿No está en la lista? Crear producto nuevo'}
                     </button>
+                    {!isNew && p && typeof formatCurrency === 'function' && (
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        Actual: {p.is_for_sale === false
+                          ? 'uso interno'
+                          : `precio ${formatCurrency(p.unit_price, p.currency)}`}
+                        {' · '}costo prom. {Number(p.avg_cost) > 0 ? formatCurrency(p.avg_cost, p.currency) : '—'}
+                        {' · '}stock {p.stock} {stockUnitPlural(p.stock_unit)}
+                      </p>
+                    )}
 
                     {isNew && (
                       <div className="grid grid-cols-1 gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
