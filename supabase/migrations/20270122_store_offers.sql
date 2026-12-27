@@ -369,6 +369,198 @@ BEGIN
 END
 $patch$;
 
--- 6) PENDIENTE: get_store y submit_public_catalog_order. Se añade cuando
---    20270121_store_requires_elite.sql esté en `main` (las dos tocan las mismas funciones).
---    Hasta entonces ofertas y cupones se guardan, pero la tienda no los muestra ni los cobra.
+-- 6) get_store y submit_public_catalog_order: componer sobre la versión VIVA (ya con el candado).
+--    Se normaliza \r\n a \n para anclar sobre líneas enteras; cada parche se detiene si no encuentra
+--    su ancla (la función cambió). Idempotente: si ya está el parche, no hace nada.
+
+-- Compara {moneda: importe} del servidor con el del cliente (tolerancia 1 centavo).
+-- Un esperado nulo o mal formado = no comprobar (una página vieja funciona como antes).
+CREATE OR REPLACE FUNCTION private.store_totals_match(p_server jsonb, p_client jsonb)
+RETURNS boolean
+LANGUAGE sql
+IMMUTABLE
+SET search_path TO ''
+AS $function$
+  SELECT p_client IS NULL
+    OR jsonb_typeof(p_client) <> 'object'
+    OR NOT EXISTS (
+      SELECT 1
+      FROM (
+        SELECT k FROM jsonb_object_keys(COALESCE(p_server, '{}'::jsonb)) AS k
+        UNION
+        SELECT k FROM jsonb_object_keys(p_client) AS k
+      ) AS keys
+      WHERE abs(COALESCE((p_server ->> k)::numeric, 0) - COALESCE((p_client ->> k)::numeric, 0)) > 0.01
+    );
+$function$;
+REVOKE ALL ON FUNCTION private.store_totals_match(jsonb, jsonb) FROM PUBLIC, anon, authenticated;
+
+-- 6a) get_store: precio de oferta, precio normal tachado, fin de la oferta y banderas de la tienda.
+DO $get_store$
+DECLARE d text;
+BEGIN
+  d := replace(pg_get_functiondef('public.get_store(text)'::regprocedure), E'\r\n', E'\n');
+  IF position('offers_enabled' IN d) > 0 THEN RETURN; END IF;
+
+  IF position(E'''unit_price'',    COALESCE(p.unit_price, 0),' IN d) = 0 THEN
+    RAISE EXCEPTION 'get_store cambió: ancla de precio';
+  END IF;
+  d := replace(d,
+    E'''unit_price'',    COALESCE(p.unit_price, 0),',
+    E'''unit_price'',    COALESCE(off.offer_price, round(COALESCE(p.unit_price, 0), 2)),\n'
+    || E'          ''list_price'',    CASE WHEN off.offer_price IS NOT NULL THEN round(p.unit_price, 2) END,\n'
+    || E'          ''offer_ends_on'', off.ends_on,');
+
+  IF position(E') AS av\n' IN d) = 0 THEN RAISE EXCEPTION 'get_store cambió: ancla av'; END IF;
+  d := replace(d, E') AS av\n',
+    E') AS av\n'
+    || E'      LEFT JOIN LATERAL (\n'
+    || E'        SELECT so.offer_price, so.ends_on FROM public.store_offers AS so\n'
+    || E'        WHERE so.user_id = p.user_id AND so.product_id = p.id\n'
+    || E'          AND (now() AT TIME ZONE ''America/Havana'')::date BETWEEN so.starts_on AND so.ends_on\n'
+    || E'          AND so.offer_price < round(COALESCE(p.unit_price, 0), 2)\n'
+    || E'      ) AS off ON true\n');
+
+  IF position(E'  SELECT jsonb_build_object(\n' IN d) = 0 THEN RAISE EXCEPTION 'get_store cambió: ancla build'; END IF;
+  d := replace(d, E'  SELECT jsonb_build_object(\n',
+    E'  SELECT jsonb_build_object(\n'
+    || E'    ''offers_enabled'', true,\n'
+    || E'    ''accepts_coupons'', EXISTS (SELECT 1 FROM public.store_coupons AS c\n'
+    || E'      WHERE c.user_id = settings.user_id AND c.is_active = true\n'
+    || E'        AND c.ends_on >= (now() AT TIME ZONE ''America/Havana'')::date\n'
+    || E'        AND (c.max_uses IS NULL OR c.max_uses > (SELECT count(*) FROM public.catalog_orders AS co\n'
+    || E'          WHERE co.coupon_id = c.id AND co.status <> ''rejected''))),\n');
+
+  EXECUTE d;
+END
+$get_store$;
+
+-- 6b) submit_public_catalog_order: cupón y «lo que vio el comprador». Firma nueva (+2 args); se
+--     elimina la de 12 en la misma transacción y se vuelve a conceder a anon/authenticated.
+DO $submit$
+DECLARE
+  d text;
+  sig12 text := 'public.submit_public_catalog_order(text,text,text,text,jsonb,text,text,text,bigint,text,text,jsonb)';
+  sig14 text := 'public.submit_public_catalog_order(text,text,text,text,jsonb,text,text,text,bigint,text,text,jsonb,text,jsonb)';
+BEGIN
+  IF to_regprocedure(sig14) IS NOT NULL THEN RETURN; END IF;
+  d := replace(pg_get_functiondef(sig12::regprocedure), E'\r\n', E'\n');
+
+  -- Firma: dos parámetros nuevos al final.
+  IF position('p_payments jsonb DEFAULT NULL::jsonb)' IN d) = 0 THEN RAISE EXCEPTION 'submit cambió: firma'; END IF;
+  d := replace(d, 'p_payments jsonb DEFAULT NULL::jsonb)',
+    'p_payments jsonb DEFAULT NULL::jsonb, p_coupon_code text DEFAULT NULL::text, p_expected_totals jsonb DEFAULT NULL::jsonb)');
+
+  -- Variables.
+  IF position('v_proof_url text := NULL; v_payments jsonb := NULL; v_cart_cur text[]; v_pay record;' IN d) = 0 THEN
+    RAISE EXCEPTION 'submit cambió: declaraciones'; END IF;
+  d := replace(d, 'v_proof_url text := NULL; v_payments jsonb := NULL; v_cart_cur text[]; v_pay record;',
+    E'v_proof_url text := NULL; v_payments jsonb := NULL; v_cart_cur text[]; v_pay record;\n'
+    || '  v_cart jsonb; v_coupon_id bigint := NULL; v_ccode text := NULL; v_at timestamptz := now();');
+
+  -- Cupón: se bloquea su fila ANTES que los productos (orden de locks) y se corta si está agotado.
+  IF position(E'  FOR v_item IN\n' IN d) = 0 THEN RAISE EXCEPTION 'submit cambió: loop de reserva'; END IF;
+  d := replace(d, E'  FOR v_item IN\n',
+    E'  IF p_coupon_code IS NOT NULL AND btrim(p_coupon_code) <> '''' THEN\n'
+    || E'    v_ccode := upper(regexp_replace(p_coupon_code, ''\\s'', '''', ''g''));\n'
+    || E'    PERFORM 1 FROM public.store_coupons AS c\n'
+    || E'      WHERE c.user_id = v_business_id AND c.code = v_ccode FOR UPDATE;\n'
+    || E'    IF EXISTS (\n'
+    || E'      SELECT 1 FROM public.store_coupons AS c\n'
+    || E'      WHERE c.user_id = v_business_id AND c.code = v_ccode\n'
+    || E'        AND c.is_active = true AND c.ends_on >= (v_at AT TIME ZONE ''America/Havana'')::date\n'
+    || E'        AND c.max_uses IS NOT NULL\n'
+    || E'        AND c.max_uses <= (SELECT count(*) FROM public.catalog_orders AS co\n'
+    || E'                           WHERE co.coupon_id = c.id AND co.status <> ''rejected'')\n'
+    || E'    ) THEN\n'
+    || E'      RAISE EXCEPTION ''Este cupón ya se agotó. Si ya pagaste, escríbenos.'' USING ERRCODE = ''P0001'';\n'
+    || E'    END IF;\n'
+    || E'  END IF;\n\n'
+    || E'  FOR v_item IN\n');
+
+  -- Cálculo único en el servidor; el total del cliente es solo comprobación («lo que vio»).
+  IF position('  PERFORM pg_advisory_xact_lock(hashtext(''catalog_order_number:'' || v_business_id::text));' IN d) = 0 THEN
+    RAISE EXCEPTION 'submit cambió: advisory lock'; END IF;
+  d := replace(d, '  PERFORM pg_advisory_xact_lock(hashtext(''catalog_order_number:'' || v_business_id::text));',
+    E'  v_cart := private.price_store_cart(v_business_id, p_items, v_ccode, v_at);\n'
+    || E'  IF NOT private.store_totals_match(v_cart -> ''totals'', p_expected_totals) THEN\n'
+    || E'    -- Oferta o cupón que venció mientras pagaba: se respeta lo visto si cuadra «hace 2 horas».\n'
+    || E'    v_cart := private.price_store_cart(v_business_id, p_items, v_ccode, v_at - interval ''2 hours'');\n'
+    || E'    IF NOT private.store_totals_match(v_cart -> ''totals'', p_expected_totals) THEN\n'
+    || E'      RAISE EXCEPTION ''Los precios cambiaron mientras comprabas. Revisa el total.'' USING ERRCODE = ''P0001'';\n'
+    || E'    END IF;\n'
+    || E'  END IF;\n'
+    || E'  IF jsonb_typeof(v_cart -> ''coupon'') = ''object'' THEN\n'
+    || E'    v_coupon_id := (v_cart -> ''coupon'' ->> ''id'')::bigint;\n'
+    || E'  ELSE\n'
+    || E'    v_ccode := NULL;\n'
+    || E'  END IF;\n\n'
+    || '  PERFORM pg_advisory_xact_lock(hashtext(''catalog_order_number:'' || v_business_id::text));');
+
+  -- Guardar el cupón en el pedido.
+  IF position('    payment_method, payment_proof_url, payments)' IN d) = 0 THEN RAISE EXCEPTION 'submit cambió: columnas pedido'; END IF;
+  d := replace(d, '    payment_method, payment_proof_url, payments)',
+    '    payment_method, payment_proof_url, payments, coupon_id, coupon_code)');
+  IF position('    v_payment_method, v_proof_url, v_payments)' IN d) = 0 THEN RAISE EXCEPTION 'submit cambió: valores pedido'; END IF;
+  d := replace(d, '    v_payment_method, v_proof_url, v_payments)',
+    '    v_payment_method, v_proof_url, v_payments, v_coupon_id, v_ccode)');
+
+  -- Líneas del pedido desde el cálculo del servidor (precio de oferta, precio normal y descuento).
+  IF position(
+    E'  INSERT INTO public.catalog_order_items (\n'
+    || E'    order_id, product_id, product_name, category,\n'
+    || E'    quantity, unit_price, currency, stock_unit\n'
+    || E'  )\n'
+    || E'  SELECT\n'
+    || E'    v_order_id, p.id, p.name, p.category,\n'
+    || E'    (i.value ->> ''quantity'')::numeric,\n'
+    || E'    COALESCE(p.unit_price, 0),\n'
+    || E'    COALESCE(p.currency, ''USD''),\n'
+    || E'    COALESCE(p.stock_unit, ''unit'')\n'
+    || E'  FROM jsonb_array_elements(p_items) AS i(value)\n'
+    || E'  JOIN public.products AS p\n'
+    || E'    ON p.id = (i.value ->> ''product_id'')::bigint\n'
+    || E'   AND p.user_id = v_business_id\n'
+    || E'   AND p.is_for_sale = true\n'
+    || E'   AND p.sale_channel IN (''all'',''store'');'
+    IN d) = 0 THEN RAISE EXCEPTION 'submit cambió: insert de líneas'; END IF;
+  d := replace(d,
+    E'  INSERT INTO public.catalog_order_items (\n'
+    || E'    order_id, product_id, product_name, category,\n'
+    || E'    quantity, unit_price, currency, stock_unit\n'
+    || E'  )\n'
+    || E'  SELECT\n'
+    || E'    v_order_id, p.id, p.name, p.category,\n'
+    || E'    (i.value ->> ''quantity'')::numeric,\n'
+    || E'    COALESCE(p.unit_price, 0),\n'
+    || E'    COALESCE(p.currency, ''USD''),\n'
+    || E'    COALESCE(p.stock_unit, ''unit'')\n'
+    || E'  FROM jsonb_array_elements(p_items) AS i(value)\n'
+    || E'  JOIN public.products AS p\n'
+    || E'    ON p.id = (i.value ->> ''product_id'')::bigint\n'
+    || E'   AND p.user_id = v_business_id\n'
+    || E'   AND p.is_for_sale = true\n'
+    || E'   AND p.sale_channel IN (''all'',''store'');',
+    E'  INSERT INTO public.catalog_order_items (\n'
+    || E'    order_id, product_id, product_name, category,\n'
+    || E'    quantity, unit_price, currency, stock_unit, list_price, discount\n'
+    || E'  )\n'
+    || E'  SELECT\n'
+    || E'    v_order_id, p.id, p.name, p.category,\n'
+    || E'    (l.value ->> ''quantity'')::numeric,\n'
+    || E'    (l.value ->> ''unit_price'')::numeric,\n'
+    || E'    (l.value ->> ''currency''),\n'
+    || E'    COALESCE(p.stock_unit, ''unit''),\n'
+    || E'    (l.value ->> ''list_price'')::numeric,\n'
+    || E'    COALESCE((l.value ->> ''discount'')::numeric, 0)\n'
+    || E'  FROM jsonb_array_elements(v_cart -> ''lines'') AS l(value)\n'
+    || E'  JOIN public.products AS p\n'
+    || E'    ON p.id = (l.value ->> ''product_id'')::bigint\n'
+    || E'   AND p.user_id = v_business_id;');
+
+  EXECUTE d;
+  EXECUTE 'DROP FUNCTION ' || sig12;
+  EXECUTE 'REVOKE ALL ON FUNCTION ' || sig14 || ' FROM PUBLIC';
+  EXECUTE 'GRANT EXECUTE ON FUNCTION ' || sig14 || ' TO anon, authenticated';
+END
+$submit$;

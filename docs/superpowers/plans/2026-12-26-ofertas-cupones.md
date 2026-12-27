@@ -57,11 +57,11 @@ muestra. El descuento del cupón vive por línea en `catalog_order_items.discoun
 ### 6. Pedido del panel, seguimiento y estadísticas
 - [x] Línea del cupón y precio normal tachado; importes netos en estadísticas y Excel.
 
-### 7. BLOQUEADA hasta que `20270121` esté en `main`
-- [ ] `get_store`: `unit_price` rebajado, `list_price`, `offer_ends_on`, `accepts_coupons`, `offers_enabled`.
-- [ ] `submit_public_catalog_order`: `p_coupon_code`, `p_expected_totals`; bloqueo del cupón; margen de 2 horas; quitar la
-  firma de 12 argumentos en la misma transacción; conservar `private.store_plan_active`.
-- [ ] Prueba completa, carrera con dos conexiones, y `store_requires_elite_prod_rollback.sql` como regresión.
+### 7. Servidor (compuesta sobre `20270121`, ya en `main`)
+- [x] `get_store`: `unit_price` rebajado, `list_price`, `offer_ends_on`, `accepts_coupons`, `offers_enabled` (parche in-place por `pg_get_functiondef`).
+- [x] `submit_public_catalog_order`: `p_coupon_code`, `p_expected_totals`; bloqueo del cupón `FOR UPDATE`; margen de 2 horas (`store_totals_match`); se quita la
+  firma de 12 argumentos en la misma transacción y se re-concede a anon/authenticated; conserva `private.store_plan_active`.
+- [x] Prueba completa en BD local, carrera con dos conexiones (último uso protegido) y regresión del candado. **Migración PENDIENTE de aplicar en prod (OK de Roberto).**
 
 ### 8. Cierre
 - [x] Suite completa, lint, build, revisión a 360, 375, 414 y escritorio en claro y oscuro; `CLAUDE.md` §5.21.

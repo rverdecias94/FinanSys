@@ -12,7 +12,7 @@ DECLARE
   v_biz uuid; v_slug text; v_today date := (now() AT TIME ZONE 'America/Havana')::date;
   v_a bigint; v_b bigint; v_c bigint; v_kg bigint; v_items jsonb; v_r jsonb; v_q jsonb;
   v_pct bigint; v_fix bigint; v_order uuid; v_res jsonb; v_tx record; v_n numeric; v_stock numeric;
-  v_other uuid := gen_random_uuid(); v_state text;
+  v_other uuid := gen_random_uuid(); v_state text; v_gp jsonb; v_pct2 bigint; v_stock2 numeric;
 BEGIN
   SELECT s.user_id, s.catalog_slug INTO v_biz, v_slug
   FROM public.business_settings AS s
@@ -198,6 +198,78 @@ BEGIN
   FROM jsonb_array_elements(public.get_store_orders_for_stats(now() - interval '1 minute')) AS o(value),
        jsonb_array_elements(o.value -> 'items') AS i(value);
   IF v_n <> 181.41 THEN RAISE EXCEPTION 'FALLO: estadísticas %', v_n; END IF;
+
+  -- ── get_store: oferta visible, precio normal tachado, fin de la oferta y banderas ──
+  -- Oferta nueva en v_a y un cupón dedicado y fresco (TVERANO10 ya se agotó arriba).
+  SET LOCAL ROLE authenticated;
+  INSERT INTO public.store_offers (user_id, product_id, offer_price, currency, starts_on, ends_on)
+    VALUES (v_biz, v_a, 800, 'CUP', v_today, v_today + 2);
+  INSERT INTO public.store_coupons (user_id, code, kind, value, ends_on, max_uses)
+    VALUES (v_biz, 'TSUBMIT', 'percent', 10, v_today + 2, 1) RETURNING id INTO v_pct2;
+  RESET ROLE;
+  SET LOCAL ROLE anon;
+  v_q := public.get_store(v_slug);
+  RESET ROLE;
+  IF (v_q ->> 'offers_enabled')::boolean IS NOT TRUE OR (v_q ->> 'accepts_coupons')::boolean IS NOT TRUE THEN
+    RAISE EXCEPTION 'FALLO: get_store banderas off=% acc=%', v_q ->> 'offers_enabled', v_q ->> 'accepts_coupons';
+  END IF;
+  SELECT value INTO v_gp FROM jsonb_array_elements(v_q -> 'products') AS pr(value) WHERE (value ->> 'id')::bigint = v_a;
+  IF (v_gp ->> 'unit_price')::numeric <> 800 OR (v_gp ->> 'list_price')::numeric <> 1000
+     OR (v_gp ->> 'offer_ends_on') <> (v_today + 2)::text THEN RAISE EXCEPTION 'FALLO: get_store oferta %', v_gp; END IF;
+  -- Producto sin oferta: sin list_price ni offer_ends_on.
+  SELECT value INTO v_gp FROM jsonb_array_elements(v_q -> 'products') AS pr(value) WHERE (value ->> 'id')::bigint = v_b;
+  IF v_gp ->> 'list_price' IS NOT NULL OR v_gp ->> 'offer_ends_on' IS NOT NULL
+     OR (v_gp ->> 'unit_price')::numeric <> 900 THEN RAISE EXCEPTION 'FALLO: get_store producto normal %', v_gp; END IF;
+
+  -- ── submit_public_catalog_order con cupón: guarda neto, list_price y el código ──
+  -- La tienda envía el total que mostró (con cupón): CUP 2420, USD 12.70.
+  SET LOCAL ROLE anon;
+  v_res := public.submit_public_catalog_order(
+    v_slug, 'Comprador', '55555556', NULL, v_items, 'tienda', 'pickup', NULL, NULL, NULL, NULL, NULL,
+    'tsubmit', '{"CUP": 2420, "USD": 12.70}'::jsonb);
+  RESET ROLE;
+  v_order := (v_res ->> 'order_id')::uuid;
+  SELECT coupon_code, coupon_id INTO v_state, v_n FROM public.catalog_orders WHERE id = v_order;
+  IF v_state <> 'TSUBMIT' OR v_n <> v_pct2 THEN RAISE EXCEPTION 'FALLO: submit no guardó el cupón %', v_state; END IF;
+  SELECT SUM(discount) INTO v_n FROM public.catalog_order_items WHERE order_id = v_order;
+  IF v_n <> 181.41 THEN RAISE EXCEPTION 'FALLO: submit no repartió el descuento (%)', v_n; END IF;
+  IF (SELECT list_price FROM public.catalog_order_items WHERE order_id = v_order AND product_id = v_a) <> 1000
+     OR (SELECT unit_price FROM public.catalog_order_items WHERE order_id = v_order AND product_id = v_a) <> 800
+     THEN RAISE EXCEPTION 'FALLO: submit no guardó la oferta en la línea'; END IF;
+  -- El pedido pendiente agota el cupón de 1 uso.
+  IF private.price_store_cart(v_biz, v_items, 'TSUBMIT', now()) ->> 'coupon_error' IS DISTINCT FROM 'Este cupón ya se agotó.'
+    THEN RAISE EXCEPTION 'FALLO: el pedido enviado no ocupa el uso'; END IF;
+
+  -- ── Total falso: no se crea el pedido ──
+  SET LOCAL ROLE anon;
+  BEGIN
+    PERFORM public.submit_public_catalog_order(
+      v_slug, 'Tramposo', '55555557', NULL, jsonb_build_array(v_items -> 1), 'tienda', 'pickup', NULL, NULL, NULL, NULL, NULL,
+      NULL, '{"CUP": 1}'::jsonb);
+    v_state := 'permitido';
+  EXCEPTION WHEN raise_exception THEN v_state := 'negado'; END;
+  RESET ROLE;
+  IF v_state <> 'negado' THEN RAISE EXCEPTION 'FALLO: aceptó un total falso'; END IF;
+
+  -- ── Sin cupón ni total enviado (página vieja): funciona como antes ──
+  SET LOCAL ROLE anon;
+  v_res := public.submit_public_catalog_order(
+    v_slug, 'Vieja', '55555558', NULL, jsonb_build_array(v_items -> 1), 'tienda');
+  RESET ROLE;
+  SELECT discount, list_price INTO v_n, v_stock2 FROM public.catalog_order_items WHERE order_id = (v_res ->> 'order_id')::uuid;
+  IF v_n <> 0 OR v_stock2 IS NOT NULL THEN RAISE EXCEPTION 'FALLO: pedido sin cupón trae descuento'; END IF;
+
+  -- ── Cupón agotado al enviar: no se crea el pedido ──
+  SET LOCAL ROLE anon;
+  BEGIN
+    PERFORM public.submit_public_catalog_order(
+      v_slug, 'Tarde', '55555559', NULL, v_items, 'tienda', 'pickup', NULL, NULL, NULL, NULL, NULL,
+      'TSUBMIT', NULL);
+    v_state := 'permitido';
+  EXCEPTION WHEN raise_exception THEN v_state := 'negado'; END;
+  RESET ROLE;
+  IF v_state <> 'negado' THEN RAISE EXCEPTION 'FALLO: creó pedido con cupón agotado'; END IF;
+
 
   -- ── Al bajar de plan: nada se borra, pero no se crea ni se consulta ──
   UPDATE public.subscriptions SET plan_id = 'premium' WHERE user_id = v_biz;
