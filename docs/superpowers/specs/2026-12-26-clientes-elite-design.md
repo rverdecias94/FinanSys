@@ -1,6 +1,6 @@
 # Clientes (plan Élite): diseño
 
-**Estado: propuesta, pendiente de la aprobación de Roberto (2026-12-26).** No hay código ni migración todavía.
+**Estado: aprobado por Roberto (2026-12-26), con el enfoque 1.**
 
 ## Para qué
 Negocio sirve para llevar el negocio; Élite, para vender más y dirigirlo sin estar presente. «Clientes» responde
@@ -26,7 +26,7 @@ tres preguntas del titular: quién me compra más, quién dejó de venir y qué 
    y un contacto borrado podría reaparecer.
 3. **A mano:** botón «Guardar cliente» en cada pedido. Es lo más simple, pero no se llena solo, que es lo que se pidió.
 
-**Elección: pendiente.** El resto del documento describe el enfoque 1.
+**Elección de Roberto: enfoque 1.** El resto del documento describe el enfoque 1.
 
 ## Qué ve el titular
 Menú **Ventas → Clientes** (`/clientes`), solo titular con Élite.

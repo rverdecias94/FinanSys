@@ -64,7 +64,7 @@ export function ContactModal({ open, onOpenChange, contact, onSubmit, submitting
 
   const websiteHref = safeWebsiteHref(form.website)
   const moreOpen = showMore || readOnly
-  const title = readOnly ? 'Contacto' : contact ? 'Editar contacto' : 'Nuevo contacto'
+  const title = readOnly ? 'Contacto' : contact?.id ? 'Editar contacto' : 'Nuevo contacto'
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

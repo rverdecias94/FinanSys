@@ -139,6 +139,15 @@ describe('grupo de una sola ruta', () => {
     expect(visibleGroupItems(group('tienda'), elite).map((i) => i.to)).toEqual(['/sitio-web', '/mostrador', '/estadisticas'])
   })
 
+  it('«Clientes» solo lo ve el titular con plan Élite', () => {
+    const paths = (ctx) => visibleGroupItems(group('tienda'), ctx).map((i) => i.to)
+    expect(paths({ isOwner: true, hasPermission: () => true, isElite: true }))
+      .toEqual(['/sitio-web', '/mostrador', '/clientes', '/estadisticas'])
+    expect(paths({ isOwner: false, hasPermission: () => true, isElite: true })).not.toContain('/clientes')
+    expect(paths({ isOwner: true, hasPermission: () => true, isNegocio: true })).not.toContain('/clientes')
+    expect(paths({ isOwner: true, permissionsLoading: true })).not.toContain('/clientes')
+  })
+
   it('Dinero tiene varias rutas, pero con permisos parciales puede quedar en una sola', () => {
     expect(isSingleRouteGroup(group('dinero'), editorCtx)).toBe(false)
     expect(isSingleRouteGroup(group('cuenta'), {

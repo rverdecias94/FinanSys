@@ -216,6 +216,15 @@
 - UI: `/tienda/:slug/pedido/:token` (`pages/TiendaPedido.jsx`, refresca cada 45 s mientras está `pending`) y `/tienda/:slug/mis-pedidos` (`TiendaMisPedidos`). «Mis pedidos» = `localStorage` `gestia:my-orders:<slug>` (máx. 20, `utils/myOrders.js`). En `Tienda.jsx`: «Ver mi pedido» / «Copiar enlace» tras enviar, el enlace va en el WhatsApp al negocio y el encabezado muestra «Mis pedidos» si hay guardados. Panel: «Copiar enlace de seguimiento» y el WhatsApp al cliente lleva el enlace (`listStoreOrders` lee `tracking_token` y degrada si la columna falta).
 - Estados visibles: solo los de la base (`pending` → «Recibido», `accepted`, `rejected`). Sin «en camino/entregado» ni avisos automáticos. Privacidad §3.8 describe el enlace (no se subió la versión legal).
 
+## 5.21 Clientes (Élite, 2026-12-26; migración `20270123_customer_history.sql` PENDIENTE de aplicar)
+- **Ventas → Clientes** (`/clientes`, `ClientesPage`): solo **titular con Élite** (`eliteOnly` en `navConfig`). La lista se arma al abrirla: no hay tabla de clientes ni triggers. Spec: `docs/superpowers/specs/2026-12-26-clientes-elite-design.md`.
+- **RPC de solo lectura** `get_customers()` y `get_customer_detail(p_key)`: `SECURITY DEFINER`, puerta `private.assert_customers_access` (titular + `get_effective_plan_id = 'ultra'`, si no `42501`), anon sin acceso. Sin la migración la página avisa «aún no está activo».
+- **Persona = teléfono** (`private.customer_phone_key`, espejo `phoneKey()` en `utils/phoneCu.js`; **no usar `localDigits` para comparar**, recorta). Sin teléfono válido, la persona es el contacto. Empleados nunca cuentan. Un teléfono con contacto inactivo y ninguno activo no aparece («Quitar de la lista»).
+- **Compra** = ingreso «Ventas» no anulado, un ticket o pedido aunque tenga varias monedas; excluye `mostrador_fx` y mensajería. Importes siempre por moneda.
+- **«Dejó de venir»** (`utils/customers.js`): más del doble de su ritmo (mediana entre visitas, mínimo 15 días) con 3+ visitas; 45 días con 1 o 2.
+- **Mostrador:** `components/mostrador/CustomerPicker.jsx` busca por nombre o teléfono y crea «Nuevo cliente» (en línea y `finanzas.create`; también en Negocio). El Cajero sigue sin elegir cliente.
+- **Privacidad:** la 3.8 promete que solo el titular ve los datos del comprador web, por eso el Administrador no entra. La clave `customers` está en `NEVER_PERSIST`. Texto ampliado de la 3.8 propuesto en la spec, **sin aplicar**.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
