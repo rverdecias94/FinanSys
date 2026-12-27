@@ -38,6 +38,7 @@ import {
 import OrderDeliveryLine from '@/components/tienda/OrderDeliveryLine'
 import OrderPaymentProof from '@/components/tienda/OrderPaymentProof'
 import OrderCourierPanel from '@/components/tienda/OrderCourierPanel'
+import { PendingWebOrdersNotice, usePendingWebOrders } from '@/components/tienda/PendingWebOrders'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
 import { useNotifications } from '@/context/NotificationsContext'
@@ -122,6 +123,34 @@ function NegocioStoreNotice() {
       <Button variant="outline" className="min-h-11 shrink-0" asChild>
         <a href="/cuenta/plan">Ver planes</a>
       </Button>
+    </div>
+  )
+}
+
+/** Tienda cerrada por plan con pedidos sin resolver: solo la lista de pedidos y por qué está así. */
+function ClosedStoreOrders({ businessId, slug }) {
+  return (
+    <div className="space-y-6 animate-in fade-in duration-500">
+      <h1 className="flex items-center gap-3 text-2xl font-bold tracking-tight sm:text-3xl">
+        <div className="rounded-lg bg-primary/10 p-2">
+          <Store className="h-8 w-8 text-primary" aria-hidden="true" />
+        </div>
+        Pedidos web pendientes
+      </h1>
+      <div role="note" className="flex min-w-0 flex-col gap-3 rounded-lg border bg-muted/40 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-start gap-3">
+          <Crown className="mt-0.5 h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+          <p className="min-w-0 text-sm text-foreground/80">
+            Tu tienda web está cerrada al público porque viene con el plan <strong>Élite</strong>. Aquí puedes
+            aceptar o rechazar los pedidos que ya habías recibido. Tu configuración sigue guardada: si vuelves
+            a Élite, la tienda reaparece tal como estaba.
+          </p>
+        </div>
+        <Button variant="outline" className="min-h-11 shrink-0" asChild>
+          <a href="/cuenta/plan">Ver planes</a>
+        </Button>
+      </div>
+      <StoreOrders businessId={businessId} slug={slug} />
     </div>
   )
 }
@@ -929,6 +958,7 @@ export function StoreWorkspace({ businessId, settings, storeUrl, onSaved, limite
 
   return (
     <Tabs value={activeTab} onValueChange={changeTab} className="space-y-5">
+      {limited && <PendingWebOrdersNotice />}
       {limited && <NegocioStoreNotice />}
       <TabsList className="h-auto w-full flex-wrap sm:w-auto">
         {setupPending && (
@@ -999,10 +1029,16 @@ export default function MiTiendaPage() {
   const isNegocio = subscription?.plan_id === 'premium'
   const canOpen = isElite || isNegocio
 
+  // Sin Élite la tienda está cerrada, pero lo que quedó pendiente se resuelve aquí. Una vez
+  // abierta, la lista se queda en pantalla aunque se resuelva el último pedido.
+  const pendingQuery = usePendingWebOrders()
+  const [showPending, setShowPending] = useState(false)
+  if (!showPending && pendingQuery.data > 0) setShowPending(true)
+
   const settingsQuery = useQuery({
     queryKey: settingsKey,
     queryFn: () => getStoreSettings(businessId),
-    enabled: Boolean(businessId && canOpen),
+    enabled: Boolean(businessId && (canOpen || showPending)),
   })
 
   const handleSettingsSaved = useCallback((data) => {
@@ -1013,6 +1049,17 @@ export default function MiTiendaPage() {
     return (
       <div className="flex h-64 items-center justify-center text-center px-4">
         <p className="text-muted-foreground">Solo el propietario puede gestionar la tienda.</p>
+      </div>
+    )
+  }
+
+  if (!isElite && showPending) {
+    return <ClosedStoreOrders businessId={businessId} slug={settingsQuery.data?.catalog_slug || null} />
+  }
+  if (!isElite && pendingQuery.isLoading) {
+    return (
+      <div className="flex h-40 items-center justify-center" role="status" aria-label="Cargando">
+        <Loader2 className="h-7 w-7 animate-spin text-muted-foreground" aria-hidden="true" />
       </div>
     )
   }

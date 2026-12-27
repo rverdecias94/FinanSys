@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { afterEach } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { useSubscription } from '@/context/SubscriptionContext'
@@ -162,5 +162,52 @@ describe('PlansPanel', () => {
     expect(positions.every((p) => p >= 0)).toBe(true)
     expect(positions[0]).toBeLessThan(positions[1])
     expect(positions[1]).toBeLessThan(positions[2])
+  })
+
+  const renderWithLimits = async (limits) => {
+    useBusiness.mockReturnValue({ isOwner: true })
+    useSubscription.mockReturnValue({
+      subscription: { plan_id: 'free' },
+      loading: false,
+      requestPremium: vi.fn(),
+      cancelPendingPremiumRequest: vi.fn(),
+      pendingPlanRequest: null,
+      PLAN_LIMITS: limits,
+      pricing: {},
+    })
+    const { PlansPanel } = await import('./PlansPanel')
+    renderPanel(<PlansPanel />)
+    const elite = screen.getByText('Todo lo de Negocio, y además…').parentElement
+    return within(elite).getAllByRole('listitem').map((li) => li.textContent)
+  }
+
+  it('Élite: primero lo exclusivo, luego ampliaciones, sin repetir lo de Negocio', async () => {
+    const items = await renderWithLimits(baseLimits)
+    expect(items[0]).toMatch(/^Sitio Web/)
+    expect(items[1]).toMatch(/reposición/)
+    expect(items.slice(2)).toEqual([
+      'Movimientos de caja sin límite mensual',
+      'Productos de Almacén sin límite',
+      'Áreas de Inventario sin límite',
+      'Hasta 10 usuarios con acceso',
+      '100 fotos de facturas digitalizadas al mes',
+      '50 consultas al asistente del negocio al mes',
+      'Proyección de caja a 30, 60 y 90 días',
+    ])
+    // Lo que ya trae Negocio aparece una sola vez en toda la pantalla (en su tarjeta).
+    for (const text of [/Todas las monedas/, /Reportes avanzados/, /^Mostrador: punto de venta/]) {
+      expect(screen.getAllByText(text)).toHaveLength(1)
+    }
+  })
+
+  it('Élite: los topes salen de PLAN_LIMITS, no están fijos en el texto', async () => {
+    const items = await renderWithLimits({
+      ...baseLimits,
+      ultra: { ...baseLimits.ultra, products: 900, areas: Infinity, partners: 12, ai_doc_pages: 80 },
+    })
+    expect(items).toContain('Hasta 900 productos en Almacén')
+    expect(items).toContain('Áreas de Inventario sin límite')
+    expect(items).toContain('Hasta 12 usuarios con acceso')
+    expect(items).toContain('80 fotos de facturas digitalizadas al mes')
   })
 })

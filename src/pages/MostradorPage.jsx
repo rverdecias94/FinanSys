@@ -30,6 +30,7 @@ import { isPaidPlanId } from '@/lib/plans'
 import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import PosFailedSales from '@/components/mostrador/PosFailedSales'
 import { MostradorCajaNotice } from '@/components/config/ConfigReview'
+import { PendingWebOrdersNotice } from '@/components/tienda/PendingWebOrders'
 import WeightDialog from '@/components/mostrador/WeightDialog'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
 import { listContacts } from '@/services/contacts'
@@ -1316,6 +1317,7 @@ export default function MostradorPage() {
       <PosOfflineBanner online={online} queued={queuedSales} />
       <PosFailedSales online={online} />
       {canUsePos && online && <MostradorCajaNotice accounts={accounts} />}
+      {canUsePos && online && <PendingWebOrdersNotice />}
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Catálogo */}
