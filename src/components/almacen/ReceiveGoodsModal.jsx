@@ -85,7 +85,7 @@ function DifferenceHint({ documented, received }) {
  * comprobante REC-… (+ Informe de Recepción en PDF). Varios productos por
  * comprobante. Para un ajuste veloz sin papeleo existe «Movimiento rápido».
  */
-export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess, initialProductId = null }) {
+export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess, initialProductId = null, initialProductIds = null, initialPartner = '' }) {
   const { session } = useSession()
   const { businessId } = useBusiness()
   const { ensureTodayFx } = useFxGate()
@@ -130,18 +130,21 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
   useEffect(() => {
     if (!open) return
-    setHeader(emptyHeader)
+    setHeader({ ...emptyHeader, partner_name: initialPartner || '' })
     setTried(false)
     setShowMore(false)
-    const first = initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()
-    setLines([first])
+    // «Recibir ahora» trae un producto; «Qué comprar» trae varios. Cantidad y costo siempre en blanco:
+    // se escribe lo que de verdad llegó.
+    const ids = initialProductIds?.length ? initialProductIds : (initialProductId ? [initialProductId] : [])
+    const initial = ids.length ? ids.map((id) => ({ ...newLine(), product_id: String(id) })) : [newLine()]
+    setLines(initial)
     setResult(null)
     setCreated([])
     let alive = true
     supportsReceiptReportFields().then((ok) => { if (alive) setExtras(ok) })
     supportsPurchaseUnits().then((ok) => { if (alive) setPurchaseUnits(ok) })
-    // Producto preseleccionado («Recibir ahora»): recuerda su presentación habitual.
-    if (initialProductId) prefillPresentation(first.key, initialProductId)
+    // Productos preseleccionados: recuerda su presentación habitual.
+    initial.forEach((l) => { if (l.product_id) prefillPresentation(l.key, l.product_id) })
     return () => { alive = false }
   // Solo al abrir: no reiniciar lo que la persona ya escribió si cambia la lista de productos.
   // eslint-disable-next-line react-hooks/exhaustive-deps
