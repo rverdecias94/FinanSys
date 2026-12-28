@@ -56,3 +56,5 @@ supabase/.temp/
 .impeccable/
 PRODUCT.md
 PR2-aviso-incompleto-borrador.patch
+# Estado local del plugin superpowers (tokens/puertos de sesión, no versionar)
+.superpowers/
