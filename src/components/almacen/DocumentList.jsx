@@ -34,12 +34,34 @@ const STATUS_VARIANT = {
   reversed: 'destructive'
 }
 
+// Textos de confirmación por acción, en lenguaje claro para usuarios no técnicos.
+const OP_CONFIRM = {
+  reverse: {
+    title: '¿Reversar este comprobante?',
+    confirmText: 'Sí, reversar',
+    tone: 'destructive',
+    describe: (d) => `Reversar ${d.doc_number} (${docTypeLabel(d.doc_type)}) deshace su movimiento de stock: las existencias y el costo promedio vuelven a como estaban antes y se crea un comprobante REV- que deja constancia. Esta acción no se puede editar ni deshacer.`,
+  },
+  post: {
+    title: '¿Postear este comprobante?',
+    confirmText: 'Sí, postear',
+    tone: 'default',
+    describe: (d) => `Postear ${d.doc_number} (${docTypeLabel(d.doc_type)}) aplica el comprobante al inventario: las existencias y el costo promedio cambian según sus líneas. Después solo se puede deshacer con «Reversar».`,
+  },
+  approve: {
+    title: '¿Aprobar este comprobante?',
+    confirmText: 'Sí, aprobar',
+    tone: 'default',
+    describe: (d) => `Aprobar ${d.doc_number} (${docTypeLabel(d.doc_type)}) confirma el ajuste y lo aplica al inventario: cambian las existencias. Después solo se puede deshacer con «Reversar».`,
+  },
+}
+
 export function DocumentList({ userId, businessId, enabled = true, onRefresh }) {
   const [status, setStatus] = useState('all')
   const [docType, setDocType] = useState('all')
   const [detail, setDetail] = useState(null)
   const [busyId, setBusyId] = useState(null)
-  const [confirmReverse, setConfirmReverse] = useState(null)
+  const [confirmOp, setConfirmOp] = useState(null) // { doc, action }
   const { hasPermission, isOwner } = usePermissions()
   const queryClient = useQueryClient()
 
@@ -78,11 +100,10 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
     }
   }
 
-  const confirmReverseNow = async () => {
-    const doc = confirmReverse
-    if (!doc) return
-    await runAction(doc.id, 'reverse')
-    setConfirmReverse(null)
+  const confirmOpNow = async () => {
+    if (!confirmOp) return
+    await runAction(confirmOp.doc.id, confirmOp.action)
+    setConfirmOp(null)
   }
 
   const downloadIr = async (id) => {
@@ -135,7 +156,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
             variant="outline"
             size="sm"
             disabled={busyId === d.id}
-            onClick={() => setConfirmReverse(d)}
+            onClick={() => setConfirmOp({ doc: d, action: 'reverse' })}
             className="gap-1"
           >
             <RotateCcw className="h-3.5 w-3.5" />
@@ -146,7 +167,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
           <Button
             size="sm"
             disabled={busyId === d.id}
-            onClick={() => runAction(d.id, 'approve')}
+            onClick={() => setConfirmOp({ doc: d, action: 'approve' })}
             className="gap-1"
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -154,7 +175,7 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
           </Button>
         )}
         {hasPermission('warehouse.move') && d.status === 'draft' && (
-          <Button size="sm" disabled={busyId === d.id} onClick={() => runAction(d.id, 'post')}>
+          <Button size="sm" disabled={busyId === d.id} onClick={() => setConfirmOp({ doc: d, action: 'post' })}>
             Postear
           </Button>
         )}
@@ -257,17 +278,15 @@ export function DocumentList({ userId, businessId, enabled = true, onRefresh }) 
       </Dialog>
 
       <ConfirmDialog
-        open={!!confirmReverse}
-        onOpenChange={(o) => { if (!o) setConfirmReverse(null) }}
-        title="¿Reversar este comprobante?"
-        description={confirmReverse
-          ? `Reversar ${confirmReverse.doc_number} (${docTypeLabel(confirmReverse.doc_type)}) deshace su movimiento de stock: las existencias y el costo promedio vuelven a como estaban antes y se crea un comprobante REV- que deja constancia. Esta acción no se puede editar ni deshacer.`
-          : ''}
-        confirmText="Sí, reversar"
+        open={!!confirmOp}
+        onOpenChange={(o) => { if (!o) setConfirmOp(null) }}
+        title={confirmOp ? OP_CONFIRM[confirmOp.action]?.title : ''}
+        description={confirmOp ? OP_CONFIRM[confirmOp.action]?.describe(confirmOp.doc) : ''}
+        confirmText={confirmOp ? OP_CONFIRM[confirmOp.action]?.confirmText : 'Confirmar'}
         cancelText="Cancelar"
-        tone="destructive"
-        loading={!!confirmReverse && busyId === confirmReverse.id}
-        onConfirm={confirmReverseNow}
+        tone={confirmOp ? OP_CONFIRM[confirmOp.action]?.tone : 'default'}
+        loading={!!confirmOp && busyId === confirmOp.doc.id}
+        onConfirm={confirmOpNow}
       />
     </div>
   )
