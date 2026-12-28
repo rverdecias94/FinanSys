@@ -74,6 +74,18 @@ describe('customers', () => {
     expect(calls).toContainEqual(expect.arrayContaining(['catalog_orders', 'ilike', 'customer_name', '%Caleb%']))
   })
 
+  it('une las filas de la misma persona por nombre, con la que tiene teléfono válido', async () => {
+    nextResult = { data: [
+      { customer_name: 'Roberto Verdecia Sánchez', customer_contact: 'roberto@gmail.com', created_at: '2026-12-25' },
+      { customer_name: 'Roberto Verdecia Sánchez', customer_contact: '252525252', created_at: '2026-12-24' }, // inválido
+      { customer_name: 'Roberto Verdecia Sánchez', customer_contact: '58582428', created_at: '2026-12-23' }, // válido
+      { customer_name: 'Roberto Verdecia Sánchez', customer_contact: '+5358582428', created_at: '2026-12-22' },
+    ], error: null }
+    const out = await searchStoreBuyersByName({ name: 'ro' })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ name: 'Roberto Verdecia Sánchez', phone: '58582428' })
+  })
+
   it('ignora nombres demasiado cortos sin consultar', async () => {
     expect(await searchStoreBuyersByName({ name: 'C' })).toEqual([])
     expect(calls).toHaveLength(0)

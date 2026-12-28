@@ -70,18 +70,20 @@ export async function searchStoreBuyersByName({ name, limit = 8 } = {}) {
     .order('created_at', { ascending: false })
     .limit(200)
   if (error || !Array.isArray(data)) return []
-  const seen = new Set()
-  const out = []
+  // Una persona = un nombre. La misma persona puede tener varias filas (teléfono con/sin +53,
+  // un email o un número inválido en el campo teléfono): se juntan por nombre y gana la fila con
+  // teléfono válido (es la que sirve para enlazar la venta).
+  const byName = new Map()
   for (const o of data) {
     const nm = String(o.customer_name || '').trim()
     if (!nm) continue
-    const key = phoneKey(o.customer_contact) || `n:${nm.toLowerCase()}`
-    if (seen.has(key)) continue
-    seen.add(key)
-    out.push({ id: null, name: nm, phone: o.customer_contact || '', fromStore: true })
-    if (out.length >= limit) break
+    const key = nm.toLowerCase()
+    const phone = o.customer_contact || ''
+    const prev = byName.get(key)
+    if (!prev) byName.set(key, { id: null, name: nm, phone, fromStore: true })
+    else if (!phoneKey(prev.phone) && phoneKey(phone)) prev.phone = phone
   }
-  return out
+  return [...byName.values()].slice(0, limit)
 }
 
 /** 'missing' = migración sin aplicar · 'denied' = sin Élite o no es titular · 'error' = otro fallo. */
