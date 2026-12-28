@@ -21,7 +21,7 @@ export function parseWeight(text) {
  * Cantidad por peso o volumen (kg, lb, litro) de un producto del Mostrador.
  * `current` = cantidad ya en el ticket (0 si es nuevo): se fija, no se suma.
  */
-export default function WeightDialog({ product, current = 0, onClose, onConfirm }) {
+export default function WeightDialog({ product, current = 0, onClose, onConfirm, onRemove }) {
   const [text, setText] = useState('')
 
   useEffect(() => {
@@ -101,6 +101,16 @@ export default function WeightDialog({ product, current = 0, onClose, onConfirm 
               {current > 0 ? 'Actualizar' : 'Añadir al ticket'}
             </Button>
           </div>
+          {current > 0 && onRemove && (
+            <Button
+              type="button"
+              variant="ghost"
+              className="w-full text-destructive hover:bg-destructive/10 hover:text-destructive"
+              onClick={onRemove}
+            >
+              Quitar del ticket
+            </Button>
+          )}
         </form>
       </DialogContent>
     </Dialog>
