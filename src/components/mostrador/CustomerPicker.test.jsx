@@ -4,11 +4,11 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 vi.mock('@/services/contacts', () => ({ listContacts: vi.fn(), createContact: vi.fn() }))
-vi.mock('@/services/customers', () => ({ searchStoreBuyersByPhone: vi.fn() }))
+vi.mock('@/services/customers', () => ({ searchStoreBuyersByPhone: vi.fn(), searchStoreBuyersByName: vi.fn() }))
 
 import CustomerPicker from './CustomerPicker'
 import { createContact, listContacts } from '@/services/contacts'
-import { searchStoreBuyersByPhone } from '@/services/customers'
+import { searchStoreBuyersByName, searchStoreBuyersByPhone } from '@/services/customers'
 
 const onChange = vi.fn()
 function renderPicker(props = {}) {
@@ -26,6 +26,7 @@ describe('CustomerPicker', () => {
     listContacts.mockResolvedValue({ data: [], count: 0 })
     createContact.mockResolvedValue({ id: 5, name: 'Ana Prueba', phone: '+5350000001' })
     searchStoreBuyersByPhone.mockResolvedValue([])
+    searchStoreBuyersByName.mockResolvedValue([])
   })
 
   it('busca por teléfono aunque esté guardado con espacios, y descarta parecidos', async () => {
@@ -47,6 +48,17 @@ describe('CustomerPicker', () => {
     ])
     renderPicker()
     await userEvent.type(screen.getByPlaceholderText('Nombre o teléfono…'), '55555555')
+    await userEvent.click(await screen.findByRole('button', { name: /Caleb Matos/ }))
+    expect(screen.getByLabelText('Nombre')).toHaveValue('Caleb Matos')
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeInTheDocument()
+  })
+
+  it('encuentra por NOMBRE a quien compró en la tienda y precarga «Nuevo cliente»', async () => {
+    searchStoreBuyersByName.mockResolvedValue([
+      { id: null, name: 'Caleb Matos', phone: '+5355555555', fromStore: true },
+    ])
+    renderPicker()
+    await userEvent.type(screen.getByPlaceholderText('Nombre o teléfono…'), 'Caleb')
     await userEvent.click(await screen.findByRole('button', { name: /Caleb Matos/ }))
     expect(screen.getByLabelText('Nombre')).toHaveValue('Caleb Matos')
     expect(screen.getByRole('button', { name: 'Guardar' })).toBeInTheDocument()

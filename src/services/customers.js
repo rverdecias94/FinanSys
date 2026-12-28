@@ -55,6 +55,35 @@ export async function searchStoreBuyersByPhone({ phone, limit = 8 } = {}) {
   return out
 }
 
+/**
+ * Como `searchStoreBuyersByPhone`, pero buscando por NOMBRE (el campo del Mostrador promete
+ * «Nombre o teléfono»). Personas únicas por teléfono; si no hay teléfono, por nombre.
+ * Solo el titular lee `catalog_orders` (RLS); un miembro recibe lista vacía.
+ */
+export async function searchStoreBuyersByName({ name, limit = 8 } = {}) {
+  const term = String(name || '').trim()
+  if (term.length < 2) return []
+  const { data, error } = await supabase
+    .from('catalog_orders')
+    .select('customer_name, customer_contact, created_at')
+    .ilike('customer_name', `%${term}%`)
+    .order('created_at', { ascending: false })
+    .limit(200)
+  if (error || !Array.isArray(data)) return []
+  const seen = new Set()
+  const out = []
+  for (const o of data) {
+    const nm = String(o.customer_name || '').trim()
+    if (!nm) continue
+    const key = phoneKey(o.customer_contact) || `n:${nm.toLowerCase()}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push({ id: null, name: nm, phone: o.customer_contact || '', fromStore: true })
+    if (out.length >= limit) break
+  }
+  return out
+}
+
 /** 'missing' = migración sin aplicar · 'denied' = sin Élite o no es titular · 'error' = otro fallo. */
 export function customersErrorKind(error) {
   const code = String(error?.code || '')

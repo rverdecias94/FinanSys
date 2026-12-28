@@ -13,7 +13,7 @@ vi.mock('@/config/supabase', () => {
   return { supabase: { from: chain, rpc: vi.fn() } }
 })
 
-import { customersErrorKind, hideCustomer, searchStoreBuyersByPhone } from './customers'
+import { customersErrorKind, hideCustomer, searchStoreBuyersByName, searchStoreBuyersByPhone } from './customers'
 
 describe('customers', () => {
   beforeEach(() => { calls.length = 0; nextResult = { data: [], error: null } })
@@ -58,6 +58,24 @@ describe('customers', () => {
 
   it('ignora teléfonos demasiado cortos sin consultar', async () => {
     expect(await searchStoreBuyersByPhone({ phone: '12' })).toEqual([])
+    expect(calls).toHaveLength(0)
+  })
+
+  it('encuentra compradores de la tienda por nombre, únicos por persona', async () => {
+    nextResult = { data: [
+      { customer_name: 'Caleb Matos', customer_contact: '+5355555555', created_at: '2026-12-24' },
+      { customer_name: 'Caleb Matos', customer_contact: '55555555', created_at: '2026-12-20' }, // misma persona por teléfono
+      { customer_name: 'Caleb Rodríguez', customer_contact: '', created_at: '2026-12-19' }, // sin teléfono → cuenta aparte
+    ], error: null }
+    const out = await searchStoreBuyersByName({ name: 'Caleb' })
+    expect(out).toHaveLength(2)
+    expect(out[0]).toMatchObject({ id: null, name: 'Caleb Matos', fromStore: true })
+    expect(out[1]).toMatchObject({ name: 'Caleb Rodríguez', phone: '' })
+    expect(calls).toContainEqual(expect.arrayContaining(['catalog_orders', 'ilike', 'customer_name', '%Caleb%']))
+  })
+
+  it('ignora nombres demasiado cortos sin consultar', async () => {
+    expect(await searchStoreBuyersByName({ name: 'C' })).toEqual([])
     expect(calls).toHaveLength(0)
   })
 })

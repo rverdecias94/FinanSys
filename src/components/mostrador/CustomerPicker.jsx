@@ -7,7 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import PhoneCuInput from '@/components/common/PhoneCuInput'
 import { createContact, listContacts } from '@/services/contacts'
-import { searchStoreBuyersByPhone } from '@/services/customers'
+import { searchStoreBuyersByName, searchStoreBuyersByPhone } from '@/services/customers'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { isNetworkError } from '@/offline/isNetworkError'
 import { isValidLocalPhone, localDigits, phoneKey, toStoredPhone } from '@/utils/phoneCu'
@@ -122,7 +122,17 @@ export default function CustomerPicker({ businessId, customer, onChange, canCrea
         }
         return { data: [...matches, ...fromStore].slice(0, MAX_RESULTS) }
       }
-      return listContacts({ userId: businessId, businessId, search: debounced, kind: 'cliente', pageSize: MAX_RESULTS })
+      // Búsqueda por nombre: contactos + quien compró por la tienda con ese nombre.
+      const res = await listContacts({ userId: businessId, businessId, search: debounced, kind: 'cliente', pageSize: MAX_RESULTS })
+      if (!canCreate) return res
+      const keys = new Set(res.data.map((c) => phoneKey(c.phone)).filter(Boolean))
+      const names = new Set(res.data.map((c) => String(c.name || '').trim().toLowerCase()))
+      const buyers = await searchStoreBuyersByName({ name: debounced }).catch(() => [])
+      const fromStore = buyers.filter((b) => {
+        const k = phoneKey(b.phone)
+        return k ? !keys.has(k) : !names.has(String(b.name || '').trim().toLowerCase())
+      })
+      return { data: [...res.data, ...fromStore].slice(0, MAX_RESULTS) }
     },
     enabled: Boolean(businessId && debounced),
     staleTime: 30_000,
