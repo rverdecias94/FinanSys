@@ -702,3 +702,14 @@ html.font-accessible {
 @media (prefers-reduced-motion: reduce) {
   .deep-link-flash { animation: none; box-shadow: 0 0 0 3px hsl(var(--primary) / 0.55); }
 }
+
+/* Mostrador: confirmación breve al añadir un producto a la tarjeta. */
+@keyframes pos-tile-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.035); box-shadow: 0 0 0 2px hsl(var(--primary) / 0.5); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
+}
+.pos-tile-pop { animation: pos-tile-pop 0.32s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .pos-tile-pop { animation: none; }
+}

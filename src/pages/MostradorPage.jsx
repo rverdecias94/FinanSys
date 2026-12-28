@@ -85,11 +85,19 @@ function ProductTile({ product, inTicket, onAdd, onQty, onWeight }) {
   const measure = isMeasureProduct(product)
   const selected = inTicket > 0
   const hasBadge = soldOut || low != null
+  // Micro-confirmación: un «pop» breve cuando sube la cantidad (respeta reduced-motion vía CSS).
+  const [pop, setPop] = useState(false)
+  const prevQty = useRef(inTicket)
+  useEffect(() => {
+    if (inTicket > prevQty.current) setPop(true)
+    prevQty.current = inTicket
+  }, [inTicket])
   return (
     <div
       role="group"
       aria-label={selected ? `${product.name}, ${measure ? formatQty(inTicket, product) : inTicket} en el ticket` : product.name}
-      className={`flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-sm transition-colors sm:p-3 ${selected ? 'border-primary ring-1 ring-primary/40' : ''}`}
+      onAnimationEnd={() => setPop(false)}
+      className={`flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-sm transition-colors sm:p-3 ${selected ? 'border-primary ring-1 ring-primary/40' : ''} ${pop ? 'pos-tile-pop' : ''}`}
     >
       {/* Categoría + estado del stock (no comparten espacio con la cantidad) */}
       <div className="flex min-h-5 items-start justify-between gap-1.5">
