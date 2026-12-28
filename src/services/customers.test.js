@@ -1,19 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const calls = []
+let nextResult = { data: [], error: null }
 vi.mock('@/config/supabase', () => {
   const chain = (table) => {
-    const q = { then: (ok) => ok({ error: null }) }
-    for (const m of ['update', 'insert', 'eq', 'in']) q[m] = (...args) => { calls.push([table, m, ...args]); return q }
+    const q = { then: (ok) => ok(nextResult) }
+    for (const m of ['update', 'insert', 'eq', 'in', 'select', 'ilike', 'order', 'limit']) {
+      q[m] = (...args) => { calls.push([table, m, ...args]); return q }
+    }
     return q
   }
   return { supabase: { from: chain, rpc: vi.fn() } }
 })
 
-import { customersErrorKind, hideCustomer } from './customers'
+import { customersErrorKind, hideCustomer, searchStoreBuyersByPhone } from './customers'
 
 describe('customers', () => {
-  beforeEach(() => { calls.length = 0 })
+  beforeEach(() => { calls.length = 0; nextResult = { data: [], error: null } })
 
   it('quitar a quien está en Contactos desactiva todos sus contactos, solo de ese negocio', async () => {
     await hideCustomer({ customer: { name: 'Ana', phone: '5350000001', contact_ids: [1, 2] }, businessId: 'b1' })
@@ -33,5 +36,28 @@ describe('customers', () => {
     expect(customersErrorKind({ code: 'PGRST202' })).toBe('missing')
     expect(customersErrorKind({ code: '42501' })).toBe('denied')
     expect(customersErrorKind(new Error('x'))).toBe('error')
+  })
+
+  it('encuentra compradores de la tienda por teléfono, únicos por persona y con su nombre', async () => {
+    nextResult = { data: [
+      { customer_name: 'Caleb Matos', customer_contact: '+5355555555', created_at: '2026-12-24' },
+      { customer_name: 'Caleb', customer_contact: '55555555', created_at: '2026-12-20' }, // misma persona (sin +53)
+      { customer_name: 'Otro', customer_contact: '+5351112233', created_at: '2026-12-19' }, // no coincide
+    ], error: null }
+    const out = await searchStoreBuyersByPhone({ phone: '+53 5555 5555' })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ id: null, name: 'Caleb Matos', phone: '+5355555555', fromStore: true })
+    // Se consultó catalog_orders por teléfono.
+    expect(calls).toContainEqual(expect.arrayContaining(['catalog_orders', 'select']))
+  })
+
+  it('un miembro sin acceso a los pedidos (RLS) recibe lista vacía', async () => {
+    nextResult = { data: null, error: { code: '42501' } }
+    expect(await searchStoreBuyersByPhone({ phone: '+53 5555 5555' })).toEqual([])
+  })
+
+  it('ignora teléfonos demasiado cortos sin consultar', async () => {
+    expect(await searchStoreBuyersByPhone({ phone: '12' })).toEqual([])
+    expect(calls).toHaveLength(0)
   })
 })

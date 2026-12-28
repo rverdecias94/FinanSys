@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import PhoneCuInput from '@/components/common/PhoneCuInput'
 import { createContact, listContacts } from '@/services/contacts'
+import { searchStoreBuyersByPhone } from '@/services/customers'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { isNetworkError } from '@/offline/isNetworkError'
 import { isValidLocalPhone, localDigits, phoneKey, toStoredPhone } from '@/utils/phoneCu'
@@ -105,13 +106,21 @@ export default function CustomerPicker({ businessId, customer, onChange, canCrea
   }, [term])
 
   const contactsQuery = useQuery({
-    queryKey: ['pos-contacts', businessId, debounced],
+    queryKey: ['pos-contacts', businessId, debounced, canCreate],
     queryFn: async () => {
       if (isPhoneSearch(debounced)) {
         const data = await searchByPhone({ businessId, term: debounced, kind: 'cliente' })
         const digits = onlyDigits(debounced)
         const matches = data.filter((c) => onlyDigits(c.phone).includes(digits))
-        return { data: matches.slice(0, MAX_RESULTS) }
+        // También quien compró por la tienda y aún no es contacto (solo si se pueden crear clientes;
+        // al elegirlo se abre «Nuevo cliente» precargado para guardarlo y poder enlazarlo a la venta).
+        let fromStore = []
+        if (canCreate) {
+          const keys = new Set(matches.map((c) => phoneKey(c.phone)).filter(Boolean))
+          const buyers = await searchStoreBuyersByPhone({ phone: debounced }).catch(() => [])
+          fromStore = buyers.filter((b) => { const k = phoneKey(b.phone); return k && !keys.has(k) })
+        }
+        return { data: [...matches, ...fromStore].slice(0, MAX_RESULTS) }
       }
       return listContacts({ userId: businessId, businessId, search: debounced, kind: 'cliente', pageSize: MAX_RESULTS })
     },
@@ -174,14 +183,23 @@ export default function CustomerPicker({ businessId, customer, onChange, canCrea
           ) : (
             <ul className="max-h-44 divide-y overflow-y-auto">
               {results.map((c) => (
-                <li key={c.id}>
+                <li key={c.id ?? `store-${phoneKey(c.phone) || c.phone}`}>
                   <button
                     type="button"
-                    onClick={() => pick(toCustomer(c))}
+                    onClick={() => c.fromStore
+                      ? setCreating({ name: c.name, phone: localDigits(c.phone) })
+                      : pick(toCustomer(c))}
                     className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60"
                   >
                     <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">{c.name}</span>
+                    <span className="min-w-0">
+                      <span className="block truncate">{c.name}</span>
+                      {c.fromStore && (
+                        <span className="block truncate text-xs text-muted-foreground">
+                          Compró en la tienda · guárdalo como cliente
+                        </span>
+                      )}
+                    </span>
                   </button>
                 </li>
               ))}
