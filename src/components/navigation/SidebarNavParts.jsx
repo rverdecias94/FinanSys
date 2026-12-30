@@ -23,7 +23,7 @@ export function UnreadBadge({ count, className }) {
   return (
     <span
       className={cn(
-        'flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground',
+        'flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-[#ffc468] px-1 text-[10px] font-bold leading-none text-amber-950',
         className,
       )}
       aria-label={`${count} sin leer`}
@@ -60,7 +60,7 @@ export function NotificationsNavItem({ item, mode }) {
       <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
       {unreadCount > 0 && (
         <span
-          className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-destructive ring-2 ring-card"
+          className="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full bg-[#ffc468] ring-2 ring-card"
           aria-hidden="true"
         />
       )}

@@ -48,7 +48,7 @@ export function NotificationBell({
       <Bell className="h-[18px] w-[18px]" aria-hidden="true" />
       {badge && (
         <span
-          className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground ring-2 ring-background motion-safe:animate-in motion-safe:zoom-in-50"
+          className="absolute right-0.5 top-0.5 flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-[#ffc468] px-1 text-[10px] font-bold leading-none text-amber-950 ring-2 ring-background motion-safe:animate-in motion-safe:zoom-in-50"
           aria-hidden="true"
         >
           {badge}
