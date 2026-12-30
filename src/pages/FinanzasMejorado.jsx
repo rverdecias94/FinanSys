@@ -782,11 +782,11 @@ export default function FinanzasMejorado() {
       {/* El filtro sigue montado (solo oculto en móvil) para que el período siga emitiéndose. */}
       <div id="finanzas-filtros" className={filtersOpen ? 'block' : 'hidden sm:block'}>
       <DateRangeFilter onFilterChange={handleDateSelect} className="sm:w-full">
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-4 sm:items-end">
-          <div className="w-full space-y-2 sm:w-auto">
+        <div className="contents">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Moneda</Label>
             <Select value={currencyFilter} onValueChange={setCurrencyFilter}>
-              <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectTrigger className="w-full">
                 <SelectValue placeholder="Todas las monedas" />
               </SelectTrigger>
               <SelectContent>
@@ -800,7 +800,7 @@ export default function FinanzasMejorado() {
             </Select>
           </div>
 
-          <div className="w-full space-y-2 sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label htmlFor="finanzas-filtro-categoria">Categoría</Label>
             <CategoryCombobox
               id="finanzas-filtro-categoria"
@@ -808,14 +808,14 @@ export default function FinanzasMejorado() {
               onChange={setCategoryFilter}
               options={[{ value: 'all', label: 'Todas las categorías' }, ...categoryOptions]}
               placeholder="Todas las categorías"
-              triggerClassName="w-full sm:w-[200px]"
+              triggerClassName="w-full"
             />
           </div>
 
-          <div className="w-full space-y-2 sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Empleado (nómina)</Label>
             <Select value={contactFilter} onValueChange={setContactFilter}>
-              <SelectTrigger className="w-full sm:w-[220px]">
+              <SelectTrigger className="w-full">
                 <SelectValue placeholder="Todos" />
               </SelectTrigger>
               <SelectContent>

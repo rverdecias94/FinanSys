@@ -403,7 +403,7 @@ export default function Login() {
               <div className="flex justify-end pt-0.5">
                 <Link
                   to="/forgot-password"
-                  className="text-xs font-semibold text-[#4ADE80] transition-colors hover:text-[#86EFAC] hover:underline"
+                  className="text-xs font-semibold text-primary underline-offset-2 transition-colors hover:underline dark:text-[#4ADE80] dark:hover:text-[#86EFAC]"
                 >
                   ¿Olvidaste tu contraseña?
                 </Link>

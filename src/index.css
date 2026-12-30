@@ -429,14 +429,8 @@ input:-webkit-autofill:focus {
   }
 }
 
-/* Ventanas bajas: quitar paneles antes que apretar el formulario. */
-@media (max-height: 860px) {
-  .gestia-auth-canvas__row3 { display: none; }
-}
-
+/* Ventanas bajas: el lienzo se encoge entero (AuthShowcase); aquí solo se aprieta el formulario. */
 @media (max-height: 700px) {
-  .gestia-auth-canvas__bento { display: none; }
-
   .gestia-auth-shell__body {
     gap: 1.1rem;
   }

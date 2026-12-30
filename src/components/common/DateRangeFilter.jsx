@@ -107,11 +107,12 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
   return (
     <div
       className={cn(
-        "flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-4 items-stretch sm:items-end bg-card p-3 sm:p-4 rounded-lg border shadow-sm w-full sm:w-fit",
+        // Todos los campos (periodo + hijos) comparten UN flujo: cada fila reparte el ancho sobrante.
+        "flex flex-wrap items-end gap-3 sm:gap-4 bg-card p-3 sm:p-4 rounded-lg border shadow-sm w-full",
         className
       )}
     >
-      <div className="space-y-2 w-full sm:w-auto">
+      <div className="min-w-0 flex-[1_1_11rem] space-y-2">
         <Label>Tipo de Reporte</Label>
         <Select value={filterType} onValueChange={setFilterType}>
           <SelectTrigger className="w-full">
@@ -128,9 +129,9 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
       </div>
 
       {filterType === 'day' && (
-        <div className="space-y-2 w-full sm:w-auto">
+        <div className="min-w-0 flex-[1_1_11rem] space-y-2">
           <Label>Fecha</Label>
-          <div className="w-full sm:w-[200px]">
+          <div className="w-full">
             <Calendar value={selectedDate} onChange={setSelectedDate} />
           </div>
         </div>
@@ -138,10 +139,10 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
 
       {filterType === 'month' && (
         <>
-          <div className="space-y-2 w-full sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Mes</Label>
             <Select value={selectedMonth} onValueChange={setSelectedMonth}>
-              <SelectTrigger className="w-full sm:w-[140px]">
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -151,10 +152,10 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2 w-full sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Año</Label>
             <Select value={selectedYear} onValueChange={setSelectedYear}>
-              <SelectTrigger className="w-full sm:w-[120px]">
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -169,10 +170,10 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
 
       {filterType === 'quarter' && (
         <>
-          <div className="space-y-2 w-full sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Trimestre</Label>
             <Select value={selectedQuarter} onValueChange={setSelectedQuarter}>
-              <SelectTrigger className="w-full sm:w-[240px]">
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -182,10 +183,10 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
               </SelectContent>
             </Select>
           </div>
-          <div className="space-y-2 w-full sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Año</Label>
             <Select value={selectedYear} onValueChange={setSelectedYear}>
-              <SelectTrigger className="w-full sm:w-[120px]">
+              <SelectTrigger className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -199,10 +200,10 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
       )}
 
       {filterType === 'year' && (
-        <div className="space-y-2 w-full sm:w-auto">
+        <div className="min-w-0 flex-[1_1_11rem] space-y-2">
           <Label>Año</Label>
           <Select value={selectedYear} onValueChange={setSelectedYear}>
-            <SelectTrigger className="w-full sm:w-[140px]">
+            <SelectTrigger className="w-full">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -216,22 +217,23 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
 
       {filterType === 'custom' && (
         <>
-          <div className="space-y-2 w-full sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Desde</Label>
-            <div className="w-full sm:w-[200px]">
+            <div className="w-full">
               <Calendar value={customStart} onChange={setCustomStart} />
             </div>
           </div>
-          <div className="space-y-2 w-full sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Hasta</Label>
-            <div className="w-full sm:w-[200px]">
+            <div className="w-full">
               <Calendar value={customEnd} onChange={setCustomEnd} />
             </div>
           </div>
         </>
       )}
 
-      {children && <div className="w-full sm:w-auto">{children}</div>}
+      {/* `contents`: los filtros hijos pasan a ser elementos del mismo flujo. */}
+      {children && <div className="contents">{children}</div>}
     </div>
   )
 }
