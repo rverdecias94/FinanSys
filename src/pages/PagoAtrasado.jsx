@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import BrandLogo from '@/components/BrandLogo'
-import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
 import { useSession } from '@/hooks/useSession'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { useBusiness } from '@/context/BusinessContext'
@@ -120,7 +120,7 @@ export default function PagoAtrasado() {
   })
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await signOutLocal()
     navigate('/login', { replace: true })
   }
 

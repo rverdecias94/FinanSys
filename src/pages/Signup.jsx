@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -89,7 +90,7 @@ export default function Signup() {
         return
       }
 
-      await supabase.auth.signOut()
+      await signOutLocal()
 
       navigate('/login', {
         replace: true,

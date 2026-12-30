@@ -35,7 +35,12 @@ export const CACHE_BUSTER = 'gestia-rq-v11'
 // Queries que se vuelven a consultar siempre al abrir la app (nunca rehidratar su valor).
 // 'store-quote': cotización de la tienda con cupón; 'purchase-rows': páginas de «Qué comprar»
 // (ambas se recalculan). 'customers': datos personales de compradores, no se dejan en el dispositivo.
-const NEVER_PERSIST = new Set(['prepared-support', 'store-quote', 'purchase-rows', 'customers'])
+// 'my-sessions'/'security-settings'/'admin-sessions'…: estado de sesiones y cupos, siempre fresco.
+const NEVER_PERSIST = new Set([
+  'prepared-support', 'store-quote', 'purchase-rows', 'customers',
+  'my-sessions', 'my-sessions-list', 'security-settings',
+  'admin-security-settings', 'admin-sessions', 'admin-sessions-list',
+])
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,

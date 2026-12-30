@@ -40,6 +40,7 @@ const NegocioPage = lazyRetry(() => import('@/pages/cuenta/NegocioPage'))
 const MonedasPage = lazyRetry(() => import('@/pages/cuenta/MonedasPage'))
 const AparienciaPage = lazyRetry(() => import('@/pages/cuenta/AparienciaPage'))
 const NotificacionesPage = lazyRetry(() => import('@/pages/NotificacionesPage'))
+const DispositivosPage = lazyRetry(() => import('@/pages/cuenta/DispositivosPage'))
 const EquipoPage = lazyRetry(() => import('@/pages/cuenta/EquipoPage'))
 const RolePage = lazyRetry(() => import('@/pages/cuenta/RolePage'))
 const PersonalPage = lazyRetry(() => import('@/pages/cuenta/PersonalPage'))
@@ -143,6 +144,7 @@ export default function App() {
                     <Route path="/cuenta/apariencia" element={<ProtectedRoute requiredPermission="config.view" />}>
                       <Route index element={<AparienciaPage />} />
                     </Route>
+                    <Route path="/cuenta/dispositivos" element={<DispositivosPage />} />
                     <Route path="/notificaciones" element={<NotificacionesPage />} />
                     <Route path="/cuenta/notificaciones" element={<Navigate to="/notificaciones?tab=preferencias" replace />} />
                     <Route path="/cuenta/equipo" element={<ProtectedRoute requiredPermission="team.manage" />}>

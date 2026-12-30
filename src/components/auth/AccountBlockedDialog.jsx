@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { AlertTriangle, ArrowDownCircle, LogOut } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
 import { useSubscription } from '@/context/SubscriptionContext'
 import { DowngradeToFreeDialog } from '@/components/config/DowngradeToFreeDialog'
 import { planDisplayName } from '@/lib/plans'
@@ -13,7 +13,7 @@ export function AccountBlockedDialog({ mode, accountStatus }) {
   const [downgradeOpen, setDowngradeOpen] = useState(false)
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await signOutLocal()
   }
 
   const copy = {

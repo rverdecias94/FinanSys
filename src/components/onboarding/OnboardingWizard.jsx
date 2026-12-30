@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { toast } from 'sonner'
-import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { useCurrency } from '@/context/CurrencyContext'
@@ -110,7 +110,7 @@ export function OnboardingWizard() {
   const canFinish = hasTradeName && hasCurrency
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await signOutLocal()
   }
 
   const handleFinish = async () => {

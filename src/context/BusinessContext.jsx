@@ -2,21 +2,9 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import { useSession } from '@/hooks/useSession'
 import { getBusinessContext, acceptPendingInvitations } from '@/services/team'
 import { readLocalCache, writeLocalCache } from '@/offline/localCache'
+import { NETWORK_BUDGET_MS, withTimeout } from '@/utils/withTimeout'
 
 const BusinessContext = createContext({})
-
-/** Tope para no dejar el splash colgado en redes lentas (Cuba / H+). */
-const NETWORK_BUDGET_MS = 6000
-
-function withTimeout(promise, ms) {
-  let timer
-  return Promise.race([
-    promise.finally(() => clearTimeout(timer)),
-    new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('timeout')), ms)
-    }),
-  ])
-}
 
 function normalizeContext(raw, userId) {
   if (!raw) {
