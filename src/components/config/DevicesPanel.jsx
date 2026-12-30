@@ -1,37 +1,80 @@
 /* eslint-disable react/prop-types */
 import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { MonitorSmartphone } from 'lucide-react'
+import { MonitorSmartphone, Pencil, Check, X } from 'lucide-react'
 import { toast } from 'sonner'
 import { supabase } from '@/config/supabase'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
+import { Input } from '@/components/ui/input'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ResponsiveListing } from '@/components/common/ResponsiveListing'
 import { ListingRowsSkeleton } from '@/components/common/pageSkeletons'
 import { useSession } from '@/hooks/useSession'
-import { getSecuritySettings, listMySessions, revokeSession } from '@/services/sessions'
+import { getSecuritySettings, listMySessions, renameSession, revokeSession } from '@/services/sessions'
 import { sessionLastSeen, sessionConnectedSince } from '@/utils/sessionTime'
 
 export const MY_SESSIONS_KEY = 'my-sessions'
 export const MY_SESSIONS_LIST_KEY = 'my-sessions-list'
 
-const deviceName = (row) => row.device_label || 'Dispositivo sin nombre'
+const deviceName = (row) => row.device_name || row.device_label || 'Dispositivo sin nombre'
 
 function Notice({ children }) {
   return <p className="rounded-lg border bg-muted/30 p-4 text-sm text-muted-foreground">{children}</p>
 }
 
-function DeviceRow({ row, busy, onClose }) {
+function DeviceRow({
+  row, busy, onClose,
+  editing, editValue, savingName, onEditValue, onStartEdit, onCancelEdit, onSaveName,
+}) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-      <div className="flex min-w-0 items-center gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary">
           <MonitorSmartphone className="h-5 w-5" aria-hidden="true" />
         </span>
-        <div className="min-w-0">
-          <p className="break-words text-sm font-medium">{deviceName(row)}</p>
+        <div className="min-w-0 flex-1">
+          {editing ? (
+            <form
+              className="flex items-center gap-1.5"
+              onSubmit={(e) => { e.preventDefault(); onSaveName() }}
+            >
+              <Input
+                value={editValue}
+                onChange={(e) => onEditValue(e.target.value)}
+                maxLength={60}
+                autoFocus
+                disabled={savingName}
+                aria-label="Nombre del dispositivo"
+                placeholder={row.device_label || 'Dispositivo'}
+                className="h-9"
+              />
+              <Button
+                type="submit" size="icon" variant="ghost" className="h-9 w-9 shrink-0"
+                disabled={savingName} aria-label="Guardar nombre"
+              >
+                <Check className="h-4 w-4" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button" size="icon" variant="ghost" className="h-9 w-9 shrink-0"
+                disabled={savingName} aria-label="Cancelar" onClick={onCancelEdit}
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </Button>
+            </form>
+          ) : (
+            <div className="flex items-center gap-1.5">
+              <p className="break-words text-sm font-medium">{deviceName(row)}</p>
+              <button
+                type="button" onClick={onStartEdit} disabled={busy}
+                aria-label={`Renombrar ${deviceName(row)}`}
+                className="shrink-0 rounded p-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
+          )}
           <p className="text-xs text-muted-foreground">{sessionLastSeen(row.last_seen_at)}</p>
           {sessionConnectedSince(row.created_at) && (
             <p className="text-xs text-muted-foreground">Conectado: {sessionConnectedSince(row.created_at)}</p>
@@ -61,6 +104,9 @@ export function DevicesPanel() {
   const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [editValue, setEditValue] = useState('')
+  const [savingName, setSavingName] = useState(false)
 
   const sessionsQuery = useQuery({
     queryKey: [MY_SESSIONS_KEY, userId],
@@ -96,6 +142,23 @@ export function DevicesPanel() {
   const others = rows.filter((row) => !row.is_current)
   const used = rows.length
   const cap = settings?.cap
+
+  const startEdit = (row) => { setEditingId(row.id); setEditValue(row.device_name || '') }
+  const cancelEdit = () => { setEditingId(null); setEditValue('') }
+  const saveName = async () => {
+    setSavingName(true)
+    try {
+      await renameSession(editingId, editValue)
+      toast.success('Nombre guardado')
+      setEditingId(null)
+      setEditValue('')
+      void sessionsQuery.refetch()
+    } catch {
+      toast.error('No se pudo cambiar el nombre')
+    } finally {
+      setSavingName(false)
+    }
+  }
 
   const close = async (targets) => {
     setBusy(true)
@@ -136,9 +199,17 @@ export function DevicesPanel() {
             count: rows.length,
           })}
           getItemKey={(row) => row.id}
-          renderItem={(item) => (
-            <DeviceRow row={rows.find((r) => r.id === item.id) || item} busy={busy} onClose={close} />
-          )}
+          renderItem={(item) => {
+            const r = rows.find((x) => x.id === item.id) || item
+            return (
+              <DeviceRow
+                row={r} busy={busy} onClose={close}
+                editing={editingId === r.id} editValue={editValue} savingName={savingName}
+                onEditValue={setEditValue} onStartEdit={() => startEdit(r)}
+                onCancelEdit={cancelEdit} onSaveName={saveName}
+              />
+            )
+          }}
           showSummary={false}
         />
         {others.length === 0 && (

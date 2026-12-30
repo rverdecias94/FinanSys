@@ -6,10 +6,11 @@ import { QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react
 const listMySessions = vi.hoisted(() => vi.fn())
 const getSecuritySettings = vi.hoisted(() => vi.fn())
 const revokeSession = vi.hoisted(() => vi.fn())
+const renameSession = vi.hoisted(() => vi.fn())
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
 const realtime = vi.hoisted(() => ({ handler: null, removeChannel: vi.fn() }))
 
-vi.mock('@/services/sessions', () => ({ listMySessions, getSecuritySettings, revokeSession }))
+vi.mock('@/services/sessions', () => ({ listMySessions, getSecuritySettings, revokeSession, renameSession }))
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/config/supabase', () => ({
@@ -82,6 +83,26 @@ describe('DevicesPanel', () => {
     serve([HERE, PHONE, TABLET])
     realtime.handler({})
     expect(await screen.findByText('Chrome en Android')).toBeInTheDocument()
+  })
+
+  it('renombra un dispositivo con el lápiz', async () => {
+    renameSession.mockResolvedValue()
+    const user = userEvent.setup()
+    renderPanel()
+    await screen.findByText('Safari en iPhone')
+    await user.click(screen.getByRole('button', { name: 'Renombrar Safari en iPhone' }))
+    const input = screen.getByRole('textbox', { name: 'Nombre del dispositivo' })
+    await user.type(input, 'Mi teléfono')
+    await user.click(screen.getByRole('button', { name: 'Guardar nombre' }))
+    await waitFor(() => expect(renameSession).toHaveBeenCalledWith('b', 'Mi teléfono'))
+    expect(toast.success).toHaveBeenCalledWith('Nombre guardado')
+  })
+
+  it('muestra el apodo si existe, en vez de la etiqueta', async () => {
+    serve([HERE, { ...PHONE, device_name: 'Teléfono de la tienda' }])
+    renderPanel()
+    expect(await screen.findByText('Teléfono de la tienda')).toBeInTheDocument()
+    expect(screen.queryByText('Safari en iPhone')).toBeNull()
   })
 
   it.each([

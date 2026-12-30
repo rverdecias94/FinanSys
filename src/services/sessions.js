@@ -61,6 +61,11 @@ export async function revokeSession(id) {
   await call('revoke_session', { p_id: id })
 }
 
+/** Renombra una sesión propia (apodo). Nombre vacío = quitar el apodo. */
+export async function renameSession(id, name) {
+  await call('rename_session', { p_id: id, p_name: name ?? '' })
+}
+
 export async function adminListSessions({ search = '', limit = 200 } = {}) {
   return (await call('admin_list_sessions', { p_search: search?.trim() || null, p_limit: limit })) || []
 }
