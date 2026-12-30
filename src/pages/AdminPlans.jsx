@@ -31,8 +31,9 @@ import { TeamMembersTable } from '@/components/admin/TeamMembersTable'
 import { BillingConfigCard } from '@/components/admin/BillingConfigCard'
 import { AdminPushCard } from '@/components/admin/AdminPushCard'
 import { BusinessMetricsPanel } from '@/components/admin/BusinessMetricsPanel'
+import { SessionSecurityPanel } from '@/components/admin/SessionSecurityPanel'
 
-const ADMIN_TABS = ['requests', 'businesses', 'team', 'metrics']
+const ADMIN_TABS = ['requests', 'businesses', 'team', 'metrics', 'seguridad']
 
 export default function AdminPlans() {
   const qc = useQueryClient()
@@ -178,15 +179,20 @@ export default function AdminPlans() {
       </div>
 
       <Tabs value={adminTab} onValueChange={setAdminTab}>
-        <TabsList>
+        <TabsList className="h-auto w-full flex-wrap sm:w-auto">
           <TabsTrigger value="requests">Solicitudes</TabsTrigger>
           <TabsTrigger value="businesses">Negocios</TabsTrigger>
           <TabsTrigger value="team">Equipo</TabsTrigger>
           <TabsTrigger value="metrics">Métricas</TabsTrigger>
+          <TabsTrigger value="seguridad">Sesiones y seguridad</TabsTrigger>
         </TabsList>
 
         <TabsContent value="metrics" className="scroll-mt-20">
           <BusinessMetricsPanel />
+        </TabsContent>
+
+        <TabsContent value="seguridad" className="scroll-mt-20">
+          <SessionSecurityPanel />
         </TabsContent>
 
         <TabsContent value="requests" id="admin-solicitudes" className="scroll-mt-20">
