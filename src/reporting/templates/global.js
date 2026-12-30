@@ -10,6 +10,7 @@ import {
   DEFAULT_DISCLAIMER,
   DEFAULT_METHODOLOGY,
 } from '@/reporting/documentModel'
+import { formatReportMoney } from '@/reporting/reportFormat'
 
 /**
  * Informe global integrado: síntesis por dominio (no copia íntegra de los tres reportes).
@@ -43,15 +44,13 @@ export function buildGlobalDocument({
         const prev = prevRecorded.find((p) => p.currency === r.currency)
         return [
           r.currency,
-          Number(r.inflow).toLocaleString('es-PE', { minimumFractionDigits: 2 }),
-          Number(r.outflow).toLocaleString('es-PE', { minimumFractionDigits: 2 }),
-          Number(r.net).toLocaleString('es-PE', { minimumFractionDigits: 2 }),
-          prev
-            ? Number(prev.net).toLocaleString('es-PE', { minimumFractionDigits: 2 })
-            : '—',
+          formatReportMoney(r.inflow, r.currency),
+          formatReportMoney(r.outflow, r.currency),
+          formatReportMoney(r.net, r.currency),
+          prev ? formatReportMoney(prev.net, r.currency) : '—',
         ]
       })
-    : [['—', '0,00', '0,00', '0,00', '—']]
+    : [['—', formatReportMoney(0), formatReportMoney(0), formatReportMoney(0), '—']]
 
   const crossAlerts = []
   if (pending.length) {
@@ -104,7 +103,7 @@ export function buildGlobalDocument({
         `**Base:** registros operacionales del período (no caja liquidada).`,
         `**Pendientes/parciales:** ${pending.length}.`,
         recorded.length
-          ? recorded.map((r) => `**${r.currency}:** neto ${Number(r.net).toLocaleString('es-PE', { minimumFractionDigits: 2 })}`).join(' ')
+          ? recorded.map((r) => `**${r.currency}:** neto ${formatReportMoney(r.net, r.currency)}`).join(' ')
           : 'Sin movimientos financieros en el período.',
         'Detalle: generar el informe financiero de gestión.',
       ],

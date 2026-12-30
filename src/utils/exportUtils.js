@@ -2,7 +2,7 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
 import { saveAs } from 'file-saver'
-import { format } from 'date-fns'
+import { formatReportDate, formatReportDateTime } from '@/reporting/reportFormat'
 import { loadLogoAsPng, buildCompanyLines } from './reportBranding'
 
 /**
@@ -15,9 +15,11 @@ import { loadLogoAsPng, buildCompanyLines } from './reportBranding'
  * @param {Object} [options.company] - Perfil del negocio (tradeName, legalName, taxId, phone, email, logoUrl)
  * @param {boolean} [options.branding] - Si true, dibuja el membrete con logo + datos del negocio (premium)
  * @param {boolean} [options.watermark] - Si true, dibuja la marca de agua del plan free
+ * @param {string} [options.period] - Período del informe (p. ej. «Noviembre 2026» o «A hoy»)
+ * @param {string|number|Date} [options.cutoff] - Fecha de corte de los datos (se formatea dd/MM/yyyy)
  */
 export const exportToPDF = async (title, headers, data, filename, options = {}) => {
-  const { company = null, branding = false, watermark = false } = options
+  const { company = null, branding = false, watermark = false, period = '', cutoff = null } = options
   const doc = new jsPDF()
   const pageWidth = doc.internal.pageSize.getWidth()
   let cursorY = 22
@@ -44,21 +46,29 @@ export const exportToPDF = async (title, headers, data, filename, options = {}) 
     doc.setDrawColor(210); doc.line(14, cursorY - 5, pageWidth - 14, cursorY - 5)
   }
 
-  // Título + fecha de emisión
+  // Título + metadatos (emisión, período, fecha de corte): el PDF rápido debe dar el mismo
+  // contexto que el informe Word, no quedarse en «título + Generado el».
   doc.setFontSize(16); doc.setFont(undefined, 'bold')
   doc.text(title, 14, cursorY)
   doc.setFont(undefined, 'normal'); doc.setFontSize(10); doc.setTextColor(110)
-  doc.text(`Generado el: ${format(new Date(), 'dd/MM/yyyy HH:mm')}`, 14, cursorY + 6)
+  let metaY = cursorY + 6
+  doc.text(`Generado el: ${formatReportDateTime(new Date())}`, 14, metaY)
+  if (period) { metaY += 5; doc.text(`Período: ${period}`, 14, metaY) }
+  const cutoffText = cutoff ? formatReportDate(cutoff) : ''
+  if (cutoffText) { metaY += 5; doc.text(`Fecha de corte: ${cutoffText}`, 14, metaY) }
   doc.setTextColor(0)
 
   // Table
   autoTable(doc, {
     head: [headers],
     body: data,
-    startY: cursorY + 12,
+    startY: metaY + 6,
     theme: 'grid',
     styles: { fontSize: 8, cellPadding: 2 },
-    headStyles: { fillColor: [41, 128, 185], textColor: 255 }
+    // Verde primario de la marca (#396941) con texto blanco: contraste AA y coherente con GESTIA.
+    headStyles: { fillColor: [57, 105, 65], textColor: 255 },
+    // Deja sitio al pie (identificación + numeración) en la parte baja de la página.
+    margin: { bottom: 20 }
   })
 
   // Marca de agua (plan free / watermark): texto diagonal gris claro sobre cada página
@@ -73,6 +83,19 @@ export const exportToPDF = async (title, headers, data, filename, options = {}) 
     }
     doc.setTextColor(0)
   }
+
+  // Pie en TODAS las páginas: identificación del negocio/informe + «Pág. X de Y».
+  const footerName = company ? (company.tradeName || company.legalName || '') : ''
+  const footerLeft = [footerName, title].filter(Boolean).join(' · ')
+  const pageCount = doc.internal.getNumberOfPages()
+  const pageHeight = doc.internal.pageSize.getHeight()
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p)
+    doc.setFont(undefined, 'normal'); doc.setFontSize(8); doc.setTextColor(140)
+    doc.text(footerLeft || 'GESTIA', 14, pageHeight - 8)
+    doc.text(`Pág. ${p} de ${pageCount}`, pageWidth - 14, pageHeight - 8, { align: 'right' })
+  }
+  doc.setTextColor(0)
 
   doc.save(`${filename}.pdf`)
 }

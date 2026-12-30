@@ -6,6 +6,7 @@ import {
   buildSourceRefs,
   cutoffMetadata,
   getClientTimeZone,
+  BUSINESS_TIMEZONE,
 } from './periodCutoff'
 import { buildReport } from './templates'
 import { REPORT_TYPES } from './documentModel'
@@ -14,6 +15,19 @@ describe('periodCutoff — período efectivo y timezone', () => {
   it('getClientTimeZone devuelve string no vacío', () => {
     expect(typeof getClientTimeZone()).toBe('string')
     expect(getClientTimeZone().length).toBeGreaterThan(0)
+  })
+
+  it('zona por defecto = negocio Cuba (determinista, no la del navegador)', () => {
+    expect(BUSINESS_TIMEZONE).toBe('America/Havana')
+    expect(getClientTimeZone()).toBe('America/Havana')
+  })
+
+  it('sin timezone explícita, el período hereda la zona de negocio', () => {
+    const p = resolveEffectivePeriod(
+      { startDate: '2026-01-01', endDate: '2026-01-31T23:59:59.000Z', label: 'Enero' },
+      { now: new Date('2026-02-01T12:00:00.000Z') }
+    )
+    expect(p.timezone).toBe('America/Havana')
   })
 
   it('año pasado → closed con fin del rango', () => {

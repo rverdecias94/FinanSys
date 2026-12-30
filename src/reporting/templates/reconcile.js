@@ -17,6 +17,7 @@ import {
   DEFAULT_DISCLAIMER,
   DEFAULT_METHODOLOGY,
 } from '@/reporting/documentModel'
+import { formatReportMoney, formatReportQty } from '@/reporting/reportFormat'
 
 const STATUS_LABEL = {
   conciliado: 'Conciliado',
@@ -29,8 +30,7 @@ const STATUS_LABEL = {
 
 function money(v, currency) {
   if (v == null || !Number.isFinite(Number(v))) return 'N/D'
-  const n = Number(v).toLocaleString('es-PE', { minimumFractionDigits: 2 })
-  return currency ? `${n} ${currency}` : n
+  return formatReportMoney(v, currency)
 }
 
 /**
@@ -77,7 +77,7 @@ export function buildReconcileDocument({
     r.description || '—',
     money(r.saleAmount, r.currency),
     money(r.inventoryCost, r.currency),
-    String(r.qtyDelivered),
+    formatReportQty(r.qtyDelivered),
     money(r.collected, r.currency),
     money(r.receivable, r.currency),
     STATUS_LABEL[r.status] || r.status,
@@ -121,8 +121,8 @@ export function buildReconcileDocument({
         'Tx',
         'Descripción',
         'Venta',
-        'Coste stock',
-        'Qty entregada',
+        'Costo stock',
+        'Cantidad entregada',
         'Cobrado',
         'Por cobrar',
         'Estado',

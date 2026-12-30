@@ -56,6 +56,13 @@ describe('warehouseMetrics E4 / post-revisión', () => {
     expect(formatValuation(bad.finalValue, bad.valuationAvailable)).toBe('N/D')
   })
 
+  it('formatValuation usa separadores es (punto-miles, coma-decimal) y N/D si no hay valor', () => {
+    expect(formatValuation(1234567.5, true)).toBe('1.234.567,50')
+    expect(formatValuation(2000, true)).toBe('2000,00')
+    expect(formatValuation(null, true)).toBe('N/D')
+    expect(formatValuation(100, false)).toBe('N/D')
+  })
+
   it('expone document_id / transaction_id sin inventar', () => {
     const k = buildKardexForProduct([
       mov({ id: 7, document_id: 99, transaction_id: 55, type: 'out', qty: 1, unit_cost: 4 }),

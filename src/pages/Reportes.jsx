@@ -1,7 +1,8 @@
-import React, { useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { DOMAIN_REPORT_LABELS } from '@/utils/narrativeGenerator'
 import { format } from 'date-fns'
+import { formatReportMoney, formatReportDate, formatReportDateTime, formatReportQty } from '@/reporting/reportFormat'
 import { getPreviousRange } from '@/utils/previousPeriod'
 import {
   ArrowDownCircle,
@@ -100,7 +101,13 @@ const Reportes = () => {
   const useBranding = canAccessFeature('custom_branding')
   const useWatermark = canAccessFeature('watermark')
 
-  const pdfOptions = () => ({ company, branding: useBranding, watermark: useWatermark })
+  // Opciones comunes de PDF. `extra` permite inyectar período y fecha de corte por informe
+  // (el membrete rápido no debe quedarse en solo título + «Generado el»).
+  const pdfOptions = (extra = {}) => ({ company, branding: useBranding, watermark: useWatermark, ...extra })
+  // Período/corte para informes basados en el filtro de fechas.
+  const periodOptions = () => ({ period: dateFilter?.label, cutoff: dateFilter?.endDate })
+  // Período/corte para fotos «a hoy» (antigüedad, posición, cuentas abiertas).
+  const todayOptions = () => ({ period: 'A hoy', cutoff: new Date().toISOString() })
   const notifyPremiumExport = (what) => {
     notify.info(`Exportar a ${what} es una función Premium`, {
       description: 'Puedes ver el informe en pantalla y descargar el PDF. Pasa a Premium para el documento con tu marca y sin marca de agua.'
@@ -150,7 +157,7 @@ const Reportes = () => {
         r.Moneda, r['Por vencer'], r['1-30 días'], r['31-60 días'],
         r['61-90 días'], r['Más de 90 días'], r['Vencido total'], r.Total
       ].map(String))
-      exportToPDF(`Antigüedad de saldos - ${titleBase}`, headers, body, fname, pdfOptions())
+      exportToPDF(`Antigüedad de saldos - ${titleBase}`, headers, body, fname, pdfOptions(todayOptions()))
       return
     }
     exportToExcel(`Antiguedad ${income ? 'CxC' : 'CxP'}`, rows, fname)
@@ -220,7 +227,7 @@ const Reportes = () => {
     if (type === 'pdf') {
       const headers = Object.keys(rows[0] || { Moneda: '', A: '', B: '', C: '' })
       const body = rows.map((r) => headers.map((h) => String(r[h] ?? '')))
-      exportToPDF(`${title}${label}`, headers, body, fname, pdfOptions())
+      exportToPDF(`${title}${label}`, headers, body, fname, pdfOptions(periodOptions()))
       return
     }
     exportToExcel(title, rows, fname)
@@ -246,7 +253,7 @@ const Reportes = () => {
     const label = dateFilter?.label ? ` - ${dateFilter.label}` : ''
     if (type === 'pdf') {
       const headers = ['Sección', 'Moneda', 'Ingresos', 'Gastos', 'Neto']
-      exportToPDF(`Resultado por sección${label}`, headers, rows.map((r) => headers.map((h) => String(r[h] ?? ''))), 'resultado_por_seccion', pdfOptions())
+      exportToPDF(`Resultado por sección${label}`, headers, rows.map((r) => headers.map((h) => String(r[h] ?? ''))), 'resultado_por_seccion', pdfOptions(periodOptions()))
       return
     }
     exportToExcel('Por sección', rows, 'resultado_por_seccion')
@@ -261,7 +268,7 @@ const Reportes = () => {
     if (type === 'pdf') {
       const headers = rows[0] ? Object.keys(rows[0]) : ['Moneda', 'Contacto', 'Saldo abierto']
       const body = rows.map((r) => headers.map((h) => String(r[h] ?? '')))
-      exportToPDF(title, headers, body, fname, pdfOptions())
+      exportToPDF(title, headers, body, fname, pdfOptions(todayOptions()))
       return
     }
     exportToExcel(title, rows, fname)
@@ -273,7 +280,7 @@ const Reportes = () => {
     if (type === 'pdf') {
       const headers = ['Moneda', 'Caja cobrada', 'Por cobrar', 'Por pagar', 'Caja disponible']
       const body = rows.map((r) => [r.Moneda, r['Caja cobrada'], r['Por cobrar'], r['Por pagar'], r['Caja disponible']].map(String))
-      exportToPDF('Posición (a hoy)', headers, body, fname, pdfOptions())
+      exportToPDF('Posición (a hoy)', headers, body, fname, pdfOptions(todayOptions()))
       return
     }
     exportToExcel('Posicion', rows, fname)
@@ -318,10 +325,10 @@ const Reportes = () => {
     })
 
     const data = rows.map(t => ({
-      Fecha: t.date ? format(new Date(t.date), 'dd/MM/yyyy') : '',
+      Fecha: formatReportDate(t.date),
       Tipo: t.type === 'income' ? 'Ingreso' : 'Gasto',
       Categoría: t.category,
-      Monto: `${t.amount} ${t.currency}`,
+      Monto: formatReportMoney(t.amount, t.currency),
       Descripción: t.description,
       Método: t.details?.payment_method || '-'
     }))
@@ -329,7 +336,7 @@ const Reportes = () => {
     if (type === 'pdf') {
       const headers = ['Fecha', 'Tipo', 'Categoría', 'Monto', 'Descripción', 'Método']
       const body = data.map(Object.values)
-      await exportToPDF(`Reporte de Finanzas - ${dateFilter?.label}`, headers, body, `finanzas_${dateFilter?.type}`, pdfOptions())
+      await exportToPDF(`Reporte de Finanzas - ${dateFilter?.label}`, headers, body, `finanzas_${dateFilter?.type}`, pdfOptions(periodOptions()))
       return
     }
 
@@ -345,17 +352,17 @@ const Reportes = () => {
     })
 
     const data = rows.map(m => ({
-      Fecha: m.created_at ? format(new Date(m.created_at), 'dd/MM/yyyy HH:mm') : '',
+      Fecha: formatReportDateTime(m.created_at),
       Producto: m.products?.name || 'Producto Eliminado',
       Tipo: m.type === 'in' ? 'Entrada' : 'Salida',
-      Cantidad: m.qty,
+      Cantidad: formatReportQty(m.qty),
       Categoría: m.products?.category || '-'
     }))
 
     if (type === 'pdf') {
       const headers = ['Fecha', 'Producto', 'Tipo', 'Cantidad', 'Categoría']
       const body = data.map(Object.values)
-      await exportToPDF(`Reporte de Almacén - ${dateFilter?.label}`, headers, body, `almacen_${dateFilter?.type}`, pdfOptions())
+      await exportToPDF(`Reporte de Almacén - ${dateFilter?.label}`, headers, body, `almacen_${dateFilter?.type}`, pdfOptions(periodOptions()))
       return
     }
 
@@ -379,7 +386,7 @@ const Reportes = () => {
     if (type === 'pdf') {
       const headers = ['Área', 'Tipo', 'Ítems registrados', 'Participación']
       const body = data.map(Object.values)
-      await exportToPDF(`Resumen de Inventario - ${dateFilter?.label}`, headers, body, `inventario_${dateFilter?.type}`, pdfOptions())
+      await exportToPDF(`Resumen de Inventario - ${dateFilter?.label}`, headers, body, `inventario_${dateFilter?.type}`, pdfOptions(periodOptions()))
       return
     }
 

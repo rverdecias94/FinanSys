@@ -14,6 +14,7 @@ import {
   PageNumber,
 } from 'docx';
 import { saveAs } from 'file-saver';
+import { formatReportDateTime } from '@/reporting/reportFormat';
 import { loadLogoAsPng, buildCompanyLines } from './reportBranding';
 
 /**
@@ -212,7 +213,7 @@ export const generateDOCX = async (reportData, filename, options = {}) => {
 
   const footerName = company ? (company.tradeName || company.legalName || '') : '';
   const footerLeft = [footerName, reportTitle, reportId].filter(Boolean).join(' · ');
-  const emittedAt = `Emitido ${new Date().toLocaleDateString()} ${new Date().toLocaleTimeString()}`;
+  const emittedAt = `Emitido ${formatReportDateTime(new Date())}`;
 
   const doc = new Document({
     sections: [{
@@ -232,6 +233,8 @@ export const generateDOCX = async (reportData, filename, options = {}) => {
                 new TextRun({ text: emittedAt, size: 16, color: '888888', italics: true }),
                 new TextRun({ text: '  |  Pág. ', size: 16, color: '666666' }),
                 new TextRun({ children: [PageNumber.CURRENT], size: 16, color: '666666' }),
+                new TextRun({ text: ' de ', size: 16, color: '666666' }),
+                new TextRun({ children: [PageNumber.TOTAL_PAGES], size: 16, color: '666666' }),
               ],
               alignment: AlignmentType.CENTER,
             }),

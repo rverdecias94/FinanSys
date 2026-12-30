@@ -8,16 +8,21 @@
  * - future_open: start > now (o sin solape con pasado) → período no cerrado; no implica datos futuros
  */
 
-import { getClientTimeZone as detectClientTimeZone } from '@/utils/localeDefaults'
+/**
+ * Zona horaria del negocio (Cuba, UTC−5). Es el valor por defecto DETERMINISTA
+ * de los informes: la clasificación abierto/cerrado y la etiqueta de corte no
+ * deben variar según la máquina que genera el documento (antes se tomaba la zona
+ * del navegador). Las plantillas que pasan `timezone: null` heredan esta zona;
+ * se puede seguir pasando una zona explícita cuando haga falta.
+ */
+export const BUSINESS_TIMEZONE = 'America/Havana'
 
 export function getClientTimeZone() {
-  return detectClientTimeZone()
+  return BUSINESS_TIMEZONE
 }
 
 /** @deprecated Preferir getClientTimeZone(); se mantiene por compatibilidad de imports. */
-export const DEFAULT_REPORT_TIMEZONE = typeof Intl !== 'undefined'
-  ? getClientTimeZone()
-  : 'UTC'
+export const DEFAULT_REPORT_TIMEZONE = BUSINESS_TIMEZONE
 
 function toIso(d) {
   if (d == null) return null
