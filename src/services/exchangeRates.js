@@ -29,12 +29,12 @@ export async function getExchangeRates(userId, businessId) {
   return map
 }
 
-export async function upsertExchangeRate({ currency_code, units_per_base, effective_date }, userId, businessId) {
+export async function upsertExchangeRate({ currency_code, units_per_base, effective_date }, userId, businessId, { silent = false } = {}) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
   // Fecha de vigencia: la elegida (permite registrar la tasa de un día pasado) o hoy.
   const day = effective_date || new Date().toISOString().slice(0, 10)
 
-  return await withCrud({ action: 'update', table: 'exchange_rates' }, async () => {
+  return await withCrud({ action: 'update', table: 'exchange_rates', silent }, async () => {
     const { data, error } = await supabase
       .from('exchange_rates')
       .upsert({
