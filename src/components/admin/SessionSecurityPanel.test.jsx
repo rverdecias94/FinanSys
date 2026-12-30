@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MutationCache, QueryClient, QueryClientProvider, onlineManager } from '@tanstack/react-query'
 
@@ -48,7 +48,8 @@ function serve(rows, settings = SETTINGS) {
   api.adminRevokeSession.mockImplementation(async (id) => { current = current.filter((r) => r.id !== id) })
   api.adminGetSecuritySettings.mockImplementation(async () => saved)
   api.adminSetSecuritySettings.mockImplementation(async (values) => { saved = values })
-  api.listMySessions.mockResolvedValue([])
+  // La sesión propia se identifica, aunque no esté entre las filas.
+  api.listMySessions.mockResolvedValue([{ id: 'me', is_current: true }])
 }
 
 const field = (name) => screen.findByRole('textbox', { name })
@@ -189,6 +190,19 @@ describe('SessionSecurityPanel', () => {
     api.listMySessions.mockReturnValue(new Promise(() => {}))
     renderPanel()
     await screen.findByText('Café Ana')
+    expect(closeButton('ana@x.com')).toBeDisabled()
+    expect(closeButton('luis@x.com')).toBeDisabled()
+  })
+
+  it.each([
+    ['sin filas', []],
+    ['sin marcar la actual', [{ id: 'x', is_current: false }]],
+  ])('si la lista personal llega %s, ninguna se puede cerrar', async (_caso, own) => {
+    api.listMySessions.mockResolvedValue(own)
+    renderPanel()
+    await screen.findByText('Café Ana')
+    // Deja que la lista personal termine: mientras está pendiente los botones ya salen desactivados.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)))
     expect(closeButton('ana@x.com')).toBeDisabled()
     expect(closeButton('luis@x.com')).toBeDisabled()
   })

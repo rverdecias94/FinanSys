@@ -34,7 +34,7 @@ export const CACHE_BUSTER = 'gestia-rq-v11'
 
 // Queries que se vuelven a consultar siempre al abrir la app (nunca rehidratar su valor).
 const NEVER_PERSIST = new Set([
-  'prepared-support', 'my-sessions', 'my-sessions-list',
+  'prepared-support', 'my-sessions', 'my-sessions-list', 'security-settings',
   'admin-security-settings', 'admin-sessions', 'admin-sessions-list',
 ])
 

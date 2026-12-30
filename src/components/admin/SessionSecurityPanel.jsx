@@ -286,7 +286,7 @@ function SessionsList() {
             row={rows.find((r) => r.id === item.id) || item}
             isOwn={item.id === ownId}
             // Hasta saber cuál es la sesión propia no se puede cerrar ninguna.
-            disabled={busy || !mine.isSuccess}
+            disabled={busy || !mine.isSuccess || !ownId}
             onClose={setTarget}
           />
         )}
