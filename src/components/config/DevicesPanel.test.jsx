@@ -7,10 +7,20 @@ const listMySessions = vi.hoisted(() => vi.fn())
 const getSecuritySettings = vi.hoisted(() => vi.fn())
 const revokeSession = vi.hoisted(() => vi.fn())
 const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+const realtime = vi.hoisted(() => ({ handler: null, removeChannel: vi.fn() }))
 
 vi.mock('@/services/sessions', () => ({ listMySessions, getSecuritySettings, revokeSession }))
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: { user: { id: 'u1' } } }) }))
 vi.mock('sonner', () => ({ toast }))
+vi.mock('@/config/supabase', () => ({
+  supabase: {
+    channel: vi.fn(() => {
+      const ch = { on: (_e, _f, cb) => { realtime.handler = cb; return ch }, subscribe: () => ch }
+      return ch
+    }),
+    removeChannel: realtime.removeChannel,
+  },
+}))
 
 import { DevicesPanel } from './DevicesPanel'
 
@@ -48,6 +58,7 @@ describe('DevicesPanel', () => {
   })
   beforeEach(() => {
     vi.clearAllMocks()
+    realtime.handler = null
     getSecuritySettings.mockResolvedValue({ cap: 2, inactivity_minutes: 30 })
     serve([HERE, PHONE])
   })
@@ -57,10 +68,20 @@ describe('DevicesPanel', () => {
     expect(await screen.findByText('Safari en iPhone')).toBeInTheDocument()
     expect(screen.getByText('este dispositivo')).toBeInTheDocument()
     expect(screen.getAllByText('Hace 5 min')).toHaveLength(2)
+    expect(screen.getAllByText(/^Conectado:/)).toHaveLength(2)
     expect(closeButton('Chrome en Windows')).toBeNull()
     expect(closeButton('Safari en iPhone')).toBeInTheDocument()
     expect(header()).toHaveTextContent('Estás usando 2 de 2')
     expect(closeOthers()).toBeNull()
+  })
+
+  it('un cambio por Realtime (nuevo dispositivo o cierre) recarga la lista sola', async () => {
+    renderPanel()
+    await screen.findByText('Safari en iPhone')
+    await waitFor(() => expect(realtime.handler).toBeTypeOf('function'))
+    serve([HERE, PHONE, TABLET])
+    realtime.handler({})
+    expect(await screen.findByText('Chrome en Android')).toBeInTheDocument()
   })
 
   it.each([

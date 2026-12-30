@@ -1,8 +1,9 @@
 /* eslint-disable react/prop-types */
-import { useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { MonitorSmartphone } from 'lucide-react'
 import { toast } from 'sonner'
+import { supabase } from '@/config/supabase'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -11,7 +12,7 @@ import { ResponsiveListing } from '@/components/common/ResponsiveListing'
 import { ListingRowsSkeleton } from '@/components/common/pageSkeletons'
 import { useSession } from '@/hooks/useSession'
 import { getSecuritySettings, listMySessions, revokeSession } from '@/services/sessions'
-import { sessionLastSeen } from '@/utils/sessionTime'
+import { sessionLastSeen, sessionConnectedSince } from '@/utils/sessionTime'
 
 export const MY_SESSIONS_KEY = 'my-sessions'
 export const MY_SESSIONS_LIST_KEY = 'my-sessions-list'
@@ -32,6 +33,9 @@ function DeviceRow({ row, busy, onClose }) {
         <div className="min-w-0">
           <p className="break-words text-sm font-medium">{deviceName(row)}</p>
           <p className="text-xs text-muted-foreground">{sessionLastSeen(row.last_seen_at)}</p>
+          {sessionConnectedSince(row.created_at) && (
+            <p className="text-xs text-muted-foreground">Conectado: {sessionConnectedSince(row.created_at)}</p>
+          )}
         </div>
       </div>
       <div className="flex shrink-0 border-t pt-3 sm:border-0 sm:pt-0">
@@ -54,6 +58,7 @@ function DeviceRow({ row, busy, onClose }) {
 export function DevicesPanel() {
   const { session } = useSession()
   const userId = session?.user?.id
+  const queryClient = useQueryClient()
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [busy, setBusy] = useState(false)
 
@@ -66,6 +71,21 @@ export function DevicesPanel() {
     retry: false,
     meta: { silent: true },
   })
+
+  // Autorecarga en vivo: un nuevo dispositivo (INSERT) o un cierre (UPDATE de revoked_at) refresca la
+  // lista sin que el usuario tenga que recargar. La RLS de active_sessions acota a las filas propias.
+  useEffect(() => {
+    if (!userId) return undefined
+    const channel = supabase
+      .channel(`my-sessions-${userId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'active_sessions', filter: `user_id=eq.${userId}` },
+        () => { queryClient.invalidateQueries({ queryKey: [MY_SESSIONS_KEY, userId] }) }
+      )
+      .subscribe()
+    return () => { supabase.removeChannel(channel) }
+  }, [userId, queryClient])
   const { data: settings } = useQuery({
     queryKey: ['security-settings', userId],
     queryFn: getSecuritySettings,

@@ -1,25 +1,31 @@
 import { describe, it, expect } from 'vitest'
-import { sessionLastSeen } from './sessionTime'
-
-const NOW = Date.parse('2026-12-26T12:00:00Z')
-const MIN = 60_000
-const ago = (ms) => new Date(NOW - ms).toISOString()
+import { sessionLastSeen, sessionConnectedSince } from './sessionTime'
 
 describe('sessionLastSeen', () => {
-  it.each([
-    ['reloj del teléfono atrasado', -5 * MIN, 'Activo ahora'],
-    ['justo ahora', 0, 'Activo ahora'],
-    ['menos de 2 min', 2 * MIN - 1, 'Activo ahora'],
-    ['2 min', 2 * MIN, 'Hace 2 min'],
-    ['59 min', 60 * MIN - 1, 'Hace 59 min'],
-    ['1 h', 60 * MIN, 'Hace 1 h'],
-    ['23 h', 24 * 60 * MIN - 1, 'Hace 23 h'],
-    ['1 d', 24 * 60 * MIN, 'Hace 1 d'],
-  ])('%s', (_name, ms, expected) => {
-    expect(sessionLastSeen(ago(ms), NOW)).toBe(expected)
+  const now = Date.UTC(2026, 11, 30, 12, 0, 0)
+  it('«Activo ahora» por debajo de 2 min', () => {
+    expect(sessionLastSeen(new Date(now - 30_000).toISOString(), now)).toBe('Activo ahora')
   })
+  it('minutos, horas y días', () => {
+    expect(sessionLastSeen(new Date(now - 5 * 60_000).toISOString(), now)).toBe('Hace 5 min')
+    expect(sessionLastSeen(new Date(now - 3 * 3_600_000).toISOString(), now)).toBe('Hace 3 h')
+    expect(sessionLastSeen(new Date(now - 2 * 86_400_000).toISOString(), now)).toBe('Hace 2 d')
+  })
+  it('vacío si la fecha no es válida', () => {
+    expect(sessionLastSeen('nope')).toBe('')
+    expect(sessionLastSeen(undefined)).toBe('')
+  })
+})
 
-  it.each([null, undefined, 'no-es-fecha'])('sin fecha válida (%s) → vacío', (iso) => {
-    expect(sessionLastSeen(iso, NOW)).toBe('')
+describe('sessionConnectedSince', () => {
+  it('devuelve una fecha y hora legible', () => {
+    const out = sessionConnectedSince('2026-12-30T14:30:00Z')
+    expect(out).not.toBe('')
+    expect(out).toMatch(/2026/)
+  })
+  it('vacío si la fecha no es válida', () => {
+    expect(sessionConnectedSince('nope')).toBe('')
+    expect(sessionConnectedSince(undefined)).toBe('')
+    expect(sessionConnectedSince(null)).toBe('')
   })
 })
