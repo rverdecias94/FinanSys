@@ -69,6 +69,7 @@ export const NOTIFICATION_TYPES = [
   t('plan_cycle', 'plan', 'Plan por vencer o en gracia', 'Aviso de cobro próximo, periodo de gracia o bloqueo.', true, { severity: 'warning', implemented: true }),
   t('plan_payment_confirmed', 'plan', 'Pago del plan confirmado', 'Se aprobó tu pago de suscripción.', true, { severity: 'success', implemented: true }),
   // Sistema / datos
+  t('new_device', 'sistema', 'Nuevo dispositivo conectado', 'Alguien inició sesión en tu cuenta desde un equipo nuevo.', true, { severity: 'warning', implemented: true }),
   t('fx_rate_missing', 'sistema', 'Falta la tasa del dólar de hoy', 'Aún no registraste la tasa del día.', false),
   t('period_close_due', 'sistema', 'Período contable por cerrar', 'Se acerca el fin de un período abierto.', false),
   t('offline_sync', 'sistema', 'Sincronización sin conexión', 'Terminó de sincronizar o hubo conflictos.', false),
