@@ -6,6 +6,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 const signOut = vi.hoisted(() => vi.fn(() => Promise.resolve({ error: null })))
 const guard = vi.hoisted(() => ({ current: null }))
 vi.mock('@/hooks/useSessionGuard', () => ({ useSessionGuard: () => guard.current }))
+vi.mock('@/services/sessions', () => ({
+  getSecuritySettings: () => Promise.resolve({ cap: null, inactivity_minutes: 1 }),
+}))
 vi.mock('@/config/supabase', () => ({ supabase: { auth: { signOut } } }))
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: null }) }))
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ isOwner: true }) }))
@@ -81,5 +84,17 @@ describe('SidebarLayout · sesión', () => {
     expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
     expect(retryClose).toHaveBeenCalled()
+  })
+
+  it('avisa por inactividad con los minutos configurados', async () => {
+    vi.useFakeTimers()
+    try {
+      renderLayout()
+      await act(async () => {}) // llegan los minutos configurados
+      await act(() => vi.advanceTimersByTimeAsync(60_000))
+      expect(screen.getByRole('alertdialog', { name: '¿Sigues ahí?' })).toBeTruthy()
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

@@ -14,6 +14,9 @@ import {
 import { RouteOutletSkeleton } from '@/components/common/pageSkeletons'
 import { signOutLocal } from '@/offline/closeSession'
 import { useSessionGuard } from '@/hooks/useSessionGuard'
+import { useIdleLogout } from '@/hooks/useIdleLogout'
+import { IdleLogoutModal } from '@/components/auth/IdleLogoutModal'
+import { getSecuritySettings } from '@/services/sessions'
 import { AuthShell } from '@/components/auth/AuthShell'
 import { SessionLimitScreen } from '@/components/auth/SessionLimitScreen'
 import { useSubscription } from '@/context/SubscriptionContext'
@@ -162,6 +165,26 @@ function SidebarAccountMeta({ planId, isOwner, roleName }) {
         <span className="truncate">{role}</span>
       </div>
     </div>
+  )
+}
+
+/** Cierre por inactividad. Aparte para que la cuenta atrás no repinte todo el layout. */
+function IdleLogout() {
+  const [inactivityMinutes, setInactivityMinutes] = useState(30)
+  useEffect(() => {
+    getSecuritySettings().then((settings) => setInactivityMinutes(settings.inactivity_minutes))
+  }, [])
+  const { warning, secondsLeft, unsynced, busy, stay, leave } = useIdleLogout({ inactivityMinutes })
+
+  return (
+    <IdleLogoutModal
+      open={warning}
+      secondsLeft={secondsLeft}
+      unsynced={unsynced}
+      busy={busy}
+      onStay={stay}
+      onLeave={leave}
+    />
   )
 }
 
@@ -612,6 +635,7 @@ function SidebarLayoutContent() {
           centerAvailable={notificationsAvailable}
           onOpenCenter={() => setPanelOpen(true)}
         />
+        <IdleLogout />
       </div>
     </TooltipProvider>
   )
