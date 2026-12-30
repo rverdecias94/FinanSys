@@ -782,7 +782,7 @@ export default function FinanzasMejorado() {
       {/* El filtro sigue montado (solo oculto en móvil) para que el período siga emitiéndose. */}
       <div id="finanzas-filtros" className={filtersOpen ? 'block' : 'hidden sm:block'}>
       <DateRangeFilter onFilterChange={handleDateSelect} className="sm:w-full">
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:gap-4 sm:items-end">
+        <div className="flex w-full flex-col gap-3 sm:flex-row sm:flex-wrap sm:gap-4 sm:items-end">
           <div className="w-full space-y-2 sm:w-auto">
             <Label>Moneda</Label>
             <Select value={currencyFilter} onValueChange={setCurrencyFilter}>
@@ -833,7 +833,7 @@ export default function FinanzasMejorado() {
       </div>
 
       {/* Resumen de totales (compacto: 2×2 en móvil) — skeleton mientras rehidrata IndexedDB (no flash de ceros). */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-2 min-[1360px]:grid-cols-4 lg:gap-4">
         <Card {...drilldownCardProps('income', 'Total Ingresos')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Ingresos</CardTitle>

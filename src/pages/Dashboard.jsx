@@ -537,12 +537,12 @@ export default function Dashboard() {
           <div className="grid gap-6 lg:grid-cols-7">
             <Card className="lg:col-span-4">
               <CardHeader>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <div>
                     <CardTitle>Ingresos vs gastos</CardTitle>
                     <CardDescription>Comparativa mensual ({panelCurrency || '—'})</CardDescription>
                   </div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     <Select value={barTypeFilter} onValueChange={setBarTypeFilter}>
                       <SelectTrigger className="w-full sm:w-[120px] text-xs">
                         <SelectValue />
@@ -608,12 +608,12 @@ export default function Dashboard() {
 
             <Card className="lg:col-span-3">
               <CardHeader>
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                   <div>
                     <CardTitle>Por categoría</CardTitle>
                     <CardDescription>Ingresos y gastos · {panelCurrency || '—'}</CardDescription>
                   </div>
-                  <div className="flex flex-col gap-2 sm:flex-row">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
                     <Select value={distTypeFilter} onValueChange={setDistTypeFilter}>
                       <SelectTrigger className="w-full sm:w-[120px] text-xs">
                         <SelectValue />

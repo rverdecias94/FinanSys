@@ -38,8 +38,8 @@ export function PaymentReminderBanner() {
     <div
       role="status"
       aria-live="polite"
-      className={`flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-center text-xs text-foreground sm:text-sm ${
-        isGrace ? 'border-destructive/30 bg-destructive/10' : 'border-warning/30 bg-warning/10'
+      className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-b px-3 py-2 text-center text-xs font-medium text-foreground sm:text-sm ${
+        isGrace ? 'border-destructive/40 bg-destructive/15' : 'border-warning/40 bg-warning/15'
       }`}
     >
       {isGrace ? (
@@ -59,9 +59,7 @@ export function PaymentReminderBanner() {
       <button
         type="button"
         onClick={() => navigate('/cuenta/plan')}
-        className={`shrink-0 rounded px-2 py-0.5 font-semibold underline-offset-2 hover:underline ${
-          isGrace ? 'text-destructive' : 'text-warning'
-        }`}
+        className="shrink-0 rounded-md bg-foreground px-3 py-1 text-xs font-semibold text-background transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         Renovar
       </button>

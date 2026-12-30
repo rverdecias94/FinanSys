@@ -231,7 +231,7 @@ export const DateRangeFilter = ({ onFilterChange, children, className }) => {
         </>
       )}
 
-      {children && <div className="w-full sm:w-auto sm:ml-auto">{children}</div>}
+      {children && <div className="w-full sm:w-auto">{children}</div>}
     </div>
   )
 }
