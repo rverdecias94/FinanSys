@@ -55,7 +55,8 @@
 
 ### 4.3 Menú por rol (verificado 2026-11-26)
 - Sidebar y bottom nav usan `visibleGroupItems` (`src/navigation/navConfig.js`). Un grupo sin ningún ítem visible **no se pinta**.
-- El rol de sistema Editor no tiene `config.view`, `team.manage` ni `logs.view`: no ve las categorías Cuenta ni Acceso.
+- El rol de sistema Editor no tiene `config.view`, `team.manage` ni `logs.view`.
+- «Dispositivos» (`/cuenta/dispositivos`, grupo Cuenta) no pide permiso: todo usuario lo ve y, si es su único ítem de Cuenta, como enlace directo (también en móvil).
 
 ## 5. Tema y semántica de color (verificado en `src/index.css` + `tailwind.config.js`)
 - **Modo claro/oscuro** vía clase `.dark` (`darkMode: ["class"]`) y variables HSL en `:root` / `.dark`.

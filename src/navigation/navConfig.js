@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, ShieldCheck, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3,
+  Sparkles, ShieldAlert, ShieldCheck, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3, MonitorSmartphone,
 } from 'lucide-react'
 import { NOTIFICATION_PERMISSIONS } from '@/utils/notificationTypes'
 
@@ -84,6 +84,8 @@ export const NAV_GROUPS = [
         opensPanel: true,
         hint: 'Historial de avisos y qué avisos recibir',
       },
+      // Sin permiso: cualquier usuario gestiona las sesiones de su propia cuenta.
+      { to: '/cuenta/dispositivos', label: 'Dispositivos', icon: MonitorSmartphone, hint: 'Dónde está abierta tu cuenta' },
     ],
   },
 ]

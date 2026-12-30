@@ -33,7 +33,7 @@ export const queryPersister = createAsyncStoragePersister({
 export const CACHE_BUSTER = 'gestia-rq-v11'
 
 // Queries que se vuelven a consultar siempre al abrir la app (nunca rehidratar su valor).
-const NEVER_PERSIST = new Set(['prepared-support'])
+const NEVER_PERSIST = new Set(['prepared-support', 'my-sessions', 'my-sessions-list'])
 
 /**
  * ¿Es seguro persistir esta query? Solo si terminó bien y, si es un listado infinito,
