@@ -115,6 +115,26 @@ describe('DevicesPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull()
   })
 
+  it('si la conexión cae al confirmar, el diálogo no se queda colgado', async () => {
+    serve([HERE, PHONE, TABLET])
+    revokeSession.mockImplementation(async () => {
+      onlineManager.setOnline(false)
+      throw new TypeError('Failed to fetch')
+    })
+    const user = userEvent.setup()
+    try {
+      renderPanel()
+      await screen.findByText('Chrome en Android')
+      await user.click(closeOthers())
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar las demás' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(closeOthers()).toBeEnabled()
+      expect(toast.error).toHaveBeenCalled()
+    } finally {
+      onlineManager.setOnline(true)
+    }
+  })
+
   it('mientras carga lo dice', () => {
     listMySessions.mockReturnValue(new Promise(() => {}))
     renderPanel()

@@ -182,7 +182,7 @@ function SettingsForm() {
   )
 }
 
-function SessionRow({ row, isOwn, busy, onClose }) {
+function SessionRow({ row, isOwn, disabled, onClose }) {
   return (
     <div className="flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
       <div className="flex min-w-0 items-center gap-3">
@@ -203,7 +203,7 @@ function SessionRow({ row, isOwn, busy, onClose }) {
         ) : (
           <Button
             type="button" variant="outline" size="sm" className="h-11 w-full text-destructive sm:h-9 sm:w-auto"
-            disabled={busy} aria-label={`Cerrar la sesión de ${row.user_email} (${row.device_label || 'dispositivo sin nombre'})`}
+            disabled={disabled} aria-label={`Cerrar la sesión de ${row.user_email} (${row.device_label || 'dispositivo sin nombre'})`}
             onClick={() => onClose(row)}
           >
             Cerrar
@@ -235,14 +235,14 @@ function SessionsList() {
     meta: { silent: true },
   })
   // La lista global no marca la sesión propia; la lista personal sí (mismo `id`).
-  const { data: mine } = useQuery({
+  const mine = useQuery({
     queryKey: ['my-sessions', 'admin-panel'],
     queryFn: listMySessions,
     staleTime: 0,
     retry: false,
     meta: { silent: true },
   })
-  const ownId = mine?.find((s) => s.is_current)?.id
+  const ownId = mine.data?.find((s) => s.is_current)?.id
   const rows = query.data || []
 
   const close = async () => {
@@ -253,9 +253,10 @@ function SessionsList() {
     } catch {
       toast.error(`No se pudo cerrar la sesión de ${target.user_email}`)
     }
-    await query.refetch()
     setBusy(false)
     setTarget(null)
+    // Sin await: sin red la consulta queda en pausa y dejaría el diálogo colgado.
+    void query.refetch()
   }
 
   let body
@@ -284,7 +285,8 @@ function SessionsList() {
           <SessionRow
             row={rows.find((r) => r.id === item.id) || item}
             isOwn={item.id === ownId}
-            busy={busy}
+            // Hasta saber cuál es la sesión propia no se puede cerrar ninguna.
+            disabled={busy || !mine.isSuccess}
             onClose={setTarget}
           />
         )}
@@ -311,6 +313,16 @@ function SessionsList() {
       <CardContent className="space-y-3">
         {rows.length >= SESSIONS_LIMIT && (
           <Notice>Se muestran las {SESSIONS_LIMIT} más recientes. Usa el buscador para encontrar otras.</Notice>
+        )}
+        {mine.isError && (
+          <div role="alert" className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm text-muted-foreground">
+              No se pudo identificar tu sesión. Por seguridad, no se puede cerrar ninguna todavía.
+            </p>
+            <Button type="button" variant="outline" size="sm" className="h-11 w-full shrink-0 sm:h-9 sm:w-auto" onClick={() => mine.refetch()}>
+              Reintentar
+            </Button>
+          </div>
         )}
         {body}
       </CardContent>

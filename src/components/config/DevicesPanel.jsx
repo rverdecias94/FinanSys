@@ -83,9 +83,10 @@ export function DevicesPanel() {
     const failed = targets.filter((_, i) => results[i].status === 'rejected')
     if (failed.length) toast.error(`No se pudo cerrar: ${failed.map(deviceName).join(', ')}`)
     else toast.success(targets.length > 1 ? 'Sesiones cerradas' : 'Sesión cerrada')
-    await sessionsQuery.refetch()
     setBusy(false)
     setConfirmOpen(false)
+    // Sin await: sin red la consulta queda en pausa y dejaría el diálogo colgado.
+    void sessionsQuery.refetch()
   }
 
   let body

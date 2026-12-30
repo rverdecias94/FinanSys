@@ -152,6 +152,7 @@ describe('SessionSecurityPanel', () => {
     const user = userEvent.setup()
     renderPanel()
     await screen.findByText('Taller Luis')
+    await waitFor(() => expect(closeButton('luis@x.com')).toBeEnabled())
     await user.click(closeButton('luis@x.com'))
     const dialog = await screen.findByRole('dialog')
     expect(api.adminRevokeSession).not.toHaveBeenCalled()
@@ -167,6 +168,7 @@ describe('SessionSecurityPanel', () => {
     const user = userEvent.setup()
     renderPanel()
     await screen.findByText('Taller Luis')
+    await waitFor(() => expect(closeButton('luis@x.com')).toBeEnabled())
     await user.click(closeButton('luis@x.com'))
     await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar sesión' }))
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('No se pudo cerrar la sesión de luis@x.com'))
@@ -181,6 +183,50 @@ describe('SessionSecurityPanel', () => {
     expect(await screen.findByText('este dispositivo')).toBeInTheDocument()
     expect(closeButton('ana@x.com')).toBeNull()
     expect(closeButton('luis@x.com')).toBeInTheDocument()
+  })
+
+  it('mientras no se sabe cuál es la sesión propia, ninguna se puede cerrar', async () => {
+    api.listMySessions.mockReturnValue(new Promise(() => {}))
+    renderPanel()
+    await screen.findByText('Café Ana')
+    expect(closeButton('ana@x.com')).toBeDisabled()
+    expect(closeButton('luis@x.com')).toBeDisabled()
+  })
+
+  it('si falla la consulta de la sesión propia no deja cerrar, lo dice y permite reintentar', async () => {
+    api.listMySessions.mockRejectedValue(new Error('boom'))
+    const user = userEvent.setup()
+    renderPanel()
+    expect(await screen.findByText(/No se pudo identificar tu sesión/)).toBeInTheDocument()
+    await screen.findByText('Café Ana')
+    expect(closeButton('ana@x.com')).toBeDisabled()
+    expect(closeButton('luis@x.com')).toBeDisabled()
+
+    api.listMySessions.mockResolvedValue([{ id: 'a', is_current: true }])
+    await user.click(screen.getByRole('button', { name: 'Reintentar' }))
+    await waitFor(() => expect(closeButton('luis@x.com')).toBeEnabled())
+    expect(closeButton('ana@x.com')).toBeNull()
+    expect(screen.queryByText(/No se pudo identificar tu sesión/)).toBeNull()
+  })
+
+  it('si la conexión cae al confirmar, el diálogo no se queda colgado', async () => {
+    api.adminRevokeSession.mockImplementation(async () => {
+      onlineManager.setOnline(false)
+      throw new TypeError('Failed to fetch')
+    })
+    const user = userEvent.setup()
+    try {
+      renderPanel()
+      await screen.findByText('Taller Luis')
+      await waitFor(() => expect(closeButton('luis@x.com')).toBeEnabled())
+      await user.click(closeButton('luis@x.com'))
+      await user.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cerrar sesión' }))
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+      expect(closeButton('luis@x.com')).toBeEnabled()
+      expect(toast.error).toHaveBeenCalledWith('No se pudo cerrar la sesión de luis@x.com')
+    } finally {
+      onlineManager.setOnline(true)
+    }
   })
 
   it('buscar pasa `search` al servidor y dice si no hay resultados', async () => {
