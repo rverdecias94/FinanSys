@@ -1,9 +1,11 @@
-import { describe, it, expect, vi, beforeAll } from 'vitest'
-import { render, screen, fireEvent } from '@testing-library/react'
+import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest'
+import { render, screen, fireEvent, act } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
-const signOut = vi.hoisted(() => vi.fn())
+const signOut = vi.hoisted(() => vi.fn(() => Promise.resolve({ error: null })))
+const guard = vi.hoisted(() => ({ current: null }))
+vi.mock('@/hooks/useSessionGuard', () => ({ useSessionGuard: () => guard.current }))
 vi.mock('@/config/supabase', () => ({ supabase: { auth: { signOut } } }))
 vi.mock('@/hooks/useSession', () => ({ useSession: () => ({ session: null }) }))
 vi.mock('@/context/BusinessContext', () => ({ useBusiness: () => ({ isOwner: true }) }))
@@ -32,20 +34,52 @@ vi.mock('@/components/navigation/ThemeToggle', () => ({ ThemeToggle: () => null,
 vi.mock('@/components/BrandLogo', () => ({ default: () => null }))
 
 import SidebarLayout from './SidebarLayout'
+import { closeSettled } from '@/offline/closeSession'
 
-describe('SidebarLayout · Cerrar sesión', () => {
+const free = { blocked: null, closing: null }
+
+const renderLayout = () =>
+  render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MemoryRouter><SidebarLayout /></MemoryRouter>
+    </QueryClientProvider>,
+  )
+
+describe('SidebarLayout · sesión', () => {
   beforeAll(() => {
     window.matchMedia = (q) => ({ matches: false, media: q, addEventListener() {}, removeEventListener() {} })
   })
+  beforeEach(() => {
+    guard.current = free
+    signOut.mockClear()
+  })
 
-  it('cierra solo este dispositivo (sidebar, riel y header móvil)', () => {
-    render(
-      <QueryClientProvider client={new QueryClient()}>
-        <MemoryRouter><SidebarLayout /></MemoryRouter>
-      </QueryClientProvider>,
-    )
+  it('cierra solo este dispositivo (sidebar, riel y header móvil)', async () => {
+    renderLayout()
     const buttons = screen.getAllByRole('button', { name: 'Cerrar sesión' })
-    buttons.forEach((b) => fireEvent.click(b))
+    for (const button of buttons) {
+      fireEvent.click(button)
+      await act(() => closeSettled())
+    }
     expect(signOut.mock.calls).toEqual(buttons.map(() => [{ scope: 'local' }]))
+  })
+
+  it('con el tope lleno pinta la pantalla de dispositivos en lugar de la app', () => {
+    guard.current = {
+      ...free,
+      blocked: { cap: 1, sessions: [{ id: 'a', device_label: 'Teléfono' }], inactivityMinutes: 30 },
+    }
+    renderLayout()
+    expect(screen.getByRole('button', { name: /Cerrar esta y entrar/ })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull()
+  })
+
+  it('mientras sale de una sesión cerrada no deja usar la app y permite reintentar', () => {
+    const retryClose = vi.fn()
+    guard.current = { ...free, closing: { failed: true }, retryClose }
+    renderLayout()
+    expect(screen.queryByRole('button', { name: 'Cerrar sesión' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }))
+    expect(retryClose).toHaveBeenCalled()
   })
 })

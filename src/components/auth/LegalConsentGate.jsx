@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { ShieldCheck, Loader2, ExternalLink } from 'lucide-react'
 import { useSession } from '@/hooks/useSession'
-import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -59,7 +59,7 @@ export function LegalConsentGate() {
   }
 
   const handleLogout = async () => {
-    await supabase.auth.signOut({ scope: 'local' })
+    await signOutLocal()
   }
 
   return (

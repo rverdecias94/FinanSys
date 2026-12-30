@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useState, Suspense, useRef } from 'react'
 import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
@@ -11,7 +12,10 @@ import {
   Crown,
 } from 'lucide-react'
 import { RouteOutletSkeleton } from '@/components/common/pageSkeletons'
-import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
+import { useSessionGuard } from '@/hooks/useSessionGuard'
+import { AuthShell } from '@/components/auth/AuthShell'
+import { SessionLimitScreen } from '@/components/auth/SessionLimitScreen'
 import { useSubscription } from '@/context/SubscriptionContext'
 import PermissionGuard from '@/components/SubscriptionGuard' // Actually PermissionGuard
 import { isSystemAdmin } from '@/services/permissions'
@@ -258,7 +262,7 @@ function SidebarLayoutContent() {
   }, [openGroups])
 
   const handleLogout = async () => {
-    await supabase.auth.signOut({ scope: 'local' })
+    await signOutLocal()
   }
 
   const toggleGroup = (id) => {
@@ -615,9 +619,51 @@ function SidebarLayoutContent() {
   return layout
 }
 
+/** La sesión ya no vale en el servidor: no se deja usar la app mientras se sale. */
+function SessionClosingScreen({ failed, onRetry }) {
+  return (
+    <AuthShell title="Cerrando sesión" subtitle={null}>
+      <div className="space-y-4">
+        <p role="status" className="text-center text-sm leading-relaxed text-foreground">
+          {failed
+            ? 'Tu sesión está cerrada, pero falta conexión para salir de este dispositivo. Revisa tu conexión.'
+            : 'Cerrando sesión…'}
+        </p>
+        {failed && (
+          <Button type="button" className="h-11 w-full" onClick={onRetry}>
+            Reintentar
+          </Button>
+        )}
+      </div>
+    </AuthShell>
+  )
+}
+
 // Los proveedores envuelven al contenido (no al revés) para que los hooks del layout,
 // como los recordatorios de pago, puedan usar el centro de notificaciones.
 export default function SidebarLayout() {
+  const guard = useSessionGuard()
+
+  if (guard.closing) {
+    return <SessionClosingScreen failed={guard.closing.failed} onRetry={guard.retryClose} />
+  }
+  if (guard.blocked) {
+    return (
+      <SessionLimitScreen
+        cap={guard.blocked.cap}
+        sessions={guard.blocked.sessions}
+        inactivityMinutes={guard.blocked.inactivityMinutes}
+        busy={guard.busy}
+        error={guard.error}
+        onCloseAndEnter={guard.closeAndEnter}
+        onCancel={guard.cancel}
+        unsynced={guard.unsynced}
+        onKeep={guard.keep}
+        onDiscard={guard.discard}
+      />
+    )
+  }
+
   return (
     <FxGateProvider>
       <NotificationsProvider>
