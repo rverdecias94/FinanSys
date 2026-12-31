@@ -64,7 +64,7 @@ export const SubscriptionProvider = ({ children }) => {
 
   const FALLBACK_PLAN_LIMITS = {
     free: {
-      monthly_transactions: 150,
+      monthly_transactions: 300,
       products: 50,
       areas: 1,
       currencies: 1,
@@ -77,7 +77,7 @@ export const SubscriptionProvider = ({ children }) => {
       ai_calc_queries: 0
     },
     premium: {
-      monthly_transactions: 1500,
+      monthly_transactions: 3000,
       products: 200,
       areas: 10,
       currencies: Infinity,

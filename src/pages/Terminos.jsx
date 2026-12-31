@@ -118,7 +118,7 @@ export default function Terminos() {
         actualizada dentro de la aplicación, en <strong>Configuración › Planes</strong>.
       </p>
       <p>
-        4.2. A título informativo, el Plan Inicial actualmente contempla límites como: 150
+        4.2. A título informativo, el Plan Inicial actualmente contempla límites como: 300
         transacciones por mes, 50 productos, 1 área de inventario, 1 moneda activa y sin miembros de
         equipo adicionales. El Plan Negocio amplía estos límites (por ejemplo, monedas ilimitadas,
         hasta 5 miembros, Radar a 15 días y cupos limitados de Copiloto/OCR) y el Plan Élite ofrece
