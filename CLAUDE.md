@@ -100,7 +100,7 @@
 
 ## 5.4 Drill-down financiero (verificado 2026-12-02)
 - Tarjetas de ingresos, gastos y balance en Finanzas abren un detalle que respeta los filtros activos.
-- Consulta todas las filas en páginas de 100; la lista muestra 20 inicialmente y permite cargar más.
+- Consulta todas las filas en páginas de 1.000; la lista muestra 20 inicialmente y permite cargar más.
 - Fechas date-only usan calendario local; el modal readonly recibe detalles, cuenta, impuestos, folio y referencia.
 - Implementación solo cliente; sin migración Supabase.
 
@@ -254,6 +254,13 @@
 - Buckets con `file_size_limit` 2 MB y PDF en `transaction-images`: `20270125_upload_limits_2mb.sql` (**aplicada en prod el 2026-12-31**, `upload_limits_2mb`).
 - **Finanzas: los archivos se suben ANTES de encolar la mutación** (`uploadPendingAttachments` en `handleTransactionSubmit`); el outbox solo guarda texto y descarta `File/Blob` (por eso las fotos se perdían en silencio). En ventas de producto se añaden después con `setTransactionAttachments`.
 - Al cambiar la foto de un producto o el banner se borra la versión anterior con otra extensión.
+
+## 5.27 INVARIANTE — Nunca sumar filas con un select directo (2026-12-31; migración `20270126_ledger_sums.sql` APLICADA en prod, `ledger_sums`)
+- **La API de Supabase corta en 1.000 filas sin avisar** (también con `.limit(5000)`). Sumar, contar o exportar en el cliente con un select directo da cifras incompletas.
+- **Totales de movimientos:** `fetchTransactionSums` (`services/finanzas.js`) → RPC `get_transaction_sums` (una fila por mes/tipo/moneda/categoría/estado, sin anulados). La usan panel, resúmenes, distribución, `getFilteredTotals` y presupuestos. **Saldos de cajas:** RPC `get_account_movement_totals`. Devuelven `jsonb` (sin tope) y, sin `finanzas.view`, `[]`.
+- **Si hacen falta las filas:** `fetchAllRows(() => consulta)` (`services/fetchAllRows.js`): avanza por `id`, que debe ir en el select. Páginas con `.range()`: añadir siempre `id` como desempate del orden. No pasar miles de ids a `.in()`.
+- **Saldo inicial:** `updateBalanceConfig` → RPC `set_initial_balances` (exige `config.edit`), que recalcula la caja con `paid_amount`, igual que el trigger. Antes el cliente sumaba `amount` y metía lo pendiente de cobro en «Caja cobrada».
+- Regresión: `src/services/rowLimit.test.js` simula el corte de 1.000. Topes que siguen a propósito: historial del Mostrador (300, avisa), pedidos web (200), catálogo de Sitio Web (200) y elaborados (300).
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.

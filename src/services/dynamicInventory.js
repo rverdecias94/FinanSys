@@ -2,6 +2,7 @@ import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId } from '@/services/team'
+import { fetchAllRows } from '@/services/fetchAllRows'
 
 export async function listAreas(userUuid, { page, pageSize } = {}) {
   if (!userUuid) throw new Error('User UUID is required')
@@ -517,15 +518,13 @@ export async function deleteInventoryItem(itemId, userId, businessId) {
 }
 
 export async function exportInventoryData(businessId) {
-  const { data, error } = await supabase
+  const data = await fetchAllRows(() => supabase
     .from('inventory_items')
     .select('*')
-    .eq('user_id', businessId)
-    .order('created_at', { ascending: false })
-    .limit(5000)
+    .eq('user_id', businessId))
+  data.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
 
-  if (error) throw error
   // Carga diferida: la librería de exportación (~1.5MB) no entra en el arranque.
   const { exportToExcel } = await import('@/utils/exportUtils')
-  exportToExcel('Inventario', data || [], `inventario_${new Date().toISOString().slice(0, 10)}`)
+  exportToExcel('Inventario', data, `inventario_${new Date().toISOString().slice(0, 10)}`)
 }

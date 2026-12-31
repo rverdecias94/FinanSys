@@ -51,6 +51,7 @@ export async function listAuditLogs({
     .select('id, action, resource, details, ip_address, created_at, user_email, area, old_value, new_value', { count: 'exact' })
     .eq('business_id', businessId)
     .order('created_at', { ascending: false })
+    .order('id', { ascending: false })
 
   query = applyAuditLogFilters(query, { searchTerm, area, action, startDate, endDate })
 
@@ -82,6 +83,7 @@ export async function listAllAuditLogs({
       .select('id, action, resource, details, ip_address, created_at, user_email, area, old_value, new_value', { count: 'exact' })
       .eq('business_id', businessId)
       .order('created_at', { ascending: false })
+      .order('id', { ascending: false })
 
     query = applyAuditLogFilters(query, { searchTerm, area, action, startDate, endDate })
 

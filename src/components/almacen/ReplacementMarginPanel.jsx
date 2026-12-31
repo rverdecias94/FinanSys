@@ -74,7 +74,7 @@ export function ReplacementMarginPanel({ onApplied }) {
 
   const productsQuery = useQuery({
     queryKey: ['warehouse', 'productsSelection', businessId || userId],
-    queryFn: () => listProductsForSelection({ userId, businessId, limit: 5000 }),
+    queryFn: () => listProductsForSelection({ userId, businessId }),
     enabled: !!userId && !!businessId,
   })
 

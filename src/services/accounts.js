@@ -1,6 +1,7 @@
 import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { getEffectiveUserId } from '@/services/team'
+import { fetchAllRows } from '@/services/fetchAllRows'
 import { logAction } from '@/services/auditLogger'
 import { balanceForAccount, defaultCashAccountName, normalizeBoxGroup } from '@/utils/accountBalances'
 
@@ -45,26 +46,6 @@ export async function listAccounts({ userId, businessId, activeOnly = true } = {
   const { data, error } = await q
   if (error) throw error
   return data || []
-}
-
-/** Saldos por cuenta: opening + paid cobrado de transacciones con ese account_id. */
-export async function listAccountBalances({ userId, businessId } = {}) {
-  const effectiveUserId = getEffectiveUserId(userId, businessId)
-  const accounts = await listAccounts({ userId, businessId, activeOnly: true })
-  if (!accounts.length) return []
-
-  const ids = accounts.map((a) => a.id)
-  const { data: txs, error } = await supabase
-    .from('transactions')
-    .select('id, account_id, type, paid_amount')
-    .eq('user_id', effectiveUserId)
-    .in('account_id', ids)
-  if (error) throw error
-
-  return accounts.map((account) => ({
-    ...account,
-    balance: balanceForAccount(account, txs || []),
-  }))
 }
 
 export async function createAccount(payload, userId, businessId, { silent = false } = {}) {
@@ -207,28 +188,39 @@ export async function voidAccountTransfer(transferId) {
   return data
 }
 
-/** Saldos por cuenta incluyendo transferencias internas. */
+/**
+ * Saldos por cuenta: apertura + cobrado/pagado + transferencias internas. La suma la hace el
+ * servidor (RPC get_account_movement_totals): sumar aquí las filas se cortaba en 1.000.
+ */
 export async function listAccountBalancesWithTransfers({ userId, businessId } = {}) {
-  const effectiveUserId = getEffectiveUserId(userId, businessId)
-  const [accounts, txsRes, trRes] = await Promise.all([
+  const [accounts, totals] = await Promise.all([
     listAccounts({ userId, businessId, activeOnly: true }),
-    supabase
+    supabase.rpc('get_account_movement_totals'),
+  ])
+  if (!totals.error) {
+    const netById = new Map((totals.data || []).map((r) => [String(r.account_id), Number(r.net) || 0]))
+    return accounts.map((account) => ({
+      ...account,
+      balance: Math.round(((Number(account.opening_balance) || 0) + (netById.get(String(account.id)) || 0)) * 100) / 100,
+    }))
+  }
+  if (totals.error.code !== 'PGRST202' && totals.error.code !== '42883') throw totals.error
+
+  // Sin la migración 20270126: se leen todas las filas, por tandas.
+  const effectiveUserId = getEffectiveUserId(userId, businessId)
+  const [txs, transfers] = await Promise.all([
+    fetchAllRows(() => supabase
       .from('transactions')
       .select('id, account_id, type, paid_amount')
-      .eq('user_id', effectiveUserId),
-    supabase
+      .eq('user_id', effectiveUserId)),
+    fetchAllRows(() => supabase
       .from('account_transfers')
       .select('id, from_account_id, to_account_id, amount, status')
-      .eq('user_id', effectiveUserId),
+      .eq('user_id', effectiveUserId)),
   ])
-  if (txsRes.error) throw txsRes.error
-  if (trRes.error) throw trRes.error
-
-  return accounts.map((account) => ({
-    ...account,
-    balance: balanceForAccount(account, txsRes.data || [], trRes.data || []),
-  }))
+  return accounts.map((account) => ({ ...account, balance: balanceForAccount(account, txs, transfers) }))
 }
+
 /**
  * Elimina una caja SOLO si nunca se usó (sin movimientos, transferencias ni repeticiones) y no
  * está elegida en los ajustes de la tienda. Si tiene historial, el mensaje sugiere desactivarla.

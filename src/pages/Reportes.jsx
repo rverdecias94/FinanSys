@@ -39,7 +39,7 @@ import { ExportMenu } from '@/components/common/ExportMenu'
 import { SectionSwitcher } from '@/components/navigation/SectionSwitcher'
 import { ReportPreview } from '@/components/reportes/ReportPreview'
 import { ReportTypeCard } from '@/components/reportes/ReportTypeCard'
-import { fetchTransactionsForExport, listTransactions, getAgingReport, getFilteredTotals, getBalanceConfig, fetchSettledCashSources, listOpenAccounts } from '@/services/finanzas'
+import { fetchTransactionsForExport, listTransactions, getAgingReport, getFilteredTotals, getBalanceConfig, fetchSettledCashSources, listAllOpenAccounts } from '@/services/finanzas'
 import { AgingPanel } from '@/components/finanzas/AgingPanel'
 import { CashFlowPanel } from '@/components/finanzas/CashFlowPanel'
 import { PositionPanel } from '@/components/finanzas/PositionPanel'
@@ -188,18 +188,18 @@ const Reportes = () => {
   const cashLabels = CASH_BASIS_LABELS[cashBasis] || CASH_BASIS_LABELS.recorded
 
   // Detalle CxC/CxP abiertas (E2) para export — no mezcla monedas.
-  const { data: openRecvPage } = useQuery({
-    queryKey: ['openAccounts', 'receivable', effectiveUserId],
-    queryFn: () => listOpenAccounts({ direction: 'receivable', page: 1, pageSize: 100, userId, businessId }),
+  const { data: openRecv } = useQuery({
+    queryKey: ['openAccounts', 'receivable', 'all', effectiveUserId],
+    queryFn: () => listAllOpenAccounts({ direction: 'receivable', userId, businessId }),
     enabled: !!userId && !!effectiveUserId && canViewFinanzas
   })
-  const { data: openPayPage } = useQuery({
-    queryKey: ['openAccounts', 'payable', effectiveUserId],
-    queryFn: () => listOpenAccounts({ direction: 'payable', page: 1, pageSize: 100, userId, businessId }),
+  const { data: openPay } = useQuery({
+    queryKey: ['openAccounts', 'payable', 'all', effectiveUserId],
+    queryFn: () => listAllOpenAccounts({ direction: 'payable', userId, businessId }),
     enabled: !!userId && !!effectiveUserId && canViewFinanzas
   })
-  const openReceivableRows = buildOpenAccountRows(openRecvPage?.data || [], 'receivable')
-  const openPayableRows = buildOpenAccountRows(openPayPage?.data || [], 'payable')
+  const openReceivableRows = buildOpenAccountRows(openRecv || [], 'receivable')
+  const openPayableRows = buildOpenAccountRows(openPay || [], 'payable')
 
   // Posición (Q5 / P0-005): business_balances = caja cobrada; CxC/CxP informativos.
   const { data: balances = [] } = useQuery({

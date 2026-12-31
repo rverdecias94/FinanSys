@@ -2,6 +2,7 @@ import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId, validateResourceAccess } from '@/services/team'
+import { fetchAllRows } from '@/services/fetchAllRows'
 import { INTERNAL_PREFIX, buildInternalEan13, internalSeq } from '@/utils/barcode'
 import { excludePrepared, supportsPreparedProducts } from '@/services/preparedProducts'
 
@@ -28,6 +29,7 @@ export async function listProducts({ page = 1, pageSize = 10, search = '', categ
     // Lo recién creado primero (created_at); name como desempate estable.
     .order('created_at', { ascending: false })
     .order('name', { ascending: true })
+    .order('id', { ascending: true })
   // Los elaborados (café, comida) no son mercancía de Almacén.
   q = excludePrepared(q, hidePrepared)
 
@@ -64,24 +66,26 @@ export async function listProducts({ page = 1, pageSize = 10, search = '', categ
   return { data, count }
 }
 
-export async function listProductsForSelection({ userId, businessId, limit = 5000 } = {}) {
+export async function listProductsForSelection({ userId, businessId } = {}) {
   if (!userId) throw new Error('User ID is required for security isolation')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   const hidePrepared = await supportsPreparedProducts()
 
-  let q = supabase
+  const rows = await fetchAllRows(() => excludePrepared(supabase
     .from('products')
     .select('id, name, stock, category, currency, unit_price, sku, barcode, avg_cost, min_stock, max_stock, track_lot, track_serial, track_expiry, issue_strategy, target_margin_pct, is_for_sale, sale_quota, stock_unit, units_per_box')
-    .eq('user_id', effectiveUserId)
-    .order('name', { ascending: true })
-  q = excludePrepared(q, hidePrepared)
+    .eq('user_id', effectiveUserId), hidePrepared))
+  return rows.sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'es'))
+}
 
-  if (limit) q = q.limit(limit)
-
-  const { data, error } = await q
-  if (error) throw error
-  return data || []
+/** Existencias de TODA la mercancía (sin elaborados), para contar y avisar de mínimos. */
+export async function listStockLevels(userId, businessId) {
+  const hidePrepared = await supportsPreparedProducts()
+  return fetchAllRows(() => excludePrepared(supabase
+    .from('products')
+    .select('id, name, stock, min_stock, category')
+    .eq('user_id', getEffectiveUserUuid(userId, businessId)), hidePrepared))
 }
 
 export async function getProduct(id, userId, businessId) {
@@ -317,19 +321,16 @@ export async function getLatestInboundFxByProduct(userId, businessId) {
   if (!userId) throw new Error('User ID is required')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
 
-  const { data, error } = await supabase
+  const rows = await fetchAllRows(() => supabase
     .from('movements')
-    .select('product_id, fx_units_per_base, moved_at')
+    .select('id, product_id, fx_units_per_base, moved_at')
     .eq('user_id', effectiveUserId)
     .eq('type', 'in')
-    .not('fx_units_per_base', 'is', null)
-    .order('moved_at', { ascending: false })
-    .limit(2000)
-
-  if (error) throw error
+    .not('fx_units_per_base', 'is', null))
+  rows.sort((a, b) => new Date(b.moved_at || 0) - new Date(a.moved_at || 0))
 
   const map = {}
-  for (const row of data || []) {
+  for (const row of rows) {
     const id = String(row.product_id)
     if (map[id] != null) continue
     const rate = Number(row.fx_units_per_base)
@@ -816,8 +817,13 @@ export async function exportProducts(businessId) {
   const userId = authData?.user?.id
   if (!userId || !businessId) throw new Error('User ID and business ID are required')
 
-  const { data } = await listProducts({ page: 1, pageSize: 5000, userId, businessId })
-  const rows = (data || []).map(p => ({
+  const hidePrepared = await supportsPreparedProducts()
+  const products = await fetchAllRows(() => excludePrepared(supabase
+    .from('products')
+    .select('*')
+    .eq('user_id', getEffectiveUserUuid(userId, businessId)), hidePrepared))
+  products.sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+  const rows = products.map(p => ({
     name: p.name,
     sku: p.sku,
     barcode: p.barcode,
@@ -864,6 +870,7 @@ export async function listMovements({
     `, { count: 'exact' })
     .eq('user_id', effectiveUserId) // Filtrar por owner_id efectivo
     .order('created_at', { ascending: !!ascending })
+    .order('id', { ascending: !!ascending }) // desempate: varias líneas de un documento comparten hora
   q = excludePrepared(q, hidePrepared, 'products.is_prepared')
 
   // Filters
@@ -1011,31 +1018,21 @@ export async function getAlmacenStats(userId, businessId) {
 
   const hidePrepared = await supportsPreparedProducts()
 
-  // Fetch products and movements in parallel (sin elaborados: no son mercancía)
-  const [productsResponse, movementsResponse] = await Promise.all([
-    excludePrepared(
-      supabase
-        .from('products')
-        .select('name, stock, min_stock, category')
-        .eq('user_id', effectiveUserId), // Filtrar por owner_id efectivo
-      hidePrepared,
-    ),
-    excludePrepared(
+  const since = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+
+  // Products and movements in parallel (sin elaborados: no son mercancía)
+  const [products, movements] = await Promise.all([
+    listStockLevels(userId, businessId),
+    fetchAllRows(() => excludePrepared(
       supabase
         .from('movements')
-        .select(`qty, type, created_at${hidePrepared ? ', products!inner(is_prepared)' : ''}`)
+        .select(`id, qty, type, created_at${hidePrepared ? ', products!inner(is_prepared)' : ''}`)
         .eq('user_id', effectiveUserId) // Filtrar por owner_id efectivo
-        .gte('created_at', new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()),
+        .gte('created_at', since),
       hidePrepared,
       'products.is_prepared',
-    ),
+    )),
   ])
-
-  if (productsResponse.error) throw productsResponse.error
-  if (movementsResponse.error) throw movementsResponse.error
-
-  const products = productsResponse.data || []
-  const movements = movementsResponse.data || []
 
   const totalProducts = products.length
   const lowStockCount = products.filter(p => p.stock <= (p.min_stock || 5)).length

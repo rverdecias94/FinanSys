@@ -5,7 +5,7 @@ import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { usePermissions } from '@/context/PermissionContext'
 import { isNavItemVisible } from '@/navigation/navConfig'
-import { getDashboardStats, getRecentActivity, getFinancialDistribution, getYearlySummary, getAgingReport } from '@/services/finanzas'
+import { getDashboardStats, countRecentActivity, getFinancialDistribution, getYearlySummary, getAgingReport } from '@/services/finanzas'
 import { getExchangeRates, consolidatePerCurrency } from '@/services/exchangeRates'
 import { buildPosition } from '@/utils/financials'
 import { useIsRestoring, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -133,8 +133,8 @@ export default function Dashboard() {
   })
 
   const recentActivityQuery = useQuery({
-    queryKey: ['dashboard', 'recentActivity', userId, businessId],
-    queryFn: () => getRecentActivity(userId, businessId),
+    queryKey: ['dashboard', 'recentActivityCount', userId, businessId],
+    queryFn: () => countRecentActivity(userId, businessId),
     ...dashboardQueryOptions
   })
 
@@ -172,7 +172,7 @@ export default function Dashboard() {
 
   const stats = statsQuery.data || { balance: {}, income: { current: {}, change: {} }, expense: { current: {}, change: {} }}
   const rates = ratesQuery.data || {}
-  const recentActivityCount = recentActivityQuery.data?.length ?? 0
+  const recentActivityCount = recentActivityQuery.data ?? 0
   const financialDistribution = financialDistributionQuery.data ?? []
   const yearData = yearlySummaryQuery.data ?? {}
   const agingReceivable = agingReceivableQuery.data ?? []

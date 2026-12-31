@@ -130,7 +130,7 @@ export default function AlmacenMejorado() {
 
   const { data: productsSelectionData } = useQuery({
     queryKey: ['warehouse', 'productsSelection', effectiveBusinessKey],
-    queryFn: () => listProductsForSelection({ userId, businessId, limit: 5000 }),
+    queryFn: () => listProductsForSelection({ userId, businessId }),
     enabled: !!userId && canView('warehouse'),
     staleTime: 5 * 60 * 1000,
   })

@@ -3,6 +3,7 @@ import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId } from '@/services/team'
+import { fetchAllRows } from '@/services/fetchAllRows'
 import { getRateForDate } from '@/services/exchangeRates'
 import { payloadHasBinaryAttachments } from '@/offline/serializeMutation'
 import { prepareUpload } from '@/utils/imageCompress'
@@ -410,6 +411,7 @@ export async function listOpenAccounts({ direction = 'receivable', page = 1, pag
     .eq('type', type)
     .in('status', ['pending', 'partial'])
     .order('due_date', { ascending: true, nullsFirst: false })
+    .order('id', { ascending: true }) // desempate: páginas estables
 
   const from = (page - 1) * pageSize
   const to = from + pageSize - 1
@@ -418,6 +420,17 @@ export async function listOpenAccounts({ direction = 'receivable', page = 1, pag
   const { data, count, error } = await q
   if (error) throw error
   return { data: data || [], count: count || 0 }
+}
+
+/** Todas las cuentas abiertas (sin tope), por vencimiento. Para proyecciones y exportaciones. */
+export async function listAllOpenAccounts({ direction = 'receivable', userId, businessId } = {}) {
+  const pageSize = 1000
+  const rows = []
+  for (let page = 1; ; page++) {
+    const { data } = await listOpenAccounts({ direction, page, pageSize, userId, businessId })
+    rows.push(...data)
+    if (data.length < pageSize) return rows
+  }
 }
 
 // Registrar un abono (parcial o total) sobre una cuenta pendiente.
@@ -607,7 +620,7 @@ export async function exportTransactions({
   return { count: rows.length }
 }
 
-export const DRILLDOWN_PAGE_SIZE = 100
+export const DRILLDOWN_PAGE_SIZE = 1000
 
 async function fetchAllTransactionPages(buildQuery) {
   const rows = []
@@ -662,13 +675,44 @@ function buildFilteredTransactionQuery({
   return q
 }
 
+/** La función de servidor no existe en esta base (migración sin aplicar). */
+const isMissingRpc = (error) => error?.code === 'PGRST202' || error?.code === '42883'
+
+/**
+ * Sumas de movimientos hechas en el servidor (RPC get_transaction_sums): una fila por mes, tipo,
+ * moneda, categoría y estado, sin anulados. Cada fila tiene la forma de un movimiento cuyo `amount`
+ * ya viene sumado, así que quien la recibe acumula igual que con filas sueltas.
+ * NUNCA sumar `transactions` con un select directo: la API corta en 1.000 filas sin avisar.
+ * `to` es inclusivo; `before`, exclusivo. Sin la migración lee todas las filas por tandas.
+ */
+export async function fetchTransactionSums({
+  from, to, before, type, category, currency, contactId, userId, businessId, excludeFx = false,
+} = {}) {
+  const { data, error } = await supabase.rpc('get_transaction_sums', {
+    p_from: from || null,
+    p_to: to || null,
+    p_before: before || null,
+    p_type: type || null,
+    p_category: category || null,
+    p_currency: currency || null,
+    p_contact_id: contactId || null,
+    p_exclude_categories: excludeFx ? FX_CATEGORIES : null,
+  })
+  if (!error) return data || []
+  if (!isMissingRpc(error)) throw error
+
+  return fetchAllRows(() => {
+    const q = buildFilteredTransactionQuery({
+      columns: 'id, date, type, currency, category, status, amount, paid_amount',
+      from, to, category, type, currency, contactId, userId, businessId, excludeFx,
+      excludeVoided: true,
+    })
+    return before ? q.lt('date', before) : q
+  })
+}
+
 export async function getFilteredTotals(filters) {
-  const rows = await fetchAllTransactionPages(() => buildFilteredTransactionQuery({
-    ...filters,
-    columns: 'amount, type, currency, status, paid_amount',
-    excludeVoided: true,
-  }))
-  return computeTotals(rows)
+  return computeTotals(await fetchTransactionSums(filters))
 }
 
 export async function listDrilldownTransactions(filters) {
@@ -704,7 +748,10 @@ export function computeTotals(rows) {
     totals[r.type][r.currency] += Number(r.amount)
 
     if (r.status === 'pending' || r.status === 'partial') {
-      const open = Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0))
+      // Las filas ya sumadas en el servidor traen su saldo abierto calculado fila a fila.
+      const open = r.open_amount != null
+        ? Number(r.open_amount)
+        : Math.max(0, Number(r.amount || 0) - Number(r.paid_amount || 0))
       if (open > 0) {
         const bucket = totals.pending[r.type]
         bucket[r.currency] = Number(bucket[r.currency] || 0) + open
@@ -723,35 +770,34 @@ export function computeTotals(rows) {
 export async function fetchSettledCashSources({ from, to, userId, businessId, excludeFx = false } = {}) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
 
-  let payQ = supabase
-    .from('account_payments')
-    .select('id, amount, paid_at, transaction_id, transactions!inner(id, type, currency, status, amount, paid_amount, date)')
-    .eq('user_id', effectiveUserId)
-  if (from) payQ = payQ.gte('paid_at', from)
-  if (to) payQ = payQ.lte('paid_at', to)
+  const payRows = await fetchAllRows(() => {
+    let q = supabase
+      .from('account_payments')
+      .select('id, amount, paid_at, transaction_id, transactions!inner(id, type, currency, status, amount, paid_amount, date)')
+      .eq('user_id', effectiveUserId)
+    if (from) q = q.gte('paid_at', from)
+    if (to) q = q.lte('paid_at', to)
+    return q
+  })
 
-  const { data: payRows, error: payErr } = await payQ
-  if (payErr) throw payErr
-
-  const payments = (payRows || []).map((p) => ({
+  const payments = payRows.map((p) => ({
     id: p.id,
     amount: p.amount,
     paid_at: p.paid_at,
     transaction_id: p.transaction_id,
   }))
 
-  let txQ = supabase
-    .from('transactions')
-    .select('id, type, currency, status, amount, paid_amount, date')
-    .eq('user_id', effectiveUserId)
-    .eq('status', 'paid')
-    .in('type', ['income', 'expense'])
-  if (from) txQ = txQ.gte('date', from)
-  if (to) txQ = txQ.lte('date', to)
-  if (excludeFx) txQ = withoutFxCategory(txQ)
-
-  const { data: paidTxs, error: txErr } = await txQ
-  if (txErr) throw txErr
+  const paidTxs = await fetchAllRows(() => {
+    let q = supabase
+      .from('transactions')
+      .select('id, type, currency, status, amount, paid_amount, date')
+      .eq('user_id', effectiveUserId)
+      .eq('status', 'paid')
+      .in('type', ['income', 'expense'])
+    if (from) q = q.gte('date', from)
+    if (to) q = q.lte('date', to)
+    return excludeFx ? withoutFxCategory(q) : q
+  })
 
   const paymentCountsByTx = {}
   for (const p of payments) {
@@ -759,27 +805,27 @@ export async function fetchSettledCashSources({ from, to, userId, businessId, ex
     paymentCountsByTx[id] = (paymentCountsByTx[id] || 0) + 1
   }
 
-  const candidateIds = (paidTxs || []).map((t) => Number(t.id))
+  const candidateIds = paidTxs.map((t) => Number(t.id))
   const needCount = candidateIds.filter((id) => paymentCountsByTx[id] == null)
   if (needCount.length) {
-    const { data: allPays, error: cntErr } = await supabase
+    // Se leen todos los abonos del negocio: pasar miles de ids en la URL la haría fallar.
+    const allPays = await fetchAllRows(() => supabase
       .from('account_payments')
-      .select('transaction_id')
-      .eq('user_id', effectiveUserId)
-      .in('transaction_id', needCount)
-    if (cntErr) throw cntErr
+      .select('id, transaction_id')
+      .eq('user_id', effectiveUserId))
     for (const id of needCount) paymentCountsByTx[id] = 0
-    for (const p of allPays || []) {
+    const pending = new Set(needCount)
+    for (const p of allPays) {
       const id = Number(p.transaction_id)
-      paymentCountsByTx[id] = (paymentCountsByTx[id] || 0) + 1
+      if (pending.has(id)) paymentCountsByTx[id] += 1
     }
   }
 
   const byId = new Map()
-  for (const p of payRows || []) {
+  for (const p of payRows) {
     if (p.transactions) byId.set(Number(p.transactions.id), p.transactions)
   }
-  for (const t of paidTxs || []) byId.set(Number(t.id), t)
+  for (const t of paidTxs) byId.set(Number(t.id), t)
 
   return {
     transactions: [...byId.values()],
@@ -790,27 +836,19 @@ export async function fetchSettledCashSources({ from, to, userId, businessId, ex
 }
 
 export async function getMonthlySummary(userId, businessId, year, month) {
-  const effectiveUserId = getEffectiveUserId(userId, businessId);
-
-  const startDate = calendarStartIso(new Date(year, month - 1, 1))
-  const endDate = calendarStartIso(new Date(year, month, 1))
-
-  const { data, error } = await supabase
-    .from('transactions')
-    .select('type, currency, amount, category, status')
-    .eq('user_id', effectiveUserId)
-    .neq('status', 'void')
-    .gte('date', startDate)
-    .lt('date', endDate)
-
-  if (error) throw error
+  const data = await fetchTransactionSums({
+    from: calendarStartIso(new Date(year, month - 1, 1)),
+    before: calendarStartIso(new Date(year, month, 1)),
+    userId,
+    businessId,
+  })
 
   const summary = {
     income: { byCurrency: {}, byCategory: {} },
     expense: { byCurrency: {}, byCategory: {} }
   }
 
-  data?.forEach(transaction => {
+  data.forEach(transaction => {
     const { type, currency, amount, category } = transaction
 
     // By Currency
@@ -829,28 +867,15 @@ export async function getMonthlySummary(userId, businessId, year, month) {
 }
 
 export async function getYearlySummary(userId, businessId, year, currency = 'all') {
-  const effectiveUserId = getEffectiveUserId(userId, businessId);
-
-  const startDate = calendarStartIso(new Date(year, 0, 1))
-  const endDate = calendarStartIso(new Date(year + 1, 0, 1))
-
-  let query = supabase
-    .from('transactions')
-    .select('type, currency, amount, date, status')
-    .eq('user_id', effectiveUserId)
-    .neq('status', 'void')
-    .gte('date', startDate)
-    .lt('date', endDate)
-
   // Las categorías mecánicas de divisa no son ingreso/gasto: fuera del resumen anual.
-  query = withoutFxCategory(query)
-
-  if (currency !== 'all') {
-    query = query.eq('currency', currency)
-  }
-
-  const { data, error } = await query
-  if (error) throw error
+  const data = await fetchTransactionSums({
+    from: calendarStartIso(new Date(year, 0, 1)),
+    before: calendarStartIso(new Date(year + 1, 0, 1)),
+    currency: currency === 'all' ? null : currency,
+    excludeFx: true,
+    userId,
+    businessId,
+  })
 
   const monthlyData = {}
 
@@ -861,7 +886,7 @@ export async function getYearlySummary(userId, businessId, year, currency = 'all
     }
   }
 
-  data?.forEach(transaction => {
+  data.forEach(transaction => {
     const month = calendarMonthIndex(transaction.date) + 1
     const { type, currency, amount } = transaction
 
@@ -890,68 +915,21 @@ export async function getBalanceConfig(userId, businessId) {
   return data || []
 }
 
-// Replaced updateBalanceConfig with dynamic version
+/**
+ * Guarda el saldo inicial por moneda. El servidor recalcula la caja cobrada
+ * (inicial + paid_amount con signo, la misma regla que el trigger de business_balances).
+ * balances: [{ currency_code, initial_balance }]
+ */
 export async function updateBalanceConfig(userId, businessId, balances) {
-  // balances: [{ currency_code, initial_balance }]
-
   if (!balances || !Array.isArray(balances) || balances.length === 0) return null
 
-  const effectiveUserId = getEffectiveUserId(userId, businessId);
-  const results = []
-
-  // Update each balance individually
-  // Ideally we should recalculate current balance here or trigger a recalc
-  // For now we just update initial balance. 
-  // We need to fetch current total transactions to update current_balance properly
-  // Or we can assume the caller will trigger a recalc or we rely on the previous logic
-  // The previous logic used a secure RPC. We should probably create a new RPC or handle it here.
-
-  // Let's implement a simple update loop for now. 
-  // For production, a batch RPC would be better.
-
-  for (const bal of balances) {
-    const { currency_code, initial_balance } = bal
-
-    // Calculate total transactions for this currency to update current_balance
-    // Or we can fetch the current one and adjust.
-    // Better: Calculate fresh from transactions.
-
-    const { data: transactions, error: txError } = await supabase
-      .from('transactions')
-      .select('amount, type, status')
-      .eq('user_id', effectiveUserId)
-      .eq('currency', currency_code)
-      .neq('status', 'void')
-
-    let totalIncome = 0
-    let totalExpense = 0
-
-    if (!txError && transactions) {
-      transactions.forEach(t => {
-        // P1.12: sumar como gasto SOLO 'expense' (antes el `else` contaba cualquier
-        // tipo no-income como gasto, distorsionando el balance). Coherente con
-        // computeTotals/getDashboardStats, que filtran por tipo explícito.
-        if (t.type === 'income') totalIncome += Number(t.amount)
-        else if (t.type === 'expense') totalExpense += Number(t.amount)
-      })
-    }
-
-    const current_balance = Number(initial_balance) + totalIncome - totalExpense
-
-    const { data, error } = await supabase
-      .from('business_balances')
-      .upsert({
-        user_id: effectiveUserId, // Usar ID efectivo
-        currency_code,
-        initial_balance: Number(initial_balance),
-        current_balance,
-        last_updated: new Date()
-      }, { onConflict: 'user_id, currency_code' })
-      .select()
-      .single()
-
-    if (!error && data) results.push(data)
-  }
+  const { data: results, error } = await supabase.rpc('set_initial_balances', {
+    p_balances: balances.map(({ currency_code, initial_balance }) => ({
+      currency_code,
+      initial_balance: Number(initial_balance) || 0,
+    })),
+  })
+  if (error) throw error
 
   await logAction({
     action: 'Actualizar',
@@ -964,8 +942,6 @@ export async function updateBalanceConfig(userId, businessId, balances) {
 }
 
 export async function getDashboardStats(userId, businessId) {
-  const effectiveUserId = getEffectiveUserId(userId, businessId);
-
   const now = new Date()
   const currentYear = now.getFullYear()
   const currentMonth = now.getMonth() // 0-indexed
@@ -981,29 +957,14 @@ export async function getDashboardStats(userId, businessId) {
   // balanceConfig is now array of { currency_code, current_balance, ... }
 
   // Fetch transactions (sin las categorías mecánicas de divisa: no son ingreso/gasto)
-  const { data: currentMonthData, error: currentError } = await withoutFxCategory(
-    supabase
-      .from('transactions')
-      .select('amount, type, currency, status')
-      .eq('user_id', effectiveUserId)
-      .neq('status', 'void')
-      .gte('date', startCurrentMonth)
-      .lt('date', endCurrentMonth)
-  )
-
-  const { data: prevMonthData, error: prevError } = await withoutFxCategory(
-    supabase
-      .from('transactions')
-      .select('amount, type, currency, status')
-      .eq('user_id', effectiveUserId)
-      .neq('status', 'void')
-      .gte('date', startPrevMonth)
-      .lt('date', endPrevMonth)
-  )
-
-  if (currentError || prevError) {
-    throw currentError || prevError
-  }
+  const [currentMonthData, prevMonthData] = await Promise.all([
+    fetchTransactionSums({
+      from: startCurrentMonth, before: endCurrentMonth, excludeFx: true, userId, businessId,
+    }),
+    fetchTransactionSums({
+      from: startPrevMonth, before: endPrevMonth, excludeFx: true, userId, businessId,
+    }),
+  ])
 
   const sumAmounts = (transactions, type, currency) => {
     return transactions
@@ -1057,28 +1018,25 @@ export async function getDashboardStats(userId, businessId) {
   return stats
 }
 
-export async function getRecentActivity(userId, businessId) {
+/** Cuántos movimientos hubo en los últimos 30 días (solo el número: no descarga las filas). */
+export async function countRecentActivity(userId, businessId) {
   const effectiveUserId = getEffectiveUserId(userId, businessId);
 
   const thirtyDaysAgo = new Date()
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30)
 
-  const { data, error } = await supabase
+  const { count, error } = await supabase
     .from('transactions')
-    .select('*')
+    .select('id', { count: 'exact', head: true })
     .eq('user_id', effectiveUserId) // Usar ID efectivo
     .gte('date', thirtyDaysAgo.toISOString())
-    .order('date', { ascending: false })
-    .order('id', { ascending: false })
 
   if (error) throw error
 
-  return data
+  return count || 0
 }
 
 export async function getFinancialDistribution(userId, businessId, type = 'all', currency = 'all', period = 'ALL') {
-  const effectiveUserId = getEffectiveUserId(userId, businessId);
-
   // La distribución "Por categoría" es seleccionable desde su propio filtro:
   // Mes actual / Año completo / trimestres del año actual.
   const now = new Date()
@@ -1094,28 +1052,16 @@ export async function getFinancialDistribution(userId, businessId, type = 'all',
   const startDate = calendarStartIso(new Date(year, fromMonth, 1))
   const endDate = calendarStartIso(new Date(year, toMonth, 1))
 
-  let query = supabase
-    .from('transactions')
-    .select('category, amount, currency, type, status')
-    .eq('user_id', effectiveUserId)
-    .neq('status', 'void')
-    .gte('date', startDate)
-    .lt('date', endDate)
-
   // Las categorías mecánicas de divisa no son ingreso/gasto: fuera de la gráfica.
-  query = withoutFxCategory(query)
-
-  if (type !== 'all') {
-    query = query.eq('type', type)
-  }
-
-  if (currency !== 'all') {
-    query = query.eq('currency', currency)
-  }
-
-  const { data, error } = await query
-
-  if (error) throw error
+  const data = await fetchTransactionSums({
+    from: startDate,
+    before: endDate,
+    type: type === 'all' ? null : type,
+    currency: currency === 'all' ? null : currency,
+    excludeFx: true,
+    userId,
+    businessId,
+  })
 
   const distribution = {}
   data.forEach(t => {

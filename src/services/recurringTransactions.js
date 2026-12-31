@@ -1,6 +1,7 @@
 import { supabase } from '@/config/supabase'
 import { withCrud } from '@/services/notifyWrap'
 import { getEffectiveUserId } from '@/services/team'
+import { fetchAllRows } from '@/services/fetchAllRows'
 import { listAccounts } from '@/services/accounts'
 import { getRateForDate } from '@/services/exchangeRates'
 import { notify } from '@/services/notifications'
@@ -176,12 +177,11 @@ export async function alignRecurringPostings({ userId, businessId, templates, cu
   if (lockErr) throw lockErr
 
   const accounts = await listAccounts({ userId, businessId, activeOnly: true })
-  const { data: txs, error } = await supabase
+  const txs = await fetchAllRows(() => supabase
     .from('transactions')
     .select('id, date, amount, currency, paid_amount, status, account_id, details')
     .eq('user_id', effectiveUserId)
-    .not('details->>recurring_id', 'is', null)
-  if (error) throw error
+    .not('details->>recurring_id', 'is', null))
 
   const wanted = new Set(rows.map((row) => String(row.id)))
   const byTemplate = new Map(rows.map((row) => [String(row.id), row]))
@@ -189,7 +189,7 @@ export async function alignRecurringPostings({ userId, businessId, templates, cu
   let locked = 0
   const currencies = new Set()
 
-  for (const tx of txs || []) {
+  for (const tx of txs) {
     const recurringId = recurringIdOf(tx)
     if (!wanted.has(recurringId)) continue
     const template = byTemplate.get(recurringId)
