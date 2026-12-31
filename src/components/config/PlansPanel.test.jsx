@@ -184,20 +184,33 @@ describe('PlansPanel', () => {
   it('Élite: primero lo exclusivo, luego ampliaciones, sin repetir lo de Negocio', async () => {
     const items = await renderWithLimits(baseLimits)
     expect(items[0]).toMatch(/^Sitio Web/)
-    expect(items[1]).toMatch(/reposición/)
-    expect(items.slice(2)).toEqual([
+    expect(items[1]).toMatch(/^Ofertas y cupones/)
+    expect(items[2]).toMatch(/^Clientes/)
+    expect(items[3]).toMatch(/^Qué comprar/)
+    expect(items[4]).toMatch(/reposición/)
+    expect(items.slice(5)).toEqual([
       'Movimientos de caja sin límite mensual',
       'Productos de Almacén sin límite',
       'Áreas de Inventario sin límite',
-      'Hasta 10 usuarios con acceso',
+      'Hasta 10 usuarios, además de ti',
+      'Tu cuenta abierta en 5 dispositivos a la vez',
       '100 fotos de facturas digitalizadas al mes',
       '50 consultas al asistente del negocio al mes',
       'Proyección de caja a 30, 60 y 90 días',
     ])
     // Lo que ya trae Negocio aparece una sola vez en toda la pantalla (en su tarjeta).
-    for (const text of [/Todas las monedas/, /Reportes avanzados/, /^Mostrador: punto de venta/]) {
+    for (const text of [/Todas las monedas/, /Exportar a Excel y Word/, /^Mostrador: punto de venta/]) {
       expect(screen.getAllByText(text)).toHaveLength(1)
     }
+  })
+
+  it('Inicial y Negocio: dispositivos, usuarios además del titular y aviso del Mostrador', async () => {
+    await renderWithLimits(baseLimits)
+    expect(screen.getByText('Tu cuenta abierta en 1 dispositivo')).toBeInTheDocument()
+    expect(screen.getByText('Tu cuenta abierta en 2 dispositivos a la vez')).toBeInTheDocument()
+    expect(screen.getByText('Hasta 5 usuarios, además de ti')).toBeInTheDocument()
+    expect(screen.getAllByText(/^Recordatorio diario del dólar/)).toHaveLength(2)
+    expect(screen.getAllByText(/Cada venta del Mostrador cuenta como movimiento/)).toHaveLength(1)
   })
 
   it('Élite: los topes salen de PLAN_LIMITS, no están fijos en el texto', async () => {
@@ -207,7 +220,7 @@ describe('PlansPanel', () => {
     })
     expect(items).toContain('Hasta 900 productos en Almacén')
     expect(items).toContain('Áreas de Inventario sin límite')
-    expect(items).toContain('Hasta 12 usuarios con acceso')
+    expect(items).toContain('Hasta 12 usuarios, además de ti')
     expect(items).toContain('80 fotos de facturas digitalizadas al mes')
   })
 })

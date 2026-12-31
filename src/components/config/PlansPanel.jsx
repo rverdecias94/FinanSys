@@ -14,6 +14,7 @@ import { DowngradeToFreeDialog } from '@/components/config/DowngradeToFreeDialog
 import { PaymentHistory } from '@/components/config/PaymentHistory'
 import {
   ANNUAL_DISCOUNT_PCT,
+  PLAN_DEVICES,
   annualMonthlyEquivalent,
   planLabel,
   resolvePlanPrice,
@@ -21,11 +22,14 @@ import {
 import { Check, Crown, Loader2, Shield, Send, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 
-function FeatureRow({ text }) {
+function FeatureRow({ text, note }) {
   return (
     <li className="flex items-start gap-2 text-sm min-h-[1.5rem]">
       <Check className="h-4 w-4 mt-0.5 text-success shrink-0" aria-hidden="true" />
-      <span className="flex-1 leading-snug text-foreground">{text}</span>
+      <span className="min-w-0 flex-1 leading-snug text-foreground">
+        {text}
+        {note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{note}</span>}
+      </span>
     </li>
   )
 }
@@ -104,6 +108,12 @@ export function PlansPanel() {
     const docUltra = n(ultra, 'ai_doc_pages', 100)
     const calcUltra = n(ultra, 'ai_calc_queries', 50)
 
+    const devices = (planId) => (
+      PLAN_DEVICES[planId] === 1
+        ? 'Tu cuenta abierta en 1 dispositivo'
+        : `Tu cuenta abierta en ${PLAN_DEVICES[planId]} dispositivos a la vez`
+    )
+
     // Infinity = sin tope; el resto, con su número (los límites mandan desde PLAN_LIMITS).
     const upTo = (value, noun, unlimited) => (
       Number.isFinite(value) ? `Hasta ${value.toLocaleString('es-ES')} ${noun}` : unlimited
@@ -121,8 +131,10 @@ export function PlansPanel() {
           { text: `${txFree.toLocaleString('es-ES')} movimientos de caja al mes` },
           { text: `Hasta ${prodFree} productos en Almacén` },
           { text: `${areasFree} área de Inventario` },
+          { text: devices('free') },
+          { text: 'Recordatorio diario del dólar' },
           { text: 'Vista previa de productos en riesgo por el dólar' },
-          { text: 'Reportes de Finanzas, Almacén e Inventario' },
+          { text: 'Reportes de Finanzas, Almacén e Inventario, con descarga en PDF' },
         ],
       },
       {
@@ -132,15 +144,20 @@ export function PlansPanel() {
         icon: <Crown className="h-5 w-5" />,
         highlights: [
           { text: currPrem == null ? 'Todas las monedas que necesites' : `${currPrem} monedas de trabajo` },
-          { text: `${txPrem.toLocaleString('es-ES')} movimientos de caja al mes` },
+          {
+            text: `${txPrem.toLocaleString('es-ES')} movimientos de caja al mes`,
+            note: 'Cada venta del Mostrador cuenta como movimiento. Si vendes mucho cada día, te conviene Élite.',
+          },
           { text: `Hasta ${prodPrem} productos en Almacén` },
           { text: `Hasta ${areasPrem} áreas de Inventario` },
-          { text: `Hasta ${partnersPrem} usuarios con acceso` },
+          { text: `Hasta ${partnersPrem} usuarios, además de ti` },
+          { text: devices('premium') },
           { text: `${docPrem} fotos de facturas digitalizadas al mes` },
           { text: `${calcPrem} consultas al asistente del negocio al mes` },
-          { text: 'Recordatorio diario del dólar y precios de reposición' },
+          { text: 'Recordatorio diario del dólar y precios de reposición listos para aplicar' },
           { text: 'Proyección de caja a 15 días' },
-          { text: 'Reportes avanzados e historial de cambios' },
+          { text: 'Exportar a Excel y Word, e informes con tu marca y sin marca de agua' },
+          { text: 'Historial de cambios: quién hizo qué' },
           { text: 'Mostrador: punto de venta, también sin conexión' },
         ],
       },
@@ -153,6 +170,9 @@ export function PlansPanel() {
         intro: 'Todo lo de Negocio, y además…',
         highlights: [
           { text: 'Sitio Web: tu tienda en internet, abierta a toda hora y con pedidos online' },
+          { text: 'Ofertas y cupones de descuento en tu Sitio Web' },
+          { text: 'Clientes: quién te compra más y quién dejó de venir' },
+          { text: 'Qué comprar: qué reponer y cuánto, según lo que vendes' },
           { text: 'Precios de reposición de muchos productos a la vez, y pruebas de «¿y si el dólar sube?»' },
         ],
         moreTitle: 'Y con más capacidad',
@@ -160,7 +180,8 @@ export function PlansPanel() {
           { text: upTo(ultra.monthly_transactions, 'movimientos de caja al mes', 'Movimientos de caja sin límite mensual') },
           { text: upTo(ultra.products, 'productos en Almacén', 'Productos de Almacén sin límite') },
           { text: upTo(ultra.areas, 'áreas de Inventario', 'Áreas de Inventario sin límite') },
-          { text: `Hasta ${partnersUltra} usuarios con acceso` },
+          { text: `Hasta ${partnersUltra} usuarios, además de ti` },
+          { text: devices('ultra') },
           { text: `${docUltra} fotos de facturas digitalizadas al mes` },
           { text: `${calcUltra} consultas al asistente del negocio al mes` },
           { text: 'Proyección de caja a 30, 60 y 90 días' },
@@ -343,7 +364,7 @@ export function PlansPanel() {
                   {plan.intro && <p className="text-sm font-semibold text-foreground">{plan.intro}</p>}
                   <ul className={`space-y-2 ${plan.more ? 'font-medium' : ''}`}>
                     {plan.highlights.map((h) => (
-                      <FeatureRow key={h.text} text={h.text} />
+                      <FeatureRow key={h.text} text={h.text} note={h.note} />
                     ))}
                   </ul>
                   {plan.more && (
@@ -351,7 +372,7 @@ export function PlansPanel() {
                       <p className="border-t pt-3 text-sm font-semibold text-foreground">{plan.moreTitle}</p>
                       <ul className="space-y-2">
                         {plan.more.map((h) => (
-                          <FeatureRow key={h.text} text={h.text} />
+                          <FeatureRow key={h.text} text={h.text} note={h.note} />
                         ))}
                       </ul>
                     </>

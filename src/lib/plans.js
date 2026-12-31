@@ -14,6 +14,17 @@ export const PLAN_MONTHLY_PRICE = {
   ultra: 20,
 }
 
+/**
+ * Dispositivos con la cuenta del titular abierta a la vez.
+ * Copia de `security_settings.cap_*` (la fuente real, que el cliente no puede leer por plan):
+ * si se cambia el tope en el panel de admin, actualizar también aquí.
+ */
+export const PLAN_DEVICES = {
+  free: 1,
+  premium: 2,
+  ultra: 5,
+}
+
 export function planLabel(planId) {
   return PLAN_LABEL[planId] || planId || '—'
 }
