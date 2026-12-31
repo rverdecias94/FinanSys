@@ -1,6 +1,7 @@
 import { supabase } from '@/config/supabase'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId } from '@/services/team'
+import { prepareUpload } from '@/utils/imageCompress'
 
 const LOGO_BUCKET = 'company-logos'
 
@@ -33,12 +34,12 @@ export async function getBusinessSettings(userId, businessId) {
 
 export async function uploadCompanyLogo(userId, businessId, file) {
   const effectiveUserId = getEffectiveUserId(userId, businessId)
-  const ext = file.name.split('.').pop()?.toLowerCase() || 'png'
+  const { blob, ext, type } = await prepareUpload(file, 'logo')
   const fileName = `${effectiveUserId}/logo.${ext}`
 
   const { error } = await supabase.storage
     .from(LOGO_BUCKET)
-    .upload(fileName, file, { upsert: true, contentType: file.type })
+    .upload(fileName, blob, { upsert: true, contentType: type })
 
   if (error) throw error
 

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useRef, useCallback } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useQuery, useMutation, useQueryClient, onlineManager, useIsRestoring } from '@tanstack/react-query'
-import { listTransactions, getTransactionById, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions, reverseSale } from '@/services/finanzas'
+import { listTransactions, getTransactionById, getFinanceCategories, getPaymentMethods, getFilteredTotals, exportTransactions, reverseSale, uploadPendingAttachments } from '@/services/finanzas'
 import { listProductsForSelection } from '@/services/almacen'
 import { listContacts } from '@/services/contacts'
 import { listAccounts } from '@/services/accounts'
@@ -117,6 +117,7 @@ export default function FinanzasMejorado() {
   // Estado local
   const [txCount, setTxCount] = useState(0)
   const [modalOpen, setModalOpen] = useState(false)
+  const [uploadingFiles, setUploadingFiles] = useState(false)
   const [selectedTransaction, setSelectedTransaction] = useState(null)
   const [currencyFilter, setCurrencyFilter] = useState('all')
   const [categoryFilter, setCategoryFilter] = useState('all')
@@ -486,8 +487,19 @@ export default function FinanzasMejorado() {
     onError: (error) => notify.error(getSupabaseErrorMessage(error)),
   })
 
-  const handleTransactionSubmit = (rawPayload) => {
-    const payload = serializeTransactionPayload(rawPayload)
+  const handleTransactionSubmit = async (rawPayload) => {
+    // Las fotos se comprimen y suben aquí: la cola offline solo admite URLs, no archivos.
+    let ready
+    setUploadingFiles(true)
+    try {
+      ready = await uploadPendingAttachments(rawPayload, businessId || userId)
+    } catch (error) {
+      notify.error(getSupabaseErrorMessage(error)) // el formulario sigue abierto para corregir
+      return
+    } finally {
+      setUploadingFiles(false)
+    }
+    const payload = serializeTransactionPayload(ready)
     if (selectedTransaction?.id && !String(selectedTransaction.id).startsWith('pending-')) {
       updateMutation.mutate({ id: selectedTransaction.id, payload, userId, businessId })
       return
@@ -1118,7 +1130,7 @@ export default function FinanzasMejorado() {
         products={productsData || []}
         accounts={accounts}
         sections={sectionsCfg.enabled ? sectionsCfg.sections : []}
-        submitting={false}
+        submitting={uploadingFiles}
         closedThrough={closedThrough}
         readonly={selectedTransaction?.readonly || !canEdit('finanzas')}
         taxSettings={taxSettings}

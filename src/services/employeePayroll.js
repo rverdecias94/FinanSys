@@ -1,5 +1,6 @@
 import { supabase } from '@/config/supabase'
 import { getEffectiveUserId } from '@/services/team'
+import { fetchAllRows } from '@/services/fetchAllRows'
 import { listRecurringTransactions } from '@/services/recurringTransactions'
 import { filterNominaTransactions, sumPaidInRange } from '@/utils/employeePayroll'
 import { isNominaCategory } from '@/utils/payrollCategory'
@@ -17,26 +18,23 @@ export async function getEmployeePayrollSummary({ contactId, userId, businessId 
   const fromYear = format(startOfYear(now), 'yyyy-MM-dd')
   const toYear = format(endOfYear(now), 'yyyy-MM-dd')
 
-  const [{ data: contact, error: cErr }, { data: txsRaw, error: tErr }, recurringAll] = await Promise.all([
+  const [{ data: contact, error: cErr }, txsRaw, recurringAll] = await Promise.all([
     supabase.from('contacts').select('*').eq('id', contactId).eq('user_id', effectiveUserId).maybeSingle(),
-    supabase
+    fetchAllRows(() => supabase
       .from('transactions')
       .select('id, date, amount, currency, category, description, type, contact_id')
       .eq('user_id', effectiveUserId)
       .eq('contact_id', contactId)
       .eq('type', 'expense')
       .gte('date', dayStartIso(fromYear))
-      .lte('date', dayEndIso(toYear))
-      .order('date', { ascending: false })
-      .order('id', { ascending: false })
-      .limit(120),
+      .lte('date', dayEndIso(toYear))),
     listRecurringTransactions({ userId, businessId }),
   ])
   if (cErr) throw cErr
-  if (tErr) throw tErr
   if (!contact) throw new Error('Empleado no encontrado')
 
-  const nominaTxs = filterNominaTransactions(txsRaw || [], contactId)
+  txsRaw.sort((a, b) => new Date(b.date) - new Date(a.date) || b.id - a.id)
+  const nominaTxs = filterNominaTransactions(txsRaw, contactId)
   const templates = (recurringAll || []).filter(
     (r) => String(r.contact_id) === String(contactId) && isNominaCategory(r.category, r.notes),
   )
@@ -57,15 +55,15 @@ export async function getPayrollMonthSnapshot({ userId, businessId, currency } =
   const toMonth = format(endOfMonth(now), 'yyyy-MM-dd')
   const code = currency ? String(currency).toUpperCase() : null
 
-  const [recurring, { data: txs, error }, { count: employeeCount }] = await Promise.all([
+  const [recurring, txs, { count: employeeCount }] = await Promise.all([
     listRecurringTransactions({ userId, businessId }),
-    supabase
+    fetchAllRows(() => supabase
       .from('transactions')
-      .select('amount, currency, category, type')
+      .select('id, amount, currency, category, type')
       .eq('user_id', effectiveUserId)
       .eq('type', 'expense')
       .gte('date', dayStartIso(fromMonth))
-      .lte('date', dayEndIso(toMonth)),
+      .lte('date', dayEndIso(toMonth))),
     supabase
       .from('contacts')
       .select('id', { count: 'exact', head: true })
@@ -73,7 +71,6 @@ export async function getPayrollMonthSnapshot({ userId, businessId, currency } =
       .eq('kind', 'empleado')
       .eq('is_active', true),
   ])
-  if (error) throw error
 
   const nominaRecurring = (recurring || []).filter((r) => r.is_active !== false && isNominaCategory(r.category, r.notes))
   const rates = code ? await getExchangeRates(userId, businessId).catch(() => ({})) : {}
@@ -88,7 +85,7 @@ export async function getPayrollMonthSnapshot({ userId, businessId, currency } =
   const projected = monthlySalaryProjection(
     nominaRecurring.map((item) => ({ ...item, amount: asCode(item.amount, item.currency) })),
   )
-  const paidRows = (txs || []).filter((t) => isNominaCategory(t.category))
+  const paidRows = txs.filter((t) => isNominaCategory(t.category))
   const paidTotal = paidRows.reduce((acc, t) => acc + asCode(t.amount, t.currency), 0)
 
   return {

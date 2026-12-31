@@ -1,10 +1,7 @@
-import { supabase } from '@/config/supabase'
 import { getDashboardStats, getAgingReport, getYearlySummary } from '@/services/finanzas'
-import { getAlmacenStats } from '@/services/almacen'
+import { getAlmacenStats, listStockLevels } from '@/services/almacen'
 import { listAuditLogs } from '@/services/auditLogs'
 import { listAreas } from '@/services/dynamicInventory'
-import { getEffectiveUserId } from '@/services/team'
-import { excludePrepared, supportsPreparedProducts } from '@/services/preparedProducts'
 import { agingOverdue } from '@/utils/aging'
 import { formatYearHistory } from '@/services/businessSnapshotHistory'
 
@@ -26,7 +23,6 @@ export async function buildClientBusinessSnapshot({ userId, businessId }) {
   }
 
   const now = new Date()
-  const ownerId = getEffectiveUserId(userId, businessId)
 
   // Finanzas + CxC/CxP
   try {
@@ -85,19 +81,10 @@ export async function buildClientBusinessSnapshot({ userId, businessId }) {
 
   // Almacén (mismas columnas que usa la UI: sin avg_cost)
   try {
-    const hidePrepared = await supportsPreparedProducts()
-    const [wh, productsRes] = await Promise.all([
+    const [wh, list] = await Promise.all([
       getAlmacenStats(userId, businessId),
-      excludePrepared(
-        supabase
-          .from('products')
-          .select('name, stock, min_stock, category')
-          .eq('user_id', ownerId)
-          .limit(500),
-        hidePrepared,
-      ),
+      listStockLevels(userId, businessId).catch(() => []),
     ])
-    const list = productsRes.error ? [] : (productsRes.data || [])
     const lowStock = list
       .filter((p) => num(p.stock) <= num(p.min_stock || 5))
       .sort((a, b) => num(a.stock) - num(b.stock))

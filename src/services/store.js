@@ -1,6 +1,7 @@
 import { supabase } from '@/config/supabase'
 import { normalizeZoneInput } from '@/utils/deliveryZones'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { prepareUpload } from '@/utils/imageCompress'
 
 export async function getStore(slug) {
   const { data, error } = await supabase.rpc('get_store', { p_slug: slug })
@@ -350,12 +351,26 @@ export async function saveStorePublished({ businessId, published }) {
   return data
 }
 
+/**
+ * Al cambiar una foto, la anterior pudo guardarse con otra extensión (`.jpg` → `.webp`) y
+ * quedaría ocupando espacio sin usarse. Mejor esfuerzo: si falla, la foto nueva ya está puesta.
+ */
+async function removeOtherFormats(bucket, base, ext) {
+  const paths = ['jpg', 'jpeg', 'png', 'webp'].filter((e) => e !== ext).map((e) => `${base}.${e}`)
+  try {
+    await supabase.storage.from(bucket).remove(paths)
+  } catch {
+    // sin efecto para el usuario
+  }
+}
+
 export async function uploadStoreBanner({ businessId, file }) {
-  const ext = file.name.split('.').pop().toLowerCase()
-  const path = `${businessId}/banner.${ext}`
+  const { blob, ext, type } = await prepareUpload(file, 'banner')
+  const base = `${businessId}/banner`
+  const path = `${base}.${ext}`
   const { error } = await supabase.storage
     .from('store-banners')
-    .upload(path, file, { upsert: true, contentType: file.type })
+    .upload(path, blob, { upsert: true, contentType: type })
   if (error) throw error
 
   const { data } = supabase.storage.from('store-banners').getPublicUrl(path)
@@ -367,15 +382,17 @@ export async function uploadStoreBanner({ businessId, file }) {
     .eq('user_id', businessId)
   if (updateError) throw updateError
 
+  await removeOtherFormats('store-banners', base, ext)
   return url
 }
 
 export async function uploadProductImage({ businessId, productId, file }) {
-  const ext = file.name.split('.').pop().toLowerCase()
-  const path = `${businessId}/${productId}.${ext}`
+  const { blob, ext, type } = await prepareUpload(file, 'product')
+  const base = `${businessId}/${productId}`
+  const path = `${base}.${ext}`
   const { error } = await supabase.storage
     .from('product-images')
-    .upload(path, file, { upsert: true, contentType: file.type })
+    .upload(path, blob, { upsert: true, contentType: type })
   if (error) throw error
 
   const { data } = supabase.storage.from('product-images').getPublicUrl(path)
@@ -387,6 +404,7 @@ export async function uploadProductImage({ businessId, productId, file }) {
     .eq('id', productId)
   if (updateError) throw updateError
 
+  await removeOtherFormats('product-images', base, ext)
   return url
 }
 

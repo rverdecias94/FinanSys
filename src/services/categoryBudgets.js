@@ -1,5 +1,6 @@
 import { supabase } from '@/config/supabase'
 import { getEffectiveUserId } from '@/services/team'
+import { fetchTransactionSums } from '@/services/finanzas'
 import { dayStartIso, dayEndIso } from '@/utils/dateBounds'
 import { buildCategoryBudgetStatus, getMonthBounds } from '@/utils/categoryBudgets'
 
@@ -60,7 +61,6 @@ export async function deleteCategoryBudget({ category, currencyCode, month }) {
 }
 
 export async function getCategoryBudgetStatus({ month, userId, businessId } = {}) {
-  const effectiveUserId = getEffectiveUserId(userId, businessId)
   const monthDate = month || currentMonthDate()
   const budgets = await listCategoryBudgets({ month: monthDate, userId, businessId })
   const activeBudgets = budgets.filter((budget) => budget.is_enabled !== false)
@@ -69,15 +69,12 @@ export async function getCategoryBudgetStatus({ month, userId, businessId } = {}
   const bounds = getMonthBounds(monthDate)
   if (!bounds) return []
 
-  const { data, error } = await supabase
-    .from('transactions')
-    .select('id, type, category, currency, amount, paid_amount, status, date')
-    .eq('user_id', effectiveUserId)
-    .eq('type', 'expense')
-    .neq('status', 'void')
-    .gte('date', dayStartIso(bounds.start))
-    .lte('date', dayEndIso(bounds.end))
-
-  if (error) throw error
-  return buildCategoryBudgetStatus(activeBudgets, data || [])
+  const sums = await fetchTransactionSums({
+    type: 'expense',
+    from: dayStartIso(bounds.start),
+    to: dayEndIso(bounds.end),
+    userId,
+    businessId,
+  })
+  return buildCategoryBudgetStatus(activeBudgets, sums)
 }

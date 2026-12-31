@@ -1,8 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
+const small = new Blob(['s'], { type: 'image/webp' })
 const upload = vi.fn()
 const remove = vi.fn()
 const getPublicUrl = vi.fn()
+const prepareUpload = vi.fn()
+
+// La compresión real se prueba en utils/imageCompress.test.js (jsdom no tiene canvas).
+vi.mock('@/utils/imageCompress', () => ({ prepareUpload: (...a) => prepareUpload(...a) }))
 
 vi.mock('@/config/supabase', () => ({
   supabase: {
@@ -33,6 +38,47 @@ describe('P0-001 adjuntos transaction-images', () => {
     upload.mockReset()
     remove.mockReset()
     getPublicUrl.mockReset()
+    getPublicUrl.mockImplementation((p) => ({ data: { publicUrl: `https://x/storage/v1/object/public/transaction-images/${p}` } }))
+    prepareUpload.mockReset()
+    prepareUpload.mockImplementation(async () => ({ blob: small, ext: 'webp', type: 'image/webp' }))
+  })
+
+  it('sube la versión comprimida, no el archivo original', async () => {
+    upload.mockResolvedValue({ error: null })
+    const { uploadAttachments } = await import('./finanzas')
+    const file = new File(['img'], 'comp.png', { type: 'image/png' })
+    const [url] = await uploadAttachments([file], 'biz-1')
+    expect(prepareUpload).toHaveBeenCalledWith(file, 'receipt')
+    const [path, body, opts] = upload.mock.calls[0]
+    expect(path).toMatch(/^biz-1\/.+\.webp$/)
+    expect(body).toBe(small)
+    expect(opts).toMatchObject({ contentType: 'image/webp' })
+    expect(url).toMatch(/\.webp$/)
+  })
+
+  it('si un archivo no es válido no sube ninguno', async () => {
+    prepareUpload.mockResolvedValueOnce({ blob: small, ext: 'webp', type: 'image/webp' })
+      .mockRejectedValueOnce(new Error('supera 2 MB'))
+    const { uploadAttachments } = await import('./finanzas')
+    await expect(uploadAttachments([new File(['a'], 'a.png'), new File(['b'], 'b.pdf')], 'biz-1')).rejects.toThrow(/2 MB/)
+    expect(upload).not.toHaveBeenCalled()
+  })
+
+  it('si falla una subida a mitad, borra las ya subidas', async () => {
+    upload.mockResolvedValueOnce({ error: null }).mockResolvedValueOnce({ error: new Error('red') })
+    remove.mockResolvedValue({ error: null })
+    const { uploadAttachments } = await import('./finanzas')
+    await expect(uploadAttachments([new File(['a'], 'a.png'), new File(['b'], 'b.png')], 'biz-1')).rejects.toThrow('red')
+    expect(remove).toHaveBeenCalledWith([upload.mock.calls[0][0]])
+  })
+
+  it('uploadPendingAttachments cambia las fotos por URLs antes de guardar (si no, se perdían)', async () => {
+    upload.mockResolvedValue({ error: null })
+    const { uploadPendingAttachments } = await import('./finanzas')
+    const { serializeTransactionPayload } = await import('@/offline/serializeMutation')
+    const ready = await uploadPendingAttachments(
+      { amount: 5, attachments: ['https://x/vieja.jpg', new File(['a'], 'a.png', { type: 'image/png' })] }, 'biz-1')
+    expect(serializeTransactionPayload(ready).attachments).toEqual(['https://x/vieja.jpg', expect.stringMatching(/\.webp$/)])
   })
 
   it('uploadAttachments exige carpeta businessId', async () => {

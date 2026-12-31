@@ -1,5 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
-import { listOpenAccounts, getAgingReport, getDashboardStats, getRecentActivity } from '@/services/finanzas'
+import { listOpenAccounts, getAgingReport, getDashboardStats, countRecentActivity } from '@/services/finanzas'
 import { listProducts, listProductsForSelection, getAlmacenStats, listMovements } from '@/services/almacen'
 import { getInventoryAreas } from '@/services/dynamicInventory'
 import { listContacts } from '@/services/contacts'
@@ -23,7 +23,7 @@ export async function prefetchWarehouseSnapshot(queryClient, { userId, businessI
     }),
     queryClient.prefetchQuery({
       queryKey: ['warehouse', 'productsSelection', key],
-      queryFn: () => listProductsForSelection({ userId, businessId, limit: 5000 }),
+      queryFn: () => listProductsForSelection({ userId, businessId }),
     }),
     queryClient.prefetchQuery({
       queryKey: ['warehouse', 'products', key, { search: '', category: 'all' }, 'rl-page', 1, LISTING_PAGE_SIZE],
@@ -90,8 +90,8 @@ export async function prefetchDashboardSnapshot(queryClient, { userId, businessI
       queryFn: () => getDashboardStats(userId, businessId),
     }),
     queryClient.prefetchQuery({
-      queryKey: ['dashboard', 'recentActivity', userId, businessId],
-      queryFn: () => getRecentActivity(userId, businessId),
+      queryKey: ['dashboard', 'recentActivityCount', userId, businessId],
+      queryFn: () => countRecentActivity(userId, businessId),
     }),
   ])
 }
