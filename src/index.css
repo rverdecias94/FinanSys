@@ -32,10 +32,10 @@
     --border: 0 0% 87%;
     --input: 0 0% 96%;
     --ring: 130 30% 32%;
-    --success: 160 90% 26%; /* P3.6: verde más oscuro para contraste WCAG AA (4.98:1) sobre fondo claro */
+    --success: 130 72% 26%; /* verde de marca (hue 130) oscuro para contraste WCAG AA sobre fondo claro */
     --warning: 32 95% 34%; /* ámbar oscuro: 38 92% 50% daba ~2:1 como texto sobre blanco */
-    /* Verde de gráficas (ingresos/entradas). Alineado al primario legible. */
-    --chart-1: 152 62% 37%;
+    /* Verde de gráficas (ingresos/entradas). Alineado al primario (hue 130). */
+    --chart-1: 130 60% 34%;
     --chart-2: 217 91% 60%;
     --chart-3: 258 90% 66%;
     --chart-4: 38 92% 50%;
@@ -79,7 +79,7 @@
     --card-foreground: 214 32% 91%;
     --popover: 0 0% 14%;
     --popover-foreground: 0 0% 66%;
-    --primary: 155 100% 19%;
+    --primary: 130 30% 34%; /* verde de marca (hue 130), apenas más claro que en tema claro para el fondo oscuro */
     --primary-foreground: 153 19% 89%;
     --secondary: 0 0% 14%;
     --secondary-foreground: 0 0% 98%;
@@ -91,22 +91,22 @@
     --destructive-foreground: 12 12% 92%;
     --border: 0 0% 16%;
     --input: 0 0% 14%;
-    --ring: 142 69% 58%;
-    --success: 142 69% 58%;
+    --ring: 130 50% 55%;
+    --success: 130 50% 58%;
     --warning: 43 96% 56%;
-    --chart-1: 142 69% 58%;
+    --chart-1: 130 55% 55%;
     --chart-2: 213 94% 68%;
     --chart-3: 255 92% 76%;
     --chart-4: 43 96% 56%;
     --chart-5: var(--destructive);
     --sidebar: 0 0% 7%;
     --sidebar-foreground: 0 0% 54%;
-    --sidebar-primary: 155 100% 19%;
+    --sidebar-primary: 130 30% 34%;
     --sidebar-primary-foreground: 153 19% 89%;
     --sidebar-accent: 0 0% 19%;
     --sidebar-accent-foreground: 0 0% 98%;
     --sidebar-border: 0 0% 16%;
-    --sidebar-ring: 142 69% 58%;
+    --sidebar-ring: 130 50% 55%;
     --font-sans: Outfit, sans-serif;
     --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
     --font-mono: monospace;
