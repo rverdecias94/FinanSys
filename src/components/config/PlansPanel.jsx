@@ -91,12 +91,12 @@ export function PlansPanel() {
       obj.partners === Infinity ? 'Ilimitados' : (Number.isFinite(obj.partners) ? obj.partners : fallback)
     )
 
-    const txFree = n(free, 'monthly_transactions', 150)
+    const txFree = n(free, 'monthly_transactions', 300)
     const prodFree = n(free, 'products', 50)
     const areasFree = n(free, 'areas', 1)
     const currFree = n(free, 'currencies', 1)
 
-    const txPrem = n(premium, 'monthly_transactions', 1500)
+    const txPrem = n(premium, 'monthly_transactions', 3000)
     const prodPrem = n(premium, 'products', 200)
     const areasPrem = n(premium, 'areas', 10)
     const currPrem = premium.currencies === Infinity ? null : n(premium, 'currencies', null)

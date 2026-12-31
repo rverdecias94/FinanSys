@@ -27,7 +27,7 @@ export function buildDowngradeImpact({
 } = {}) {
   const currenciesLimit = clampNonNegativeInt(freeLimits.currencies, 1) || 1
   const areasLimit = clampNonNegativeInt(freeLimits.areas, 1)
-  const txLimit = clampNonNegativeInt(freeLimits.monthly_transactions, 150)
+  const txLimit = clampNonNegativeInt(freeLimits.monthly_transactions, 300)
   const productsLimit = clampNonNegativeInt(freeLimits.products, 50)
   const partnersLimit = clampNonNegativeInt(freeLimits.partners, 0)
 

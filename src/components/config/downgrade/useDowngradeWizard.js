@@ -43,7 +43,7 @@ export function useDowngradeWizard({
 
   const freeLimits = preview?.free_limits || {}
   const areasLimit = clampNonNegativeInt(freeLimits.areas, 1)
-  const monthlyTxLimit = clampNonNegativeInt(freeLimits.monthly_transactions, 150)
+  const monthlyTxLimit = clampNonNegativeInt(freeLimits.monthly_transactions, 300)
   const productsLimit = clampNonNegativeInt(freeLimits.products, 50)
 
   const usage = preview?.usage || {}
