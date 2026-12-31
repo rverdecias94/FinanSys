@@ -1,6 +1,12 @@
 
 import { format } from 'date-fns';
-import { formatReportMoney, translateTxStatus } from '@/reporting/reportFormat';
+import {
+  formatReportMoney,
+  formatReportQty,
+  formatReportPercent,
+  formatReportRatio,
+  translateTxStatus,
+} from '@/reporting/reportFormat';
 
 /**
  * Formatea un importe para los informes con el código de moneda SIEMPRE al final y
@@ -81,10 +87,14 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
   ];
 
   const sections = [];
+  // Numeración correlativa automática: evita el desfase manual (offsets) que antes
+  // podía repetir un mismo número de sección cuando había bloques condicionales.
+  let sectionNo = 0;
+  const nextNo = () => (sectionNo += 1);
 
   sections.push({
-    title: "1. Metodología",
-    content: "Documento de gestión sobre registros operacionales de GESTIA. No constituye un estado financiero preparado mediante contabilidad de partida doble ni certificación contable. Los importes reflejan movimientos registrados en el período (cualquier estado de cobro/pago) y no equivalen a caja cobrada ni a un estado de resultados formal. El método de pago asignado en la ficha no demuestra liquidación: la caja cobrada/pagada se analiza en el panel «Liquidado» (abonos por paid_at)."
+    title: `${nextNo()}. Metodología`,
+    content: "Documento de gestión sobre registros operacionales de GESTIA. No constituye un estado financiero preparado mediante contabilidad de partida doble ni certificación contable. Los importes reflejan movimientos registrados en el período (sin importar el estado de cobro o pago) y no equivalen a caja cobrada ni a un estado de resultados formal. El método de pago indicado en la ficha no demuestra el cobro: la caja cobrada o pagada se analiza en el panel «Cobrado», con los abonos registrados por su fecha."
   });
 
   // 3. Sección 1: Resumen ejecutivo (redacción basada en los indicadores calculados)
@@ -101,13 +111,13 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     const netRatio = d.incomeTotal > 0 ? (d.net / d.incomeTotal) * 100 : null;
     const coverage = d.expenseTotal > 0 ? d.incomeTotal / d.expenseTotal : null;
     summaryText += `En ${curr}, las entradas registradas totalizaron ${fmt(d.incomeTotal, curr)} frente a salidas registradas por ${fmt(d.expenseTotal, curr)}, con un flujo neto registrado ${d.net >= 0 ? 'positivo (se registró más entrada que salida)' : 'negativo (se registró más salida que entrada)'} de ${fmt(d.net, curr)}`;
-    if (netRatio !== null) summaryText += `, y una relación flujo neto/entradas registradas del ${netRatio.toFixed(1)}%`;
-    if (coverage !== null) summaryText += `; la razón entradas/salidas registradas es ${coverage.toFixed(2)}x`;
+    if (netRatio !== null) summaryText += `, y una relación flujo neto/entradas registradas del ${formatReportPercent(netRatio, 1)}`;
+    if (coverage !== null) summaryText += `; la razón entradas/salidas registradas es ${formatReportRatio(coverage, 2)}`;
     summaryText += '. ';
   });
 
   sections.push({
-    title: "2. Resumen ejecutivo",
+    title: `${nextNo()}. Resumen ejecutivo`,
     content: summaryText
   });
 
@@ -123,12 +133,12 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       const expensePct = pct(deltaExpense, prev?.expenseTotal || 0)
       const netPct = pct(deltaNet, Math.abs(prev?.net || 0))
 
-      const fmtPct = (v) => (v === null ? 'N/A' : `${(v >= 0 ? '+' : '')}${v.toFixed(0)}%`)
+      const fmtPct = (v) => (v === null ? 'N/A' : `${v >= 0 ? '+' : ''}${formatReportPercent(v, 0)}`)
       return `- **${curr} (${comparisonLabel}):** Entradas registradas ${fmt(deltaIncome, curr)} (${fmtPct(incomePct)}), Salidas registradas ${fmt(deltaExpense, curr)} (${fmtPct(expensePct)}), Flujo neto registrado ${fmt(deltaNet, curr)} (${fmtPct(netPct)}).`
     })
 
     sections.push({
-      title: '3. Comparación con periodo anterior',
+      title: `${nextNo()}. Comparación con periodo anterior`,
       type: 'list',
       items
     })
@@ -147,35 +157,40 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     : `Resumen del período sobre movimientos registrados. «Flujo neto registrado» = entradas − salidas registradas; no equivale a caja cobrada ni a un estado de resultados formal.`
 
   sections.push({
-    title: prevByCurrency ? "4. Resumen de ingresos y gastos" : "3. Resumen de ingresos y gastos",
+    title: `${nextNo()}. Resumen de ingresos y gastos`,
     type: "table",
     headers: resultHeaders,
     rows: resultRows,
     notes: resultNote
   });
 
-  // Desglose por estado de cobro/pago (si hay status en los datos)
+  // Desglose por estado de cobro/pago (si hay status en los datos).
+  // Separado por tipo (Ingresos / Gastos): nunca se suman ingresos y gastos en una
+  // misma celda de importe, para no mostrar un total mezclado sin significado.
   const statusRows = []
   currencies.forEach((curr) => {
-    const txs = (transactions || []).filter((t) => (t.currency || 'USD') === curr && (t.type === 'income' || t.type === 'expense'))
-    const byStatus = {}
-    txs.forEach((t) => {
-      const st = t.status || 'sin_estado'
-      if (!byStatus[st]) byStatus[st] = { count: 0, amount: 0 }
-      byStatus[st].count += 1
-      byStatus[st].amount += Number(t.amount) || 0
-    })
-    Object.entries(byStatus).forEach(([st, v]) => {
-      statusRows.push([curr, translateTxStatus(st), String(v.count), fmt(v.amount, curr)])
+    const base = (transactions || []).filter((t) => (t.currency || 'USD') === curr && (t.type === 'income' || t.type === 'expense'))
+    ;[['income', 'Ingresos'], ['expense', 'Gastos']].forEach(([type, typeLabel]) => {
+      const txs = base.filter((t) => t.type === type)
+      const byStatus = {}
+      txs.forEach((t) => {
+        const st = t.status || 'sin_estado'
+        if (!byStatus[st]) byStatus[st] = { count: 0, amount: 0 }
+        byStatus[st].count += 1
+        byStatus[st].amount += Number(t.amount) || 0
+      })
+      Object.entries(byStatus).forEach(([st, v]) => {
+        statusRows.push([curr, typeLabel, translateTxStatus(st), String(v.count), fmt(v.amount, curr)])
+      })
     })
   })
   if (statusRows.length) {
     sections.push({
-      title: prevByCurrency ? "5. Estados de cobro/pago registrados" : "4. Estados de cobro/pago registrados",
+      title: `${nextNo()}. Estados de cobro y pago registrados`,
       type: "table",
-      headers: ["Moneda", "Estado", "Nº txs", "Importe registrado"],
+      headers: ["Moneda", "Tipo", "Estado", "Movimientos", "Importe"],
       rows: statusRows,
-      notes: "Estado en la ficha del movimiento (paid/partial/pending…). No sustituye el detalle de abonos del ledger."
+      notes: "Estado indicado en la ficha de cada movimiento (pendiente, parcial, cobrado/pagado…). Los ingresos y los gastos se muestran por separado; no se suman entre sí. No sustituye el detalle de abonos del libro de caja."
     })
   }
 
@@ -195,9 +210,8 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
 
   if (incomeAnalysis.length === 0) incomeAnalysis.push("No se registraron ingresos en el periodo.");
 
-  const incomeTitleOffset = (prevByCurrency ? 1 : 0) + (statusRows.length ? 1 : 0)
   sections.push({
-    title: `${3 + incomeTitleOffset}. Análisis de ingresos`,
+    title: `${nextNo()}. Análisis de ingresos`,
     type: "list",
     items: incomeAnalysis,
     notes: ""
@@ -229,11 +243,11 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
 
   if (topExpenseRows.length > 0) {
     sections.push({
-      title: `${4 + incomeTitleOffset}. Detalle de gastos principales`,
+      title: `${nextNo()}. Detalle de gastos principales`,
       type: "table",
       headers: ["Moneda", "ID", "Fecha", "Categoría", "Monto", "Método asignado", "Observaciones"],
       rows: topExpenseRows,
-      notes: "Hasta 5 gastos por moneda. «Método asignado» es el indicado en la ficha; no demuestra que el pago esté liquidado en caja. No se comparan importes entre monedas."
+      notes: "Hasta 5 gastos por moneda. «Método asignado» es el indicado en la ficha; no demuestra que el pago esté cobrado en caja. No se comparan importes entre monedas."
     });
   }
 
@@ -245,10 +259,10 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     const tag = currencies.length > 1 ? ` (${curr})` : '';
 
     if (d.incomeTotal > 0) {
-      kpis.push([`Relación flujo neto/entradas registradas${tag}`, `${((d.net / d.incomeTotal) * 100).toFixed(1)}%`]);
+      kpis.push([`Relación flujo neto/entradas registradas${tag}`, formatReportPercent((d.net / d.incomeTotal) * 100, 1)]);
     }
     if (d.expenseTotal > 0) {
-      kpis.push([`Razón entradas/salidas registradas${tag}`, `${(d.incomeTotal / d.expenseTotal).toFixed(2)}x`]);
+      kpis.push([`Razón entradas/salidas registradas${tag}`, formatReportRatio(d.incomeTotal / d.expenseTotal, 2)]);
     }
     if (d.incomeCount > 0) {
       kpis.push([`Importe promedio por movimiento registrado (ingreso)${tag}`, fmt(d.incomeTotal / d.incomeCount, curr)]);
@@ -259,22 +273,22 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     if (d.incomeTotal > 0) {
       const incCats = sumByCategory(d.incomeTxs);
       const topInc = Object.entries(incCats).sort((a, b) => b[1] - a[1])[0];
-      if (topInc) kpis.push([`Concentración de ingresos${tag}`, `${((topInc[1] / d.incomeTotal) * 100).toFixed(0)}% en ${topInc[0]}`]);
+      if (topInc) kpis.push([`Concentración de ingresos${tag}`, `${formatReportPercent((topInc[1] / d.incomeTotal) * 100, 0)} en ${topInc[0]}`]);
     }
     if (d.expenseTotal > 0) {
       const cashExpenses = d.expenseTxs
         .filter(t => !t.details?.payment_method || /efectivo|cash/i.test(t.details.payment_method))
         .reduce((s, t) => s + Number(t.amount), 0);
-      kpis.push([`Salidas registradas con método efectivo${tag}`, `${((cashExpenses / d.expenseTotal) * 100).toFixed(0)}%`]);
+      kpis.push([`Salidas registradas con método efectivo${tag}`, formatReportPercent((cashExpenses / d.expenseTotal) * 100, 0)]);
     }
   });
 
   sections.push({
-    title: `${5 + incomeTitleOffset}. Indicadores del período`,
+    title: `${nextNo()}. Indicadores del período`,
     type: "table",
     headers: ["Indicador", "Valor"],
     rows: kpis,
-    notes: `Indicadores sobre movimientos registrados (no caja liquidada). El «importe promedio por movimiento registrado» no es ticket de venta POS ni liquidación. «Método efectivo» usa el método asignado en la ficha, no abonos del ledger.`
+    notes: `Indicadores sobre movimientos registrados (no caja cobrada). El «importe promedio por movimiento registrado» no es un ticket de venta del mostrador ni una liquidación. «Método efectivo» usa el método indicado en la ficha, no los abonos del libro de caja.`
   });
 
   if (prevByCurrency) {
@@ -300,7 +314,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
 
       const topGrowth = changes.find(x => (x.pPct || 0) >= 30)
       if (topGrowth) {
-        anomalies.push(`- **${curr}:** La categoría **${topGrowth.cat}** aumentó ${topGrowth.pPct.toFixed(0)}% (${fmt(topGrowth.p, curr)} → ${fmt(topGrowth.c, curr)}).`)
+        anomalies.push(`- **${curr}:** La categoría **${topGrowth.cat}** aumentó ${formatReportPercent(topGrowth.pPct, 0)} (${fmt(topGrowth.p, curr)} → ${fmt(topGrowth.c, curr)}).`)
       }
 
       const curTopExpense = (cur.expenseTxs || [])
@@ -313,14 +327,14 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       if (curTopExpense && prevTopExpense) {
         const jump = pct(Number(curTopExpense.amount) - Number(prevTopExpense.amount), Number(prevTopExpense.amount))
         if (jump !== null && jump >= 50) {
-          anomalies.push(`- **${curr}:** El mayor gasto subió ${jump.toFixed(0)}% (${fmt(Number(prevTopExpense.amount), curr)} → ${fmt(Number(curTopExpense.amount), curr)}).`)
+          anomalies.push(`- **${curr}:** El mayor gasto subió ${formatReportPercent(jump, 0)} (${fmt(Number(prevTopExpense.amount), curr)} → ${fmt(Number(curTopExpense.amount), curr)}).`)
         }
       }
     })
 
     if (anomalies.length) {
       sections.push({
-        title: `${6 + incomeTitleOffset}. Tendencias y alertas`,
+        title: `${nextNo()}. Tendencias y alertas`,
         type: 'list',
         items: anomalies
       })
@@ -345,7 +359,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
     const netRatio = d.incomeTotal > 0 ? (d.net / d.incomeTotal) * 100 : null
     if (d.net >= 0) {
       findings.push(
-        `**Flujo neto registrado (${curr}):** ${fmt(d.net, curr)}${netRatio !== null ? ` (relación flujo neto/entradas ${netRatio.toFixed(1)}%)` : ''}. Más entradas que salidas registradas.`
+        `**Flujo neto registrado (${curr}):** ${fmt(d.net, curr)}${netRatio !== null ? ` (relación flujo neto/entradas ${formatReportPercent(netRatio, 1)})` : ''}. Más entradas que salidas registradas.`
       )
     } else {
       findings.push(
@@ -361,10 +375,10 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       if (topExp) {
         const share = (topExp[1] / d.expenseTotal) * 100
         findings.push(
-          `**Salidas por categoría (${curr}):** "${topExp[0]}" concentra el ${share.toFixed(0)}% (${fmt(topExp[1], curr)}).`
+          `**Salidas por categoría (${curr}):** "${topExp[0]}" concentra el ${formatReportPercent(share, 0)} (${fmt(topExp[1], curr)}).`
         )
         if (share >= 60) {
-          risks.push(`**${curr}:** alta concentración de salidas en "${topExp[0]}" (${share.toFixed(0)}%).`)
+          risks.push(`**${curr}:** alta concentración de salidas en "${topExp[0]}" (${formatReportPercent(share, 0)}).`)
           recommendations.push(`**${curr}:** validar si la categoría "${topExp[0]}" está bien clasificada y si hay gastos atípicos.`)
         }
       }
@@ -376,7 +390,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       if (topInc) {
         const share = (topInc[1] / d.incomeTotal) * 100
         findings.push(
-          `**Entradas por categoría (${curr}):** "${topInc[0]}" representa el ${share.toFixed(0)}% de las entradas registradas.`
+          `**Entradas por categoría (${curr}):** "${topInc[0]}" representa el ${formatReportPercent(share, 0)} de las entradas registradas.`
         )
       }
     }
@@ -402,26 +416,25 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
 
   const pendingCount = (transactions || []).filter((t) => t.status === 'pending' || t.status === 'partial').length
   if (pendingCount) {
-    risks.push(`Hay ${pendingCount} movimiento(s) pending/partial: el flujo registrado no es caja cobrada.`)
-    recommendations.push('Cruzar este informe con el panel Liquidado y el detalle de cuentas abiertas.')
+    risks.push(`Hay ${pendingCount} movimiento(s) pendientes o parciales: el flujo registrado no es caja cobrada.`)
+    recommendations.push('Cruzar este informe con el panel «Cobrado» y el detalle de cuentas abiertas.')
   }
   if (!recommendations.length && findings.length) {
     recommendations.push('Mantener la separación por moneda y regenerar el informe al cerrar el período para un ejercicio cerrado.')
   }
 
-  const baseN = 6 + incomeTitleOffset + (prevByCurrency && sections.some((s) => /Tendencias/i.test(s.title)) ? 1 : 0)
   sections.push({
-    title: `${baseN}. Hallazgos`,
+    title: `${nextNo()}. Hallazgos`,
     type: 'list',
     items: findings.length ? findings : ['Sin hallazgos automáticos con los datos disponibles.']
   })
   sections.push({
-    title: `${baseN + 1}. Riesgos`,
+    title: `${nextNo()}. Riesgos`,
     type: 'list',
     items: risks.length ? risks : ['No se detectaron riesgos automáticos adicionales.']
   })
   sections.push({
-    title: `${baseN + 2}. Recomendaciones`,
+    title: `${nextNo()}. Recomendaciones`,
     type: 'list',
     items: recommendations
   })
@@ -474,7 +487,7 @@ export const generateWarehouseReport = (movements, dateFilter) => {
   const productRows = Object.entries(products)
     .sort((a, b) => (b[1].in + b[1].out) - (a[1].in + a[1].out))
     .slice(0, 10)
-    .map(([name, counts]) => [name, counts.in.toString(), counts.out.toString(), (counts.in - counts.out).toString()]);
+    .map(([name, counts]) => [name, formatReportQty(counts.in), formatReportQty(counts.out), formatReportQty(counts.in - counts.out)]);
 
   sections.push({
     title: "2. Flujo de Productos (Top 10)",
@@ -489,7 +502,7 @@ export const generateWarehouseReport = (movements, dateFilter) => {
   const conclusions = [
     `**Actividad registrada:** ${movements.length} movimientos sobre ${productCount} ${productoWord} en el período.`,
     top
-      ? `**Producto con mayor actividad:** "${topName}" (entradas ${top.in}, salidas ${top.out}; balance del período ${top.in - top.out}).`
+      ? `**Producto con mayor actividad:** "${topName}" (entradas ${formatReportQty(top.in)}, salidas ${formatReportQty(top.out)}; balance del período ${formatReportQty(top.in - top.out)}).`
       : '**Producto con mayor actividad:** no hay movimientos en el período.',
   ];
 
@@ -543,7 +556,7 @@ export const generateInventoryReport = (inventorySummary, dateFilter) => {
   inventorySummaryText += 'No sustituye al Almacén de venta: aquí se controlan equipos, suministros internos y listas a medida. ';
   if (topArea && totalItems > 0) {
     const share = ((topArea.itemsCount || 0) / totalItems) * 100;
-    inventorySummaryText += `El área "${topArea.name}" (${domainLabel(topArea)}) concentra ${topArea.itemsCount} ítems (${share.toFixed(0)}% del total).`;
+    inventorySummaryText += `El área "${topArea.name}" (${domainLabel(topArea)}) concentra ${topArea.itemsCount} ítems (${formatReportPercent(share, 0)} del total).`;
   }
   if (emptyAreas > 0) {
     inventorySummaryText += ` ${emptyAreas === 1 ? '1 área no registró' : `${emptyAreas} áreas no registraron`} ítems en el período.`;
@@ -557,9 +570,9 @@ export const generateInventoryReport = (inventorySummary, dateFilter) => {
   const areaRows = sortedAreas.map(area => {
     const count = area.itemsCount || 0;
     const share = totalItems > 0 ? (count / totalItems) * 100 : 0;
-    return [area.name, domainLabel(area), count.toString(), `${share.toFixed(1)}%`];
+    return [area.name, domainLabel(area), count.toString(), formatReportPercent(share, 1)];
   });
-  areaRows.push(['Total', '—', totalItems.toString(), totalItems > 0 ? '100.0%' : '0.0%']);
+  areaRows.push(['Total', '—', totalItems.toString(), formatReportPercent(totalItems > 0 ? 100 : 0, 1)]);
 
   sections.push({
     title: "2. Desglose por Área",

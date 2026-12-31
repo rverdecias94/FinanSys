@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest'
 import {
   formatReportMoney,
   formatReportQty,
+  formatReportCost,
+  formatReportPercent,
+  formatReportRatio,
   formatReportDate,
   formatReportDateTime,
   translateTxStatus,
@@ -9,10 +12,30 @@ import {
 
 describe('reportFormat — regla dura del producto (CLAUDE.md §8)', () => {
   it('pone el código de moneda SIEMPRE al final con punto-miles / coma-decimal', () => {
-    expect(formatReportMoney(2000, 'USD')).toBe('2000,00 USD')
-    expect(formatReportMoney(2000.5, 'CUP')).toBe('2000,50 CUP')
+    expect(formatReportMoney(2000, 'USD')).toBe('2.000,00 USD')
+    expect(formatReportMoney(2000.5, 'CUP')).toBe('2.000,50 CUP')
     expect(formatReportMoney(1234567.5, 'CUP')).toBe('1.234.567,50 CUP')
     expect(formatReportMoney(-25.5, 'USD')).toBe('-25,50 USD')
+  })
+
+  it('agrupa los miles también en números de 4 cifras (coherencia en el documento)', () => {
+    expect(formatReportMoney(2705, 'USD')).toBe('2.705,00 USD')
+    expect(formatReportQty(1000)).toBe('1.000')
+  })
+
+  it('formatea costo unitario con 2–4 decimales, nunca el float crudo de la BD', () => {
+    expect(formatReportCost(307.6923076923077)).toBe('307,6923')
+    expect(formatReportCost(958.125)).toBe('958,125')
+    expect(formatReportCost(550)).toBe('550,00')
+    expect(formatReportCost(0.35)).toBe('0,35')
+  })
+
+  it('porcentajes y ratios con coma decimal (no punto), como el dinero', () => {
+    expect(formatReportPercent(14.8)).toBe('14,8%')
+    expect(formatReportPercent(83.1)).toBe('83,1%')
+    expect(formatReportPercent(59, 0)).toBe('59%')
+    expect(formatReportRatio(1.17)).toBe('1,17x')
+    expect(formatReportRatio(5.91)).toBe('5,91x')
   })
 
   it('nunca usa el símbolo ni coloca el código delante', () => {
@@ -29,7 +52,7 @@ describe('reportFormat — regla dura del producto (CLAUDE.md §8)', () => {
 
   it('formatea cantidades hasta 3 decimales sin forzar decimales', () => {
     expect(formatReportQty(2.5)).toBe('2,5')
-    expect(formatReportQty(1000)).toBe('1000')
+    expect(formatReportQty(1000)).toBe('1.000')
     expect(formatReportQty(0.733)).toBe('0,733')
   })
 

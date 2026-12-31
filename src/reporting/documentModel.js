@@ -3,6 +3,8 @@
  * id=null hasta E6 (historial BD). Preview/DOCX consumen toLegacyReportShape().
  */
 
+import { formatCutoffLabel } from '@/reporting/periodCutoff'
+
 export const REPORT_SCHEMA_VERSION = 1
 
 export const REPORT_TYPES = {
@@ -20,13 +22,13 @@ export const DEFAULT_DISCLAIMER =
   'Documento de gestión sobre registros operacionales de GESTIA. No constituye un estado financiero preparado mediante contabilidad de partida doble ni certificación contable.'
 
 export const DEFAULT_METHODOLOGY = [
-  'Base registrada: suma de movimientos income/expense del período por fecha de registro (cualquier estado de cobro/pago).',
-  'Base liquidada (si se muestra en paneles): abonos por paid_at + altas al contado sin ledger; paid_amount es caché, no segunda fuente.',
-  'Monedas: totales siempre por moneda nativa; no se suman USD y CUP.',
-  'Almacén: cantidades por producto; no se agregan unidades de medida distintas.',
-  'Valoración de almacén: solo movements.unit_cost sellado; N/D si falta costo; no se usa products.avg_cost actual.',
-  'FX: no se consolidan monedas en reportes; fx_units_per_base solo informa si está sellado en el registro (no se inventa tipo de cambio).',
-  'Rotación de inventario (si se muestra): COGS valorizado / inventario medio; nunca salidas÷entradas en cantidad.',
+  'Base registrada: suma de ingresos y gastos del período por su fecha de registro, sin importar el estado de cobro o pago.',
+  'Base cobrada (cuando se muestra): dinero efectivamente cobrado o pagado en el período; las ventas al contado cuentan desde su fecha.',
+  'Monedas: los totales se muestran siempre por cada moneda; no se suman importes de monedas distintas (por ejemplo USD y CUP).',
+  'Almacén: las cantidades se agrupan por producto; no se suman unidades de medida diferentes.',
+  'Valoración de almacén: solo se valora con el costo sellado en cada movimiento; si falta el costo, se indica «N/D». No se usa el costo promedio actual del producto.',
+  'Tipo de cambio: no se consolidan monedas; una tasa solo se muestra cuando quedó sellada en el registro (nunca se inventa).',
+  'Rotación de inventario (cuando se muestra): costo de lo vendido dividido por el inventario promedio; nunca salidas entre entradas en cantidad.',
 ]
 
 /**
@@ -112,7 +114,7 @@ export function toLegacyReportShape(doc) {
   const sections = [...(doc.sections || [])]
   if (doc.disclaimer && !hasMethodologySection(sections)) {
     sections.unshift({
-      title: '1. Metodología',
+      title: 'Metodología',
       content: doc.disclaimer,
     })
   }
@@ -146,7 +148,7 @@ export function toLegacyReportShape(doc) {
   if (doc.period?.cutoffAt && !metadata.some((m) => /fecha de corte/i.test(m.label || ''))) {
     metadata.push({
       label: 'Fecha de corte',
-      value: `${doc.period.cutoffAt}${doc.period.timezone ? ` (${doc.period.timezone})` : ''}`,
+      value: formatCutoffLabel(doc.period.cutoffAt, doc.period.timezone),
     })
   }
 

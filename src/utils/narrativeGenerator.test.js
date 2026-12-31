@@ -23,7 +23,7 @@ describe('narrativeGenerator — formato de moneda determinista', () => {
     expect(table).toBeTruthy()
     // Fila "Entradas registradas": «1500,00 BITCOIN», código al final, coma decimal, sin NaN.
     expect(table.rows[0][0]).toMatch(/Entradas registradas/i)
-    expect(table.rows[0][1]).toBe('1500,00 BITCOIN')
+    expect(table.rows[0][1]).toBe('1.500,00 BITCOIN')
     expect(table.rows[0][1]).not.toMatch(/NaN/)
   })
 
@@ -47,9 +47,10 @@ describe('narrativeGenerator — estados de cobro/pago en español', () => {
       { type: 'expense', amount: 30, currency: 'CUP', category: 'Nómina', status: 'partial', date: '2026-06-03' },
     ]
     const report = generateFinanceReport(txs, { label: 'Junio 2026' })
-    const table = report.sections.find(s => s.type === 'table' && /Estados de cobro\/pago/.test(s.title))
+    const table = report.sections.find(s => s.type === 'table' && /Estados de cobro y pago/.test(s.title))
     expect(table).toBeTruthy()
-    const estados = table.rows.map(r => r[1])
+    // La tabla ahora separa por tipo: [Moneda, Tipo, Estado, Movimientos, Importe].
+    const estados = table.rows.map(r => r[2])
     expect(estados).toContain('Cobrado/Pagado')
     expect(estados).toContain('Pendiente')
     expect(estados).toContain('Parcial')
@@ -82,11 +83,11 @@ describe('narrativeGenerator — generateInventoryReport (desglose por área)', 
   it('calcula la participación por área (orden desc) y cierra con Total al 100%', () => {
     const report = generateInventoryReport(summary, dateFilter)
     const table = report.sections.find(s => s.type === 'table')
-    expect(table.rows[0]).toEqual(['Almacén Central', 'Personalizado', '30', '75.0%'])
-    expect(table.rows[1]).toEqual(['Tienda', 'Personalizado', '10', '25.0%'])
-    expect(table.rows[2]).toEqual(['Bodega', 'Personalizado', '0', '0.0%'])
+    expect(table.rows[0]).toEqual(['Almacén Central', 'Personalizado', '30', '75,0%'])
+    expect(table.rows[1]).toEqual(['Tienda', 'Personalizado', '10', '25,0%'])
+    expect(table.rows[2]).toEqual(['Bodega', 'Personalizado', '0', '0,0%'])
     const total = table.rows[table.rows.length - 1]
-    expect(total).toEqual(['Total', '—', '40', '100.0%'])
+    expect(total).toEqual(['Total', '—', '40', '100,0%'])
   })
 
   it('menciona en el resumen las áreas sin ítems', () => {
@@ -98,7 +99,7 @@ describe('narrativeGenerator — generateInventoryReport (desglose por área)', 
   it('no se rompe con inventario vacío (Total 0, 0.0%)', () => {
     const report = generateInventoryReport([], dateFilter)
     const table = report.sections.find(s => s.type === 'table')
-    expect(table.rows[table.rows.length - 1]).toEqual(['Total', '—', '0', '0.0%'])
+    expect(table.rows[table.rows.length - 1]).toEqual(['Total', '—', '0', '0,0%'])
   })
 })
 

@@ -178,10 +178,30 @@ export function formatCutoffLabel(cutoffAt, timezone = null) {
   if (!cutoffAt) return '—'
   const tz = timezone || getClientTimeZone()
   try {
-    return `${new Date(cutoffAt).toISOString()} (${tz})`
+    return new Intl.DateTimeFormat('es-PE', {
+      timeZone: tz,
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(cutoffAt))
   } catch {
-    return String(cutoffAt)
+    try {
+      return new Date(cutoffAt).toISOString().slice(0, 16).replace('T', ' ')
+    } catch {
+      return String(cutoffAt)
+    }
   }
+}
+
+/** Etiqueta amable de zona horaria (evita exponer el código IANA en el informe). */
+export function friendlyTimezoneLabel(timezone) {
+  if (!timezone) return '—'
+  if (timezone === 'America/Havana') return 'Cuba (La Habana, UTC−5)'
+  const city = String(timezone).split('/').pop()?.replace(/_/g, ' ')
+  return city ? city : String(timezone)
 }
 
 const STATUS_LABEL = {
@@ -207,7 +227,7 @@ export function cutoffMetadata(period) {
       ? { label: 'Fecha de corte', value: formatCutoffLabel(period.cutoffAt, period.timezone) }
       : null,
     period.timezone
-      ? { label: 'Zona horaria', value: period.timezone }
+      ? { label: 'Zona horaria', value: friendlyTimezoneLabel(period.timezone) }
       : null,
     {
       label: 'Modo',

@@ -7,21 +7,33 @@ import { format } from 'date-fns'
  * símbolo según el locale/ICU (y varía entre Node y el navegador): es-ES da «2.000,50 US$»
  * para USD pero «2.000,50 CUP» para CUP; es-CU da «USD 2.000,50» (código delante). Para
  * cumplir SIEMPRE la regla dura del producto (CLAUDE.md §8 — el CÓDIGO va al final, punto
- * de miles / coma decimal: «2.000,00 CUP») formateamos el NÚMERO con es-ES (decimal) y
- * anteponemos/append el código a mano, sin depender de la colocación del locale.
+ * de miles / coma decimal: «2.000,00 CUP») formateamos el NÚMERO y añadimos el código a
+ * mano, sin depender de la colocación del locale.
  *
- * Úsalo en TODOS los caminos de informe (narrativo, PDF/Excel rápido, DOCX, preview) para
- * que las cifras se lean igual que en el resto de la app. No mezclar monedas: el importe
+ * Locale `de-DE`: tiene los MISMOS separadores que el español (punto de miles, coma
+ * decimal) pero agrupa desde el millar, así que 2000 → «2.000,00», como pide el ejemplo
+ * de la regla. Con `es-ES` el número de 4 cifras sale «2000,00» (la RAE omite el separador
+ * en 4 dígitos), lo que dentro de un informe choca con «256.906,32» y se ve inconsistente.
+ *
+ * TODAS las cifras del informe (dinero, cantidades, porcentajes, ratios, costos) pasan por
+ * aquí para que el documento tenga un único signo decimal. No mezclar monedas: el importe
  * siempre va con su código.
  */
 
-const NUMBER_FORMATTER = new Intl.NumberFormat('es-ES', {
+const NUMBER_FORMATTER = new Intl.NumberFormat('de-DE', {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 })
 
-const QTY_FORMATTER = new Intl.NumberFormat('es-ES', {
+const QTY_FORMATTER = new Intl.NumberFormat('de-DE', {
   maximumFractionDigits: 3,
+})
+
+// Costo unitario: 2 a 4 decimales (los costos pueden ser sub-céntimo), nunca el float
+// crudo de la BD («307,6923076923077»). Sin código: el llamador lo añade aparte.
+const COST_FORMATTER = new Intl.NumberFormat('de-DE', {
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 4,
 })
 
 /**
@@ -46,6 +58,38 @@ export function formatReportQty(qty) {
   const value = Number(qty)
   const safe = Number.isFinite(value) ? value : 0
   return QTY_FORMATTER.format(safe)
+}
+
+/** Costo unitario sin código (el código de moneda lo añade el llamador): 2–4 decimales. */
+export function formatReportCost(value) {
+  const n = Number(value)
+  const safe = Number.isFinite(n) ? n : 0
+  return COST_FORMATTER.format(safe)
+}
+
+/**
+ * Porcentaje con coma decimal (es/de): «14,8%». Toma el número YA en porcentaje (14.8),
+ * no una fracción. Así los % no salen con punto mientras el dinero usa coma.
+ */
+export function formatReportPercent(value, decimals = 1) {
+  const n = Number(value)
+  const safe = Number.isFinite(n) ? n : 0
+  const nf = new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
+  return `${nf.format(safe)}%`
+}
+
+/** Ratio «x» con coma decimal: «1,17x». */
+export function formatReportRatio(value, decimals = 2) {
+  const n = Number(value)
+  const safe = Number.isFinite(n) ? n : 0
+  const nf = new Intl.NumberFormat('de-DE', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  })
+  return `${nf.format(safe)}x`
 }
 
 /** Fecha corta local es (dd/MM/yyyy), estable entre entornos. '' si no es fecha. */

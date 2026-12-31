@@ -10,7 +10,7 @@ import {
   DEFAULT_DISCLAIMER,
   DEFAULT_METHODOLOGY,
 } from '@/reporting/documentModel'
-import { formatReportMoney } from '@/reporting/reportFormat'
+import { formatReportMoney, formatReportPercent } from '@/reporting/reportFormat'
 
 /**
  * Informe global integrado: síntesis por dominio (no copia íntegra de los tres reportes).
@@ -54,13 +54,13 @@ export function buildGlobalDocument({
 
   const crossAlerts = []
   if (pending.length) {
-    crossAlerts.push(`Finanzas: ${pending.length} movimiento(s) pending/partial (flujo ≠ caja).`)
+    crossAlerts.push(`Finanzas: ${pending.length} movimiento(s) pendientes o parciales (el flujo no equivale a la caja cobrada).`)
   }
   if (quality.negative) {
     crossAlerts.push(`Almacén: ${quality.negative} producto(s) con saldo reconstruido negativo.`)
   }
   if (quality.missingCost) {
-    crossAlerts.push(`Almacén: ${quality.missingCost} producto(s) sin valoración unit_cost completa.`)
+    crossAlerts.push(`Almacén: ${quality.missingCost} producto(s) sin costo de entrada completo para valorar.`)
   }
   recorded.filter((r) => r.net < 0).forEach((r) => {
     crossAlerts.push(`Finanzas: flujo neto registrado negativo en ${r.currency}.`)
@@ -89,7 +89,7 @@ export function buildGlobalDocument({
       type: 'table',
       headers: ['Moneda', 'Entradas reg.', 'Salidas reg.', 'Flujo neto', `Neto ${prevLabel}`],
       rows: flowRows,
-      notes: 'Totales por moneda nativa; sin consolidación FX.',
+      notes: 'Totales por moneda; no se suman monedas distintas.',
     },
     {
       title: '3. Alertas y hallazgos transversales',
@@ -100,8 +100,8 @@ export function buildGlobalDocument({
       title: '4. Finanzas (síntesis)',
       type: 'list',
       items: [
-        `**Base:** registros operacionales del período (no caja liquidada).`,
-        `**Pendientes/parciales:** ${pending.length}.`,
+        `**Base:** registros operacionales del período (no caja cobrada).`,
+        `**Pendientes o parciales:** ${pending.length}.`,
         recorded.length
           ? recorded.map((r) => `**${r.currency}:** neto ${formatReportMoney(r.net, r.currency)}`).join(' ')
           : 'Sin movimientos financieros en el período.',
@@ -112,7 +112,7 @@ export function buildGlobalDocument({
       title: '5. Almacén (síntesis)',
       type: 'list',
       items: [
-        `**Productos en alcance:** ${quality.total}. Valorados: ${quality.valued} (${quality.valuedPct}%). Negativos: ${quality.negative}.`,
+        `**Productos en alcance:** ${quality.total}. Valorados: ${quality.valued} (${formatReportPercent(quality.valuedPct, 0)}). Negativos: ${quality.negative}.`,
         'Saldos reconstruidos por movimientos; no son existencia física verificada.',
         'Detalle: informes de existencias y Kardex.',
       ],
@@ -130,14 +130,14 @@ export function buildGlobalDocument({
       title: '7. Recomendaciones por módulo',
       type: 'list',
       items: [
-        '**Finanzas:** si hay pending/partial, cruzar con Liquidado y antigüedad de saldos.',
+        '**Finanzas:** si hay movimientos pendientes o parciales, cruzar con la caja cobrada y la antigüedad de saldos.',
         quality.negative
           ? '**Almacén:** investigar saldos negativos antes de reponer o valorar.'
-          : '**Almacén:** mantener unit_cost en movimientos nuevos para valoración futura.',
+          : '**Almacén:** registrar el costo de entrada en los movimientos nuevos para la valoración futura.',
         quality.missingCost
-          ? '**Almacén:** no usar avg_cost actual para cerrar huecos históricos; documentar N/D.'
-          : '**Almacén:** la valoración unit_cost del alcance está completa donde aplica.',
-        '**Inventario:** interpretar fichas como control de activos/listas, no como Kardex de mercancía.',
+          ? '**Almacén:** no usar el costo promedio actual para cerrar huecos históricos; documentar los «N/D».'
+          : '**Almacén:** la valoración por costo de entrada está completa donde aplica.',
+        '**Inventario:** interpretar las fichas como control de activos o listas, no como Kardex de mercancía.',
       ],
     },
   ]

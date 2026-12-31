@@ -90,7 +90,7 @@ export function buildExecutiveDocument({
   }
   if (productCount > 1) {
     operationalAlerts.push(
-      `Almacén: ${productCount} productos con movimiento; no agregar cantidades entre UDM distintas.`
+      `Almacén: ${productCount} productos con movimiento; no se suman cantidades de productos con unidades de medida distintas.`
     )
   }
 
@@ -102,7 +102,7 @@ export function buildExecutiveDocument({
   }
   if (stockQuality.missingCost) {
     warehouseAnomalies.push(
-      `${stockQuality.missingCost} producto(s) sin valoración histórica confiable (unit_cost incompleto).`
+      `${stockQuality.missingCost} producto(s) sin valoración histórica confiable (falta el costo de entrada en algún movimiento).`
     )
   }
   stockRows.filter((r) => r.negativeBalance).slice(0, 5).forEach((r) => {
@@ -124,7 +124,7 @@ export function buildExecutiveDocument({
   }
   if (stockQuality.missingCost) {
     recommendations.push(
-      'Completar unit_cost en movimientos futuros para poder valorar existencias; no se inventan costos históricos.'
+      'Registrar el costo de entrada en los próximos movimientos para poder valorar las existencias; no se inventan costos históricos.'
     )
   }
   recorded.filter((r) => r.net < 0).forEach((r) => {
@@ -159,7 +159,7 @@ export function buildExecutiveDocument({
       type: 'table',
       headers: ['Moneda', 'Entradas', 'Salidas', 'Flujo neto'],
       rows: flowTableRows,
-      notes: 'Importes en moneda nativa; no se consolidan FX.',
+      notes: 'Importes por moneda; no se suman monedas distintas.',
     },
     {
       title: '4. Alertas operativas',

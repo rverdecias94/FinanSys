@@ -112,7 +112,7 @@ describe('regresión cinco DOCX — año 2026', () => {
     const flat = flatten(almacen)
     expect(flat).toMatch(/reconstruido/i)
     expect(flat).toMatch(/UDM/)
-    expect(flat).toMatch(/no registra unidad de medida/i)
+    expect(flat).toMatch(/no registra (la )?unidad de medida/i)
     expect(flat).toMatch(/negativ/i)
     expect(flat).toMatch(/N\/D/)
     const stockTable = almacen.sections.find(
@@ -134,8 +134,8 @@ describe('regresión cinco DOCX — año 2026', () => {
     const flat = flatten(kardex)
     expect(flat).toMatch(/saldo inicial/i)
     expect(flat).toMatch(/DOC-1|TX-1/)
-    // Se menciona avg_cost solo para declarar que NO se usa; no hay cifras inventadas con él.
-    expect(flat).toMatch(/avg_cost.*no se util|No se usa avg_cost/i)
+    // Se declara explícitamente que NO se usa el costo promedio actual; no hay cifras inventadas con él.
+    expect(flat).toMatch(/No se (usa|utiliza) el costo promedio actual/i)
     expect(kardex.sections.some((s) => s.pageBreakBefore)).toBe(true)
     expect(kardex.sections.every((s) => !/^0\./.test(s.title || ''))).toBe(true)
   })

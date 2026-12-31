@@ -8,7 +8,7 @@ import {
   REPORT_TYPES,
   DEFAULT_DISCLAIMER,
 } from '@/reporting/documentModel'
-import { formatReportQty } from '@/reporting/reportFormat'
+import { formatReportQty, formatReportCost } from '@/reporting/reportFormat'
 
 function fmtDate(v) {
   if (!v) return '—'
@@ -45,7 +45,7 @@ export function buildKardexDocument({
   const incomplete = books.filter((b) => !b.valuationAvailable)
   if (incomplete.length) {
     warnings.push(
-      `${incomplete.length} producto(s) sin valoración completa: falta unit_cost en una o más líneas. No se usa avg_cost actual.`
+      `${incomplete.length} producto(s) sin valoración completa: falta el costo de entrada en una o más líneas. No se usa el costo promedio actual del producto.`
     )
   }
   const negatives = books.filter((b) => b.negativeBalance)
@@ -58,7 +58,7 @@ export function buildKardexDocument({
     warnings.push('No hay movimientos para armar Kardex en el alcance seleccionado.')
   }
   warnings.push(
-    'UDM no registrada en el catálogo de productos (columna UDM = —). Los saldos son reconstruidos, no existencia física verificada.'
+    'El catálogo de productos no registra la unidad de medida (se muestra «—»). Los saldos son reconstruidos, no una existencia física verificada.'
   )
   if (periodContext?.warnings?.length) warnings.push(...periodContext.warnings)
 
@@ -66,9 +66,9 @@ export function buildKardexDocument({
     {
       title: '1. Metodología',
       content:
-        `${DEFAULT_DISCLAIMER} El Kardex acumula cantidades por producto según fecha efectiva (moved_at o created_at). ` +
-        'El valor de línea y saldo valorado solo existen cuando unit_cost está sellado en el movimiento. ' +
-        'products.avg_cost actual no se utiliza. Referencias Doc/Tx solo si el movimiento las tiene; no se inventan.',
+        `${DEFAULT_DISCLAIMER} El Kardex acumula cantidades por producto según la fecha del movimiento. ` +
+        'El valor de línea y el saldo valorado solo existen cuando el costo unitario quedó sellado en el movimiento. ' +
+        'No se utiliza el costo promedio actual del producto. Las referencias de documento o comprobante se muestran solo si el movimiento las tiene; no se inventan.',
     },
     {
       title: '2. Alcance',
@@ -78,9 +78,9 @@ export function buildKardexDocument({
 
   books.forEach((book, idx) => {
     const headers = [
-      'Fecha efectiva',
+      'Fecha',
       'ID mov.',
-      'Doc. / Tx',
+      'Documento / Ref.',
       'Entrada',
       'Salida',
       'Saldo (cantidad)',
@@ -95,7 +95,7 @@ export function buildKardexDocument({
       r.qtyIn != null ? formatReportQty(r.qtyIn) : '—',
       r.qtyOut != null ? formatReportQty(r.qtyOut) : '—',
       formatReportQty(r.balanceQty),
-      r.unitCost != null ? String(r.unitCost) : 'N/D',
+      r.unitCost != null ? formatReportCost(r.unitCost) : 'N/D',
       r.lineValue != null ? formatValuation(r.lineValue, true) : 'N/D',
       r.balanceValue != null ? formatValuation(r.balanceValue, true) : 'N/D',
     ])
@@ -107,21 +107,26 @@ export function buildKardexDocument({
         : ' · Valor inicial: N/D') +
       `. Origen: ${book.openingSource}`
 
-    const closeNote = book.valuationAvailable
-      ? `Saldo final: ${formatReportQty(book.finalQty)} · Valor final: ${formatValuation(book.finalValue, true)}${book.currency ? ` ${book.currency}` : ''}`
-      : `Saldo final (cantidad): ${formatReportQty(book.finalQty)} · Valor final: N/D (${book.missingCostLines} línea(s) sin unit_cost)`
+    let closeNote
+    if (book.negativeBalance) {
+      closeNote = `Saldo final (cantidad): ${formatReportQty(book.finalQty)} · Valor final: N/D (saldo negativo, no se valora)`
+    } else if (book.valuationAvailable) {
+      closeNote = `Saldo final: ${formatReportQty(book.finalQty)} · Valor final: ${formatValuation(book.finalValue, true)}${book.currency ? ` ${book.currency}` : ''}`
+    } else {
+      closeNote = `Saldo final (cantidad): ${formatReportQty(book.finalQty)} · Valor final: N/D (${book.missingCostLines} línea(s) sin costo de entrada)`
+    }
 
     const flags = []
     if (book.negativeBalance) flags.push('Saldo reconstruido negativo al cierre.')
-    if (!book.valuationAvailable) flags.push('Valoración incompleta (unit_cost faltante).')
+    if (!book.valuationAvailable) flags.push('Valoración incompleta (falta el costo de entrada).')
     if ((book.periodRows || []).some((r) => r.missingCost)) {
-      flags.push('Hay movimientos del período sin coste sellado.')
+      flags.push('Hay movimientos del período sin costo de entrada sellado.')
     }
 
     sections.push({
       title: `3.${idx + 1} Kardex — ${book.productName}`,
       content:
-        `SKU: ${book.sku || '—'} · UDM: — · Moneda: ${book.currency || '—'}. ${openingNote}` +
+        `SKU: ${book.sku || '—'} · Unidad de medida: — · Moneda: ${book.currency || '—'}. ${openingNote}` +
         (flags.length ? ` Alertas: ${flags.join(' ')}` : ''),
       type: 'table',
       headers,
@@ -181,16 +186,16 @@ export function buildKardexDocument({
     sections,
     warnings,
     methodology: [
-      'Fecha efectiva = moved_at si existe; si no, created_at.',
-      'Saldo inicial = Kardex de movimientos previos al inicio del período.',
-      'Valoración por línea = qty × unit_cost sellado; N/D si falta unit_cost.',
-      'No se utiliza products.avg_cost actual.',
-      'Doc./Tx solo si movements.document_id o transaction_id existen.',
+      'Fecha = fecha del movimiento; si no tiene, la fecha en que se registró.',
+      'Saldo inicial = saldo de los movimientos anteriores al inicio del período.',
+      'Valor de cada línea = cantidad × costo de entrada sellado; «N/D» si falta ese costo.',
+      'No se utiliza el costo promedio actual del producto.',
+      'Las columnas de documento y referencia solo se llenan si el movimiento las tiene.',
     ],
     metadata: [
       { label: 'Período', value: periodLabel },
       { label: 'Fecha de emisión', value: reportDate },
-      { label: 'Fuente', value: 'movements (unit_cost histórico)' },
+      { label: 'Fuente', value: 'Movimientos de almacén (costo de entrada histórico)' },
       {
         label: 'Moneda(s)',
         value: [...new Set(books.map((b) => b.currency).filter(Boolean))].join(' / ') || '—',

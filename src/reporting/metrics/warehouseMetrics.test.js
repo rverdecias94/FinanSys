@@ -58,7 +58,7 @@ describe('warehouseMetrics E4 / post-revisión', () => {
 
   it('formatValuation usa separadores es (punto-miles, coma-decimal) y N/D si no hay valor', () => {
     expect(formatValuation(1234567.5, true)).toBe('1.234.567,50')
-    expect(formatValuation(2000, true)).toBe('2000,00')
+    expect(formatValuation(2000, true)).toBe('2.000,00')
     expect(formatValuation(null, true)).toBe('N/D')
     expect(formatValuation(100, false)).toBe('N/D')
   })

@@ -9,6 +9,7 @@ import {
   REPORT_TYPES,
   DEFAULT_DISCLAIMER,
 } from '@/reporting/documentModel'
+import { formatReportQty, formatReportPercent } from '@/reporting/reportFormat'
 
 /**
  * Informe de almacén / existencias por SKU (qty + valor si unit_cost completo).
@@ -31,7 +32,7 @@ export function buildWarehouseStockDocument({
   const warnings = []
   if (quality.missingCost) {
     warnings.push(
-      `${quality.missingCost} producto(s) con valoración N/D por unit_cost incompleto. No se usó avg_cost actual.`
+      `${quality.missingCost} producto(s) con valoración «N/D» porque faltó el costo de entrada en algún movimiento. No se usó el costo promedio actual del producto.`
     )
   }
   if (quality.negative) {
@@ -53,11 +54,11 @@ export function buildWarehouseStockDocument({
     r.sku || '—',
     r.productName,
     '—',
-    String(r.qtyInitial),
-    String(r.qtyIn),
-    String(r.qtyOut),
-    String(r.qtyFinal),
-    formatValuation(r.valueFinal, r.valuationAvailable),
+    formatReportQty(r.qtyInitial),
+    formatReportQty(r.qtyIn),
+    formatReportQty(r.qtyOut),
+    formatReportQty(r.qtyFinal),
+    r.negativeBalance ? 'N/D — saldo negativo' : formatValuation(r.valueFinal, r.valuationAvailable),
     r.currency || '—',
     r.qualityLabel,
   ])
@@ -71,19 +72,19 @@ export function buildWarehouseStockDocument({
       content:
         `${DEFAULT_DISCLAIMER} Existencias = saldo inicial (movimientos previos) + entradas − salidas. ` +
         'Es un saldo reconstruido, no una existencia física verificada. ' +
-        'Valor final solo si el Kardex del producto tiene unit_cost en todas las líneas hasta la fecha de corte. ' +
-        'UDM: el catálogo de productos no registra unidad de medida; se muestra «—» y no se inventa.',
+        'El valor final solo aparece si todas las líneas del producto tienen costo de entrada hasta la fecha de corte. ' +
+        'El catálogo de productos no registra la unidad de medida; se muestra «—» y no se inventa.',
     },
     {
       title: '2. Resumen e indicadores de calidad',
       content:
         `Informe de almacén — ${periodLabel}. ${quality.total} producto(s). ` +
-        `Valorados: ${quality.valued} (${quality.valuedPct}%). Sin valoración confiable: ${quality.missingCost}. ` +
+        `Valorados: ${quality.valued} (${formatReportPercent(quality.valuedPct, 0)}). Sin valoración confiable: ${quality.missingCost}. ` +
         `Saldos negativos: ${quality.negative}.`,
       type: 'list',
       items: [
         `**Productos en informe:** ${quality.total}`,
-        `**Con valoración unit_cost completa:** ${quality.valued} (${quality.valuedPct}%)`,
+        `**Con valoración completa:** ${quality.valued} (${formatReportPercent(quality.valuedPct, 0)})`,
         `**Sin valoración histórica confiable:** ${quality.missingCost}`,
         `**Saldo reconstruido negativo:** ${quality.negative}`,
       ],
@@ -105,7 +106,7 @@ export function buildWarehouseStockDocument({
       ],
       rows: tableRows.length ? tableRows : [['—', 'Sin datos', '—', '0', '0', '0', '0', 'N/D', '—', '—']],
       notes:
-        'Inicial = Kardex de movimientos con fecha efectiva anterior al inicio del período. Valor = N/D si falta unit_cost.',
+        'Inicial = saldo de los movimientos con fecha anterior al inicio del período. Valor = «N/D» si falta el costo de entrada.',
     },
   ]
 
@@ -115,7 +116,7 @@ export function buildWarehouseStockDocument({
       type: 'list',
       items: negatives.map(
         (r) =>
-          `**${r.productName}**${r.sku ? ` [${r.sku}]` : ''}: saldo final ${r.qtyFinal} (${r.currency || 'sin moneda'}).`
+          `**${r.productName}**${r.sku ? ` [${r.sku}]` : ''}: saldo final ${formatReportQty(r.qtyFinal)} (${r.currency || 'sin moneda'}).`
       ),
     })
   }
@@ -126,7 +127,7 @@ export function buildWarehouseStockDocument({
       type: 'list',
       items: unvalued.map(
         (r) =>
-          `**${r.productName}**${r.sku ? ` [${r.sku}]` : ''}: ${r.missingCostLines} línea(s) sin unit_cost; valor N/D.`
+          `**${r.productName}**${r.sku ? ` [${r.sku}]` : ''}: ${r.missingCostLines} línea(s) sin costo de entrada; valor «N/D».`
       ),
     })
   }
@@ -160,16 +161,16 @@ export function buildWarehouseStockDocument({
     sections,
     warnings,
     methodology: [
-      'Saldo inicial = Kardex de movimientos con fecha efectiva anterior al inicio del período.',
-      'Saldo reconstruido ≠ existencia física verificada.',
-      'Valoración solo con movements.unit_cost; N/D si el historial está incompleto.',
-      'UDM no registrada en catálogo: columna UDM = —.',
-      'No se agrega cantidad entre productos.',
+      'Saldo inicial = saldo de los movimientos con fecha anterior al inicio del período.',
+      'El saldo reconstruido no equivale a una existencia física verificada.',
+      'La valoración usa solo el costo de entrada sellado en cada movimiento; «N/D» si el historial está incompleto.',
+      'El catálogo no registra la unidad de medida: la columna correspondiente muestra «—».',
+      'No se suman cantidades entre productos distintos.',
     ],
     metadata: [
       { label: 'Período', value: periodLabel },
       { label: 'Fecha de emisión', value: reportDate },
-      { label: 'Criterio de valoración', value: 'unit_cost sellado (no avg_cost actual)' },
+      { label: 'Criterio de valoración', value: 'Costo de entrada sellado (no el costo promedio actual)' },
       { label: 'Naturaleza del saldo', value: 'Reconstruido por movimientos (no conteo físico)' },
     ],
   })
