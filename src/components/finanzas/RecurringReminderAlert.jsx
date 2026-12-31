@@ -5,12 +5,14 @@ import { es } from 'date-fns/locale'
 import { Bell, CalendarDays, ChevronDown, ChevronLeft, ChevronUp, Clock, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { TimeField } from '@/components/ui/time-field'
 import {
   buildSnoozeUntilIso,
   MAX_STACKED_REMINDERS,
   REMINDERS_REOPEN_EVENT,
   reminderViewKey,
 } from '@/utils/reminderSchedule'
+import { hourOptions } from '@/utils/timeOptions'
 
 function formatDueDate(dateStr) {
   if (!dateStr) return ''
@@ -35,7 +37,9 @@ function tomorrowIso() {
 
 function minSnoozeTime() {
   const now = new Date()
+  const today = now.getDate()
   now.setMinutes(now.getMinutes() + 15)
+  if (now.getDate() !== today) return '24:00' // pasada la medianoche ya no es «hoy»
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`
 }
 
@@ -70,6 +74,9 @@ function ReminderCard({
     amount != null
       ? `${Number(amount).toLocaleString('es-CU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${currency}`.trim()
       : ''
+
+  const minTime = view === 'snooze' ? minSnoozeTime() : ''
+  const noTimeLeft = view === 'snooze' && hourOptions({ min: minTime }).length === 0
 
   const run = async (fn) => {
     setLoading(true)
@@ -221,20 +228,23 @@ function ReminderCard({
             </label>
           </div>
           <div className="flex gap-2">
-            <Input
+            <TimeField
               id={`snooze-time-${reminder.id}`}
-              type="time"
-              min={minSnoozeTime()}
+              label="Hora del recordatorio"
+              min={minTime}
+              disabled={noTimeLeft || loading}
               value={snoozeTime}
-              onChange={(e) => setSnoozeTime(e.target.value)}
-              className="h-10 min-w-0 flex-1"
+              onChange={setSnoozeTime}
+              className="flex-1"
             />
             <Button type="button" className="shrink-0" disabled={!snoozeTime || loading} onClick={onConfirmSnooze}>
               Aplazar
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            Te lo mostramos a esa hora, sin que tengas que recargar la app.
+            {noTimeLeft
+              ? 'Hoy ya no quedan horas para aplazarlo. Vuelve y usa «Posponer» para elegir otro día.'
+              : 'Te lo mostramos a esa hora, sin que tengas que recargar la app.'}
           </p>
         </div>
       )}

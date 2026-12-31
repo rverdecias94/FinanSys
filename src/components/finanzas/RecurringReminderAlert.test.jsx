@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from 'vitest'
+import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest'
 import { render, screen, fireEvent, within, act } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { RecurringReminderAlert } from './RecurringReminderAlert'
@@ -11,6 +11,19 @@ const mk = (n) => ({
   due_date: '2026-12-07',
   recurring: { description: `Pago ${n}`, amount: 100 * n, currency: 'CUP', contact: { name: `Proveedor ${n}` } },
 })
+
+// Radix Select usa APIs del navegador que jsdom no trae.
+beforeAll(() => {
+  Element.prototype.hasPointerCapture ??= () => false
+  Element.prototype.releasePointerCapture ??= () => {}
+  Element.prototype.scrollIntoView ??= () => {}
+})
+afterEach(() => { vi.useRealTimers() })
+
+const setNow = (iso) => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date(iso))
+}
 
 function setup(props = {}) {
   const handlers = {
@@ -49,6 +62,7 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
   })
 
   it('mantiene las 3 acciones: registrar, aplazar (hora) y posponer (día)', async () => {
+    setNow('2026-12-07T10:00:00')
     const user = userEvent.setup()
     const { handleRegister, handleSnooze, handlePostpone } = setup()
 
@@ -56,10 +70,14 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
     expect(handleRegister).toHaveBeenCalledWith('r1', 't1')
 
     await user.click(screen.getByRole('button', { name: 'Aplazar recordatorio' }))
-    fireEvent.change(screen.getByLabelText(/qué hora/i), { target: { value: '23:30' } })
+    await user.click(screen.getByLabelText(/qué hora/i))
+    await user.click(screen.getByRole('option', { name: '23' }))
+    await user.click(screen.getByRole('combobox', { name: 'Hora del recordatorio: minutos' }))
+    await user.click(screen.getByRole('option', { name: '30' }))
     await user.click(screen.getByRole('button', { name: 'Aplazar' }))
     expect(handleSnooze).toHaveBeenCalledTimes(1)
     expect(handleSnooze.mock.calls[0][0]).toBe('r1')
+    expect(handleSnooze.mock.calls[0][1]).toBe(new Date('2026-12-07T23:30:00').toISOString())
     expect(handleSnooze.mock.calls[0][1]).toMatch(/Z$/) // instante ISO con zona, no hora ambigua
 
     await user.click(screen.getByRole('button', { name: 'Volver' }))
@@ -105,6 +123,20 @@ describe('RecurringReminderAlert (no bloqueante)', () => {
   it('sin centro de notificaciones no se puede minimizar (no habría dónde dejarlo)', () => {
     setup({ centerAvailable: false })
     expect(screen.queryByRole('button', { name: 'Ocultar recordatorio' })).toBeNull()
+  })
+
+  it('aplazar no abre el reloj del teléfono (sus botones se cortaban en Android)', async () => {
+    const { container } = setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Aplazar recordatorio' }))
+    expect(container.querySelector('input[type="time"]')).toBeNull()
+  })
+
+  it('casi a medianoche no ofrece horas pasadas y explica que se use «Posponer»', async () => {
+    setNow('2026-12-07T23:50:00')
+    setup()
+    await userEvent.click(screen.getByRole('button', { name: 'Aplazar recordatorio' }))
+    expect(screen.getByLabelText(/qué hora/i)).toBeDisabled()
+    expect(screen.getByText(/ya no quedan horas/i)).toBeTruthy()
   })
 
   it('con dos o más avisos todos arrancan colapsados: sin «Registrar» ni «Aplazar» hasta expandir', () => {

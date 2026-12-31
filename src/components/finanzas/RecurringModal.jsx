@@ -26,6 +26,7 @@ import {
   FormMessage,
 } from '@/components/ui/form'
 import { Input } from '@/components/ui/input'
+import { TimeField } from '@/components/ui/time-field'
 import {
   Select,
   SelectContent,
@@ -720,7 +721,7 @@ export function RecurringModal({
                   <FormItem>
                     <FormLabel>Hora de registro (opcional)</FormLabel>
                     <FormControl>
-                      <Input type="time" {...field} value={field.value || ''} className="w-36" />
+                      <TimeField {...field} label="Hora de registro" clearable className="max-w-60" />
                     </FormControl>
                     <FormDescription>
                       {field.value

@@ -6,7 +6,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import {
   Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { TimeField } from '@/components/ui/time-field'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import ShiftCloseCard from '@/components/mostrador/ShiftCloseCard'
@@ -92,12 +92,12 @@ export default function ShiftPanel({ open, onOpenChange, businessId }) {
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="shift-from">Desde la hora (opcional)</Label>
-              <Input
+              <TimeField
                 id="shift-from"
-                type="time"
+                label="Desde la hora"
+                clearable
                 value={fromTime}
-                onChange={(e) => setFromTime(e.target.value)}
-                className="h-10"
+                onChange={setFromTime}
               />
             </div>
             {canSeeAll && (

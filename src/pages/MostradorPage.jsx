@@ -97,7 +97,7 @@ function ProductTile({ product, inTicket, onAdd, onQty, onWeight }) {
       role="group"
       aria-label={selected ? `${product.name}, ${measure ? formatQty(inTicket, product) : inTicket} en el ticket` : product.name}
       onAnimationEnd={() => setPop(false)}
-      className={`flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-sm transition-colors sm:p-3 ${selected ? 'border-primary ring-1 ring-primary/40' : ''} ${pop ? 'pos-tile-pop' : ''}`}
+      className={`flex min-w-0 flex-col gap-1.5 rounded-xl border p-2.5 shadow-sm transition-colors sm:p-3 ${selected ? 'border-primary bg-primary/15 ring-1 ring-primary dark:bg-primary/30' : 'bg-card'} ${pop ? 'pos-tile-pop' : ''}`}
     >
       {/* Categoría + estado del stock (no comparten espacio con la cantidad) */}
       <div className="flex min-h-5 items-start justify-between gap-1.5">
@@ -123,12 +123,12 @@ function ProductTile({ product, inTicket, onAdd, onQty, onWeight }) {
         onClick={() => onAdd(product)}
         disabled={soldOut}
         aria-label={soldOut ? `${product.name}, agotado` : `Añadir ${product.name}`}
-        className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+        className={`flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg text-left transition-colors ${selected ? 'hover:bg-primary/10' : 'hover:bg-muted/40'} focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60`}
       >
         <h3 className="line-clamp-2 min-h-[2.5rem] text-[15px] font-semibold leading-snug">{product.name}</h3>
         {/* Precio y unidad en dos líneas fijas: nunca se parten a mitad */}
         <p className="mt-auto leading-tight">
-          <span className="block text-[15px] font-bold tabular-nums text-primary">
+          <span className={`block text-[15px] font-bold tabular-nums ${selected ? 'text-success' : 'text-primary'}`}>
             {formatCatalogPrice(product.unit_price, product.currency)}
           </span>
           <span className="block text-xs text-muted-foreground">/ {stockUnitShort(product.stock_unit)}</span>
