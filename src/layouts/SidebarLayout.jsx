@@ -1,17 +1,22 @@
+/* eslint-disable react/prop-types */
 import { useEffect, useState, Suspense, useRef } from 'react'
-import { Outlet, NavLink, Link, useLocation, useNavigate } from 'react-router-dom'
+import { Outlet, NavLink, Link, useLocation } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import {
-  LogOut, Shield, ShieldCheck, PanelLeftClose, PanelLeftOpen, ChevronDown,
-  Sparkles,
-  Crown,
+  LogOut, ShieldCheck, PanelLeftClose, PanelLeftOpen, ChevronDown,
 } from 'lucide-react'
 import { RouteOutletSkeleton } from '@/components/common/pageSkeletons'
-import { supabase } from '@/config/supabase'
+import { signOutLocal } from '@/offline/closeSession'
+import { useSessionGuard } from '@/hooks/useSessionGuard'
+import { useIdleLogout } from '@/hooks/useIdleLogout'
+import { IdleLogoutModal } from '@/components/auth/IdleLogoutModal'
+import { getSecuritySettings } from '@/services/sessions'
+import { AuthShell } from '@/components/auth/AuthShell'
+import { SessionLimitScreen } from '@/components/auth/SessionLimitScreen'
 import { useSubscription } from '@/context/SubscriptionContext'
 import PermissionGuard from '@/components/SubscriptionGuard' // Actually PermissionGuard
 import { isSystemAdmin } from '@/services/permissions'
@@ -30,6 +35,9 @@ import { useIsMobile } from '@/hooks/useIsMobile'
 import { cn } from '@/lib/utils'
 import BrandLogo from '@/components/BrandLogo'
 import { MobileBottomNav } from '@/components/navigation/MobileBottomNav'
+import { SidebarResizeHandle } from '@/components/navigation/SidebarResizeHandle'
+import { SidebarPlanCard } from '@/components/navigation/SidebarPlanCard'
+import { SIDEBAR_WIDTH_KEY, readSidebarPct, sidebarColumnWidth } from '@/utils/sidebarWidth'
 import { ThemeToggle, useThemeScopeSync } from '@/components/navigation/ThemeToggle'
 import { NAV_GROUPS, groupContainsPath, isSingleRouteGroup, visibleGroupItems } from '@/navigation/navConfig'
 import { usePermissions } from '@/context/PermissionContext'
@@ -124,47 +132,29 @@ function NavIconLink({ to, label, icon: Icon, end, title }) {
   )
 }
 
-function PlanBadge({ planId }) {
-  if (planId === 'ultra') {
-    return (
-      <div className="flex items-center justify-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-bold tracking-wide text-primary-foreground shadow-sm">
-        <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span>Plan Élite</span>
-      </div>
-    )
-  }
-  if (planId === 'premium') {
-    return (
-      <div className="flex items-center justify-center gap-1.5 rounded-md border border-primary/50 bg-primary/10 px-2.5 py-1.5 text-xs font-bold tracking-wide text-foreground">
-        <Crown className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-        <span>Plan Negocio</span>
-      </div>
-    )
-  }
-  return (
-    <div className="rounded-md border border-border bg-muted px-2.5 py-1.5 text-center text-xs font-semibold text-muted-foreground">
-      Plan Inicial
-    </div>
-  )
-}
+/** Cierre por inactividad. Aparte para que la cuenta atrás no repinte todo el layout. */
+function IdleLogout() {
+  const [inactivityMinutes, setInactivityMinutes] = useState(30)
+  useEffect(() => {
+    getSecuritySettings().then((settings) => setInactivityMinutes(settings.inactivity_minutes))
+  }, [])
+  const { warning, secondsLeft, unsynced, busy, stay, leave } = useIdleLogout({ inactivityMinutes })
 
-function SidebarAccountMeta({ planId, isOwner, roleName }) {
-  const role = isOwner ? 'Propietario' : (roleName || 'Miembro')
   return (
-    <div className="space-y-1.5">
-      <PlanBadge planId={planId} />
-      <div className="flex items-center justify-center gap-1.5 text-[11px] font-medium text-muted-foreground">
-        <Shield className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span className="truncate">{role}</span>
-      </div>
-    </div>
+    <IdleLogoutModal
+      open={warning}
+      secondsLeft={secondsLeft}
+      unsynced={unsynced}
+      busy={busy}
+      onStay={stay}
+      onLeave={leave}
+    />
   )
 }
 
 function SidebarLayoutContent() {
   const location = useLocation()
   useDeepLinkScroll()
-  const navigate = useNavigate()
   const { subscription } = useSubscription()
   const { session } = useSession()
   const { isOwner, roleName } = useBusiness()
@@ -194,6 +184,11 @@ function SidebarLayoutContent() {
     notificationsAvailable,
   })
   usePlanCycleNotification({ enabled: notificationsAvailable })
+  const [sidebarPct, setSidebarPct] = useState(readSidebarPct)
+  const [resizing, setResizing] = useState(false)
+  useEffect(() => {
+    try { localStorage.setItem(SIDEBAR_WIDTH_KEY, String(sidebarPct)) } catch { /* sin almacenamiento: no se recuerda */ }
+  }, [sidebarPct])
   const [collapsed, setCollapsed] = useState(() => {
     try {
       return localStorage.getItem(SIDEBAR_COLLAPSED_KEY) === '1'
@@ -258,7 +253,7 @@ function SidebarLayoutContent() {
   }, [openGroups])
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    await signOutLocal()
   }
 
   const toggleGroup = (id) => {
@@ -434,14 +429,18 @@ function SidebarLayoutContent() {
   const layout = (
     <TooltipProvider>
       <div
-        className={`h-dvh bg-background lg:grid lg:overflow-hidden transition-[grid-template-columns] duration-300 ease-out ${collapsed ? 'lg:grid-cols-[72px_1fr]' : 'lg:grid-cols-[clamp(240px,20vw,400px)_1fr]'
+        style={{ '--sidebar-w': sidebarColumnWidth(sidebarPct) }}
+        className={`h-dvh bg-background lg:grid lg:overflow-hidden ${resizing ? '' : 'transition-[grid-template-columns] duration-300 ease-out'} ${collapsed ? 'lg:grid-cols-[72px_1fr]' : 'lg:grid-cols-[var(--sidebar-w)_1fr]'
           }`}
       >
         {/* Sidebar solo desktop: en móvil la navegación es bottom nav + chips */}
         <aside
-          className={`hidden lg:static lg:flex lg:h-screen lg:w-auto lg:flex-col lg:border-r lg:bg-card lg:p-4 ${collapsed ? 'lg:p-2' : ''
+          className={`sidebar-surface hidden lg:relative lg:flex lg:h-screen lg:w-auto lg:flex-col lg:border-r lg:bg-card lg:p-4 ${collapsed ? 'lg:p-2' : ''
             }`}
         >
+          {!collapsed && (
+            <SidebarResizeHandle pct={sidebarPct} onChange={setSidebarPct} onDragChange={setResizing} />
+          )}
           {/* Collapsed desktop rail */}
           <div className={`hidden ${collapsed ? 'lg:flex' : 'lg:hidden'} h-full min-h-0 w-full flex-col items-center gap-1`}>
             <div className="mb-1 flex flex-col items-center gap-1">
@@ -516,29 +515,7 @@ function SidebarLayoutContent() {
                 </div>
               </div>
 
-              <div className="flex flex-col gap-2">
-                <SidebarAccountMeta planId={planId} isOwner={isOwner} roleName={roleName} />
-                {isOwner && planId !== 'premium' && planId !== 'ultra' && (
-                  <Button
-                    variant="default"
-                    size="sm"
-                    className="w-full text-xs font-bold uppercase"
-                    onClick={() => navigate('/cuenta/plan')}
-                  >
-                    Mejorar plan
-                  </Button>
-                )}
-                {isOwner && planId === 'premium' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="w-full text-xs font-bold uppercase"
-                    onClick={() => navigate('/cuenta/plan')}
-                  >
-                    Subir a Élite
-                  </Button>
-                )}
-              </div>
+              <SidebarPlanCard planId={planId} isOwner={isOwner} roleName={roleName} />
 
               <div className="flex items-center justify-center gap-2 text-[11px] text-muted-foreground">
                 <Link to="/terminos" className="transition-colors hover:text-foreground hover:underline">
@@ -608,6 +585,7 @@ function SidebarLayoutContent() {
           centerAvailable={notificationsAvailable}
           onOpenCenter={() => setPanelOpen(true)}
         />
+        <IdleLogout />
       </div>
     </TooltipProvider>
   )
@@ -615,9 +593,51 @@ function SidebarLayoutContent() {
   return layout
 }
 
+/** La sesión ya no vale en el servidor: no se deja usar la app mientras se sale. */
+function SessionClosingScreen({ failed, onRetry }) {
+  return (
+    <AuthShell title="Cerrando sesión" subtitle={null}>
+      <div className="space-y-4">
+        <p role="status" className="text-center text-sm leading-relaxed text-foreground">
+          {failed
+            ? 'Tu sesión está cerrada, pero falta conexión para salir de este dispositivo. Revisa tu conexión.'
+            : 'Cerrando sesión…'}
+        </p>
+        {failed && (
+          <Button type="button" className="h-11 w-full" onClick={onRetry}>
+            Reintentar
+          </Button>
+        )}
+      </div>
+    </AuthShell>
+  )
+}
+
 // Los proveedores envuelven al contenido (no al revés) para que los hooks del layout,
 // como los recordatorios de pago, puedan usar el centro de notificaciones.
 export default function SidebarLayout() {
+  const guard = useSessionGuard()
+
+  if (guard.closing) {
+    return <SessionClosingScreen failed={guard.closing.failed} onRetry={guard.retryClose} />
+  }
+  if (guard.blocked) {
+    return (
+      <SessionLimitScreen
+        cap={guard.blocked.cap}
+        sessions={guard.blocked.sessions}
+        inactivityMinutes={guard.blocked.inactivityMinutes}
+        busy={guard.busy}
+        error={guard.error}
+        onCloseAndEnter={guard.closeAndEnter}
+        onCancel={guard.cancel}
+        unsynced={guard.unsynced}
+        onKeep={guard.keep}
+        onDiscard={guard.discard}
+      />
+    )
+  }
+
   return (
     <FxGateProvider>
       <NotificationsProvider>

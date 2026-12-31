@@ -1,3 +1,5 @@
+import { netTotals } from '@/utils/orderLines'
+
 // «Mis pedidos» del Sitio Web, sin cuentas: el navegador del comprador guarda el código
 // de seguimiento (tracking_token) de cada pedido que hizo en esa tienda.
 // Lógica pura (el almacenamiento se inyecta) para poder probarla sin navegador.
@@ -78,11 +80,7 @@ export function orderSteps(status) {
 
 /** Totales por moneda (productos + mensajería si la hay en esa moneda). */
 export function orderTotals(order) {
-  const totals = new Map()
-  for (const it of order?.items || []) {
-    const cur = it.currency || 'USD'
-    totals.set(cur, (totals.get(cur) || 0) + Number(it.unit_price || 0) * Number(it.quantity || 0))
-  }
+  const totals = new Map(netTotals(order?.items).map((t) => [t.currency, t.amount]))
   if (order?.shipping_fee != null && order?.shipping_currency) {
     const cur = order.shipping_currency
     totals.set(cur, (totals.get(cur) || 0) + Number(order.shipping_fee))

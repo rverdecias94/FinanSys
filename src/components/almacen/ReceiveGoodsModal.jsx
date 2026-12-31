@@ -85,7 +85,7 @@ function DifferenceHint({ documented, received }) {
  * comprobante REC-… (+ Informe de Recepción en PDF). Varios productos por
  * comprobante. Para un ajuste veloz sin papeleo existe «Movimiento rápido».
  */
-export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess, initialProductId = null }) {
+export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess, initialProductId = null, initialProductIds = null, initialPartner = '' }) {
   const { session } = useSession()
   const { businessId } = useBusiness()
   const { ensureTodayFx } = useFxGate()
@@ -101,7 +101,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
   const [lines, setLines] = useState(() => [newLine()])
   const [result, setResult] = useState(null)
   const [created, setCreated] = useState([])
-  const { businessCurrencies } = useCurrency() || {}
+  const { businessCurrencies, formatCurrency } = useCurrency() || {}
   const currencyCodes = (businessCurrencies || []).map((c) => c.code).filter(Boolean)
   // Moneda propuesta para un producto nuevo: la que más usan los productos que ya tienes
   // (así no queda en USD un negocio que vende en CUP); si no hay, la principal del negocio.
@@ -130,18 +130,21 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
 
   useEffect(() => {
     if (!open) return
-    setHeader(emptyHeader)
+    setHeader({ ...emptyHeader, partner_name: initialPartner || '' })
     setTried(false)
     setShowMore(false)
-    const first = initialProductId ? { ...newLine(), product_id: String(initialProductId) } : newLine()
-    setLines([first])
+    // «Recibir ahora» trae un producto; «Qué comprar» trae varios. Cantidad y costo siempre en blanco:
+    // se escribe lo que de verdad llegó.
+    const ids = initialProductIds?.length ? initialProductIds : (initialProductId ? [initialProductId] : [])
+    const initial = ids.length ? ids.map((id) => ({ ...newLine(), product_id: String(id) })) : [newLine()]
+    setLines(initial)
     setResult(null)
     setCreated([])
     let alive = true
     supportsReceiptReportFields().then((ok) => { if (alive) setExtras(ok) })
     supportsPurchaseUnits().then((ok) => { if (alive) setPurchaseUnits(ok) })
-    // Producto preseleccionado («Recibir ahora»): recuerda su presentación habitual.
-    if (initialProductId) prefillPresentation(first.key, initialProductId)
+    // Productos preseleccionados: recuerda su presentación habitual.
+    initial.forEach((l) => { if (l.product_id) prefillPresentation(l.key, l.product_id) })
     return () => { alive = false }
   // Solo al abrir: no reiniciar lo que la persona ya escribió si cambia la lista de productos.
   // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -449,6 +452,15 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                     >
                       {isNew ? 'Elegir uno que ya existe' : '¿No está en la lista? Crear producto nuevo'}
                     </button>
+                    {!isNew && p && typeof formatCurrency === 'function' && (
+                      <p className="text-[11px] leading-snug text-muted-foreground">
+                        Actual: {p.is_for_sale === false
+                          ? 'uso interno'
+                          : `precio ${formatCurrency(p.unit_price, p.currency)}`}
+                        {' · '}costo prom. {Number(p.avg_cost) > 0 ? formatCurrency(p.avg_cost, p.currency) : '—'}
+                        {' · '}stock {p.stock} {stockUnitPlural(p.stock_unit)}
+                      </p>
+                    )}
 
                     {isNew && (
                       <div className="grid grid-cols-1 gap-3 rounded-lg bg-muted/40 p-3 sm:grid-cols-2">
@@ -542,7 +554,7 @@ export function ReceiveGoodsModal({ open, onOpenChange, products = [], onSuccess
                     <div className="grid grid-cols-2 gap-3">
                       {extras && (
                         <div className="grid gap-2">
-                          <Label htmlFor={`${l.key}-doc`}>Según documento</Label>
+                          <Label htmlFor={`${l.key}-doc`}>Según documento{unit ? ` (${unit})` : ''}</Label>
                           <Input
                             id={`${l.key}-doc`}
                             type="number"

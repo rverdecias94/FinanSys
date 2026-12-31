@@ -50,16 +50,16 @@ export function notifyOfflineQueued(label = 'Operación') {
   notify.info(`${label} guardada. Se sincronizará al reconectar.`)
 }
 
-export async function withCrud({ action, table }, fn) {
+// `silent`: quien llama agrupa varias operaciones y avisa él una sola vez (éxito y error).
+export async function withCrud({ action, table, silent = false }, fn) {
   try {
     const result = await fn()
     if (result?.idempotent) return result
-    notify.success(buildCrudSuccessMessage(action, table))
+    if (!silent) notify.success(buildCrudSuccessMessage(action, table))
     return result
   } catch (error) {
     if (isNetworkError(error)) throw error
-    const msg = getSupabaseErrorMessage(error)
-    notify.error(msg)
+    if (!silent) notify.error(getSupabaseErrorMessage(error))
     throw error
   }
 }

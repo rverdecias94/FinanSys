@@ -11,7 +11,10 @@ import WeightStepper from '@/components/tienda/WeightStepper'
 import ProofCapture from '@/components/common/ProofCapture'
 import PhoneCuInput from '@/components/common/PhoneCuInput'
 import { toStoredPhone } from '@/utils/phoneCu'
-import { getStore, submitStoreOrder, uploadPaymentProof } from '@/services/store'
+import CouponField from '@/components/tienda/CouponField'
+import StorePrice, { OfferBadge } from '@/components/tienda/StorePrice'
+import { getStore, quoteStoreOrder, submitStoreOrder, uploadPaymentProof } from '@/services/store'
+import { cartItemsKey, expectedTotals, offersFirst, quoteTotals } from '@/utils/storeOffers'
 import {
   buildOrderPayment, cartCurrencies, methodFor, missingProofCurrencies, paymentWhatsappLines, transferCurrencies,
 } from '@/utils/storePayments'
@@ -180,6 +183,9 @@ function QtyControl({ product, quantity, onChange, size = 'md', className }) {
   return <Stepper quantity={quantity} max={max} size={size} ariaName={product.name} onChange={onChange} />
 }
 
+// Filtro «Ofertas» junto a las categorías (ninguna categoría real empieza por ese signo).
+const OFFERS_FILTER = '\u0000ofertas'
+
 /* ── Tarjeta de producto ──────────────────────────────────────────────── */
 
 // Aviso pequeño bajo el stepper: «Máximo disponible» al tope real y, si no,
@@ -206,7 +212,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
 
   return (
     <article
-      className="tienda-card tienda-card-hover group flex cursor-pointer flex-col overflow-hidden"
+      className="tienda-card tienda-card-hover group flex h-full cursor-pointer flex-col overflow-hidden"
       onClick={() => onOpen(product)}
       role="button"
       tabIndex={0}
@@ -224,6 +230,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
             {lowStockLabel(product)}
           </span>
         )}
+        <OfferBadge product={product} className="absolute right-2 top-2" />
       </div>
 
       <div className="flex flex-1 flex-col gap-1.5 p-3 sm:p-3.5">
@@ -231,10 +238,7 @@ function ProductCard({ product, quantity, onAdd, onChange, onOpen }) {
           <p className="tienda-muted truncate text-[11px] font-medium uppercase tracking-wide">{product.category}</p>
         )}
         <h3 className="tienda-ink line-clamp-2 text-[15px] font-semibold leading-snug">{product.name}</h3>
-        <p className="tienda-highlight mt-0.5 text-[15px] font-bold tabular-nums">
-          {formatCatalogPrice(product.unit_price, product.currency)}
-          <span className="tienda-muted ml-1 text-xs font-normal">/ {stockUnitShort(product.stock_unit)}</span>
-        </p>
+        <StorePrice product={product} />
 
         <div className="mt-auto pt-2" onClick={(e) => e.stopPropagation()}>
           {quantity > 0 ? (
@@ -489,6 +493,7 @@ export default function Tienda() {
   // Cobro por moneda del carrito (F3b): método y comprobante de cada una.
   const [payMethods, setPayMethods] = useState({})
   const [proofs, setProofs] = useState({})
+  const [couponCode, setCouponCode] = useState('')
   const proofUrlsRef = useRef({}) // evita re-subir la misma foto si el envío del pedido se reintenta
 
   const data = storeQuery.data
@@ -546,14 +551,18 @@ export default function Tienda() {
     () => [...new Set(products.map((p) => p.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es')),
     [products],
   )
+  const hasOffers = useMemo(() => products.some((p) => p.list_price != null), [products])
+  // Si la última oferta termina con el filtro puesto, se vuelve a ver todo.
+  if (category === OFFERS_FILTER && data && !hasOffers) setCategory('all')
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase('es')
-    return products.filter((p) => {
-      const inCat = category === 'all' || p.category === category
+    const list = category === 'all' && !term ? offersFirst(products) : products
+    return list.filter((p) => {
+      const inCat = category === 'all' || (category === OFFERS_FILTER && hasOffers ? p.list_price != null : p.category === category)
       const inSearch = !term || `${p.name} ${p.category ?? ''}`.toLocaleLowerCase('es').includes(term)
       return inCat && inSearch
     })
-  }, [category, products, search])
+  }, [category, hasOffers, products, search])
 
   const summary = useMemo(() => summarizeCatalogCart(products, cart), [cart, products])
 
@@ -597,6 +606,22 @@ export default function Tienda() {
 
   const currencies = useMemo(() => cartCurrencies(summary.totals), [summary.totals])
 
+  // Cupón: el total con descuento lo calcula el servidor. Al cambiar el carrito se vuelve a pedir
+  // (clave nueva) y, hasta que responde, no se puede enviar con un total viejo.
+  const offersEnabled = Boolean(data?.offers_enabled)
+  const quoteItems = useMemo(() => summary.lines.map((l) => ({ productId: l.id, quantity: l.quantity })), [summary.lines])
+  const quoteQuery = useQuery({
+    queryKey: ['store-quote', slug, couponCode, cartItemsKey(summary.lines)],
+    queryFn: () => quoteStoreOrder({ slug, items: quoteItems, couponCode }),
+    enabled: Boolean(offersEnabled && couponCode && quoteItems.length),
+    staleTime: 0,
+    gcTime: 0,
+    retry: 1,
+  })
+  const quote = couponCode && !quoteQuery.isFetching && !quoteQuery.isError ? quoteQuery.data ?? null : null
+  const checkingCoupon = Boolean(couponCode) && quoteQuery.isFetching
+  const shownTotals = useMemo(() => quoteTotals(summary.totals, quote), [summary.totals, quote])
+
   const setCurrencyMethod = useCallback((currency, method) => {
     setPayMethods((prev) => ({ ...prev, [currency]: method }))
   }, [])
@@ -637,7 +662,11 @@ export default function Tienda() {
       deliveryMethod,
       deliveryAddress: deliveryMethod === 'shipping' ? deliveryAddress : null,
       deliveryZoneId: deliveryMethod === 'shipping' ? (deliveryZonaId || null) : null,
-      items: summary.lines.map((l) => ({ productId: l.id, quantity: l.quantity })),
+      items: quoteItems,
+      ...(offersEnabled && {
+        couponCode: quote?.coupon?.code ?? null,
+        expectedTotals: expectedTotals(summary.lines, quote),
+      }),
       })
     },
     onSuccess: (result) => {
@@ -649,7 +678,8 @@ export default function Tienda() {
         ...result,
         snapshot: {
           lines: summary.lines,
-          totals: summary.totals,
+          totals: shownTotals,
+          coupon: quote?.coupon ?? null,
           payment: {
             entries: currencies.map((currency) => ({
               currency,
@@ -670,6 +700,7 @@ export default function Tienda() {
           },
         },
       })
+      setCouponCode('')
       setPayMethods({})
       setProofs({})
       proofUrlsRef.current = {}
@@ -685,7 +716,10 @@ export default function Tienda() {
       refetchStore()
     },
     // Si faltó stock (o el producto cambió), se ajusta el carrito a lo disponible.
-    onError: () => { refetchStore() },
+    onError: () => {
+      refetchStore()
+      if (couponCode) quoteQuery.refetch()
+    },
   })
 
   const waNumber = useMemo(() => data?.store_whatsapp?.replace(/\D/g, '') || '', [data])
@@ -716,6 +750,9 @@ export default function Tienda() {
       '',
       ...lines,
       '',
+      snap.coupon
+        ? `Cupón ${snap.coupon.code}: ${Object.entries(snap.coupon.discounts).map(([c, a]) => `−${formatCatalogPrice(a, c)}`).join(' y ')}`
+        : '',
       totals ? `Total: ${totals}` : '',
       snap.delivery?.method === 'shipping'
         ? `Entrega: Mensajería${snap.delivery.address ? ` — ${snap.delivery.address}` : ''}`
@@ -746,15 +783,22 @@ export default function Tienda() {
           <Store className="h-8 w-8" style={{ color: 'var(--store-accent)' }} aria-hidden="true" />
         </div>
         <h1 className="tienda-display tienda-ink text-2xl font-bold">
-          {storeQuery.isError ? 'No se pudo cargar la tienda' : 'Tienda no disponible'}
+          {storeQuery.isError ? 'No se pudo cargar la tienda' : 'Esta tienda no está disponible'}
         </h1>
         <p className="tienda-muted mt-2 max-w-sm">
           {storeQuery.isError
             ? 'Comprueba tu conexión e inténtalo de nuevo.'
-            : 'Este enlace no existe o la tienda no está activa.'}
+            : 'Ahora mismo no recibe pedidos por internet. Si llegaste por un enlace, comprueba que esté bien escrito.'}
         </p>
         {storeQuery.isError && (
           <button className="tienda-btn mt-6 px-5 py-2.5" onClick={() => storeQuery.refetch()}>Reintentar</button>
+        )}
+        {/* La tienda puede cerrar con pedidos en curso: el comprador los sigue viendo. */}
+        {!storeQuery.isError && hasMyOrders && (
+          <>
+            <p className="tienda-muted mt-4 max-w-sm text-sm">Puedes seguir viendo los pedidos que ya hiciste aquí.</p>
+            <a href={myOrdersPath(slug)} className="tienda-btn mt-3 px-5 py-2.5">Ver mis pedidos</a>
+          </>
         )}
       </div>
     )
@@ -892,9 +936,9 @@ export default function Tienda() {
             style={{ borderColor: 'var(--store-border)' }}
           />
         </div>
-        {categories.length > 0 && (
+        {(categories.length > 0 || hasOffers) && (
           <div className="mt-4 flex gap-2 overflow-x-auto pb-1" aria-label="Categorías">
-            {['all', ...categories].map((cat) => {
+            {['all', ...(hasOffers ? [OFFERS_FILTER] : []), ...categories].map((cat) => {
               const active = category === cat
               return (
                 <button
@@ -907,7 +951,7 @@ export default function Tienda() {
                   )}
                   style={{ borderColor: active ? 'transparent' : 'var(--store-border)' }}
                 >
-                  {cat === 'all' ? 'Todos' : cat}
+                  {cat === 'all' ? 'Todos' : cat === OFFERS_FILTER ? 'Ofertas' : cat}
                 </button>
               )
             })}
@@ -927,7 +971,7 @@ export default function Tienda() {
         {filtered.length ? (
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
             {filtered.map((product, i) => (
-              <RevealOnView key={product.id} delay={(i % 4) * 60}>
+              <RevealOnView key={product.id} delay={(i % 4) * 60} className="h-full">
                 <ProductCard
                   product={product}
                   quantity={Number(cart[product.id]) || 0}
@@ -1107,6 +1151,15 @@ export default function Tienda() {
           deliveryZonaId={deliveryZonaId}
           setDeliveryZonaId={setDeliveryZonaId}
           payment={data.payment}
+          totals={shownTotals}
+          coupon={quote?.coupon ?? null}
+          couponField={offersEnabled && (data.accepts_coupons || couponCode) ? (
+            <CouponField
+              code={couponCode} quote={quote} checking={checkingCoupon} failed={quoteQuery.isError}
+              onApply={setCouponCode} onRemove={() => setCouponCode('')} onRetry={() => quoteQuery.refetch()}
+            />
+          ) : null}
+          couponPending={checkingCoupon || Boolean(couponCode && quoteQuery.isError)}
           currencies={currencies}
           payMethods={payMethods}
           setCurrencyMethod={setCurrencyMethod}
@@ -1148,10 +1201,7 @@ function DetailBody({ product, quantity, onClose, onAdd, onChange }) {
           )}
           <h2 className="tienda-display tienda-ink text-2xl font-bold">{product.name}</h2>
           <div className="flex items-center justify-between gap-3">
-            <p className="tienda-ink text-xl font-bold tabular-nums">
-              {formatCatalogPrice(product.unit_price, product.currency)}
-              <span className="tienda-muted ml-1 text-sm font-normal">/ {stockUnitShort(product.stock_unit)}</span>
-            </p>
+            <StorePrice product={product} large />
             {soldOut ? (
               <p className="text-sm font-semibold text-amber-600">Agotado</p>
             ) : lowQty != null ? (
@@ -1283,6 +1333,7 @@ function CartBody({
   deliveryZonaId, setDeliveryZonaId,
   payment, currencies = [], payMethods, setCurrencyMethod, onProofChange, missingProofs = [],
   cartNotice, onDismissNotice, submitError, submitting, onSubmit,
+  totals, coupon = null, couponField = null, couponPending = false,
 }) {
   const inputCls = 'tienda-ink h-11 w-full rounded-xl border bg-white px-3.5 text-[15px] outline-none placeholder:text-stone-400'
   const inputStyle = { borderColor: 'var(--store-border)' }
@@ -1302,12 +1353,12 @@ function CartBody({
 
   // Totales: la mensajería es su propia línea; el total agrupa por moneda.
   const totalByCurrency = useMemo(() => {
-    const productTotals = Object.fromEntries((summary.totals || []).map((t) => [t.currency, t.amount]))
+    const productTotals = Object.fromEntries((totals || []).map((t) => [t.currency, t.amount]))
     const { lines } = cartTotals({ productTotals, shipping: selectedZone })
     const by = {}
     for (const l of lines) by[l.currency] = (by[l.currency] || 0) + l.amount
     return by
-  }, [summary.totals, selectedZone])
+  }, [totals, selectedZone])
 
   return (
     <>
@@ -1431,8 +1482,9 @@ function CartBody({
                   <ProductImage src={line.image_url} alt={line.name} rounded="rounded-xl h-16 w-16 shrink-0" />
                   <div className="min-w-0 flex-1">
                     <p className="tienda-ink line-clamp-1 text-sm font-semibold">{line.name}</p>
-                    <p className="tienda-muted text-xs">
-                      {formatCatalogPrice(line.unit_price, line.currency)} / {stockUnitShort(line.stock_unit)}
+                    <p className="tienda-muted flex flex-wrap gap-x-1.5 text-xs">
+                      <span>{formatCatalogPrice(line.unit_price, line.currency)} / {stockUnitShort(line.stock_unit)}</span>
+                      {line.list_price != null && <s>{formatCatalogPrice(line.list_price, line.currency)}</s>}
                     </p>
                     <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1">
                       <QtyControl product={line} quantity={line.quantity} size="sm" className="w-40 max-w-full" onChange={(q) => onChange(line, q)} />
@@ -1453,12 +1505,20 @@ function CartBody({
                   <span>{formatCatalogPrice(amount, currency)}</span>
                 </div>
               ))}
-              {selectedZone && (
+              {Object.entries(coupon?.discounts || {}).map(([currency, amount]) => (
+                <div key={`cupon-${currency}`} className="tienda-accent flex justify-between gap-3 text-sm font-semibold tabular-nums">
+                  <span className="min-w-0 truncate">Cupón {coupon.code}</span>
+                  <span className="shrink-0">−{formatCatalogPrice(amount, currency)}</span>
+                </div>
+              ))}
+              {(selectedZone || coupon) && (
                 <>
-                  <div className="tienda-muted flex justify-between text-sm font-medium tabular-nums">
-                    <span>Mensajería {selectedZone.currency}</span>
-                    <span>{formatCatalogPrice(selectedZone.fee, selectedZone.currency)}</span>
-                  </div>
+                  {selectedZone && (
+                    <div className="tienda-muted flex justify-between text-sm font-medium tabular-nums">
+                      <span>Mensajería {selectedZone.currency}</span>
+                      <span>{formatCatalogPrice(selectedZone.fee, selectedZone.currency)}</span>
+                    </div>
+                  )}
                   <div className="mt-1 border-t pt-2" style={{ borderColor: 'var(--store-border)' }}>
                     {Object.entries(totalByCurrency).map(([currency, amount]) => (
                       <div key={currency} className="tienda-ink flex justify-between text-base font-extrabold tabular-nums">
@@ -1470,6 +1530,8 @@ function CartBody({
                 </>
               )}
             </div>
+
+            {couponField}
 
             {/* Entrega */}
             <div className="space-y-3 border-t pt-4" style={{ borderColor: 'var(--store-border)' }}>
@@ -1599,7 +1661,7 @@ function CartBody({
             <button
               type="submit"
               className="tienda-btn flex h-12 w-full items-center justify-center gap-2 text-sm disabled:opacity-50"
-              disabled={submitting || missingProofs.length > 0}
+              disabled={submitting || couponPending || missingProofs.length > 0}
             >
               <MessageCircle className="h-4 w-4" aria-hidden="true" />
               {submitting ? 'Enviando…' : 'Enviar pedido'}

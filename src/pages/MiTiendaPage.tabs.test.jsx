@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -29,6 +29,7 @@ vi.mock('@/services/notifications', () => ({
 vi.mock('@/services/store', () => ({
   getStoreSettings: vi.fn().mockResolvedValue({ store_enabled: false, catalog_slug: '', store_income_accounts: {} }),
   listStoreOrders: vi.fn().mockResolvedValue([]),
+  countPendingStoreOrders: vi.fn().mockResolvedValue(0),
   listStoreAccounts: vi.fn().mockResolvedValue([]),
   registerOrderCourierIn: vi.fn(), payOrderCourier: vi.fn(), listOrderCourierMoves: vi.fn().mockResolvedValue([]),
   listStoreZones: vi.fn().mockResolvedValue([]),
@@ -46,6 +47,7 @@ vi.mock('@/services/store', () => ({
 }))
 
 import MiTiendaPage, { MostradorAjustesPage } from './MiTiendaPage'
+import { countPendingStoreOrders, listStoreOrders, rejectStoreOrder } from '@/services/store'
 
 function renderAt(url) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
@@ -154,5 +156,57 @@ describe('MiTiendaPage — redirecciones por plan', () => {
     plan.id = 'free'
     renderAt('/sitio-web')
     expect(await screen.findByRole('heading', { name: /Sitio Web — plan Élite/ })).toBeInTheDocument()
+  })
+})
+
+describe('Sin Élite pero con pedidos web pendientes', () => {
+  const order = {
+    id: 'o1', order_number: 7, customer_name: 'Ana', customer_contact: '+5355555555', status: 'pending',
+    source: 'tienda', created_at: new Date().toISOString(), delivery_method: 'pickup',
+    items: [{ product_name: 'Café', quantity: 1, unit_price: 10, currency: 'CUP', stock_unit: 'unit' }],
+  }
+  beforeEach(() => {
+    countPendingStoreOrders.mockResolvedValue(1)
+    listStoreOrders.mockResolvedValue([order])
+  })
+  afterEach(() => {
+    plan.id = 'ultra'
+    countPendingStoreOrders.mockReset().mockResolvedValue(0)
+    listStoreOrders.mockReset().mockResolvedValue([])
+  })
+
+  it.each(['premium', 'free'])('con plan %s se pueden resolver en /sitio-web', async (id) => {
+    plan.id = id
+    renderAt('/sitio-web?tab=orders')
+    expect(await screen.findByRole('heading', { name: 'Pedidos web pendientes' })).toBeInTheDocument()
+    expect(screen.getByRole('note')).toHaveTextContent(/cerrada al público/)
+    expect(await screen.findByText('Ana')).toBeInTheDocument()
+    // Publicar, catálogo y ajustes de la web siguen siendo de Élite.
+    expect(screen.queryByRole('tab')).toBeNull()
+  })
+
+  it('al resolver el último, la pantalla no desaparece', async () => {
+    plan.id = 'premium'
+    rejectStoreOrder.mockResolvedValue({ status: 'rejected' })
+    renderAt('/sitio-web')
+    fireEvent.click(await screen.findByText('Ana')) // despliega el pedido
+    const reject = await screen.findByRole('button', { name: 'No aceptar' })
+    countPendingStoreOrders.mockResolvedValue(0)
+    fireEvent.click(reject)
+    await waitFor(() => expect(rejectStoreOrder).toHaveBeenCalledWith('o1'))
+    await waitFor(() => expect(countPendingStoreOrders).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('heading', { name: 'Pedidos web pendientes' })).toBeInTheDocument()
+  })
+
+  it('los Ajustes del Mostrador avisan y enlazan; en Élite no se consulta nada', async () => {
+    plan.id = 'premium'
+    const { unmount } = renderAjustes()
+    expect(await screen.findByRole('link', { name: 'Ver pedidos' })).toHaveAttribute('href', '/sitio-web?tab=orders')
+    unmount()
+    countPendingStoreOrders.mockClear()
+    plan.id = 'ultra'
+    renderAjustes()
+    await screen.findByRole('tab', { name: /Catálogo/ })
+    expect(countPendingStoreOrders).not.toHaveBeenCalled()
   })
 })

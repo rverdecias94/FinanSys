@@ -10,6 +10,7 @@ import {
   DEFAULT_DISCLAIMER,
   DEFAULT_METHODOLOGY,
 } from '@/reporting/documentModel'
+import { formatReportMoney } from '@/reporting/reportFormat'
 
 /**
  * Resumen ejecutivo breve: KPIs, alertas operativas, anomalías de almacén y recomendaciones.
@@ -42,11 +43,11 @@ export function buildExecutiveDocument({
   const flowTableRows = recorded.length
     ? recorded.map((r) => [
         r.currency,
-        Number(r.inflow).toLocaleString('es-PE', { minimumFractionDigits: 2 }),
-        Number(r.outflow).toLocaleString('es-PE', { minimumFractionDigits: 2 }),
-        Number(r.net).toLocaleString('es-PE', { minimumFractionDigits: 2 }),
+        formatReportMoney(r.inflow, r.currency),
+        formatReportMoney(r.outflow, r.currency),
+        formatReportMoney(r.net, r.currency),
       ])
-    : [['—', '0,00', '0,00', '0,00']]
+    : [['—', formatReportMoney(0), formatReportMoney(0), formatReportMoney(0)]]
 
   const kpis = [
     ...recorded.map((r) => ({

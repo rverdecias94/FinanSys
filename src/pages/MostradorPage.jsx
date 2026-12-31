@@ -30,9 +30,10 @@ import { isPaidPlanId } from '@/lib/plans'
 import PosOfflineBanner from '@/components/mostrador/PosOfflineBanner'
 import PosFailedSales from '@/components/mostrador/PosFailedSales'
 import { MostradorCajaNotice } from '@/components/config/ConfigReview'
+import { PendingWebOrdersNotice } from '@/components/tienda/PendingWebOrders'
+import CustomerPicker from '@/components/mostrador/CustomerPicker'
 import WeightDialog from '@/components/mostrador/WeightDialog'
 import ShiftPanel from '@/components/mostrador/ShiftPanel'
-import { listContacts } from '@/services/contacts'
 import { getSupabaseErrorMessage, notify } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
 import { getPosContext, uploadPaymentProof } from '@/services/store'
@@ -79,50 +80,102 @@ function stockStatus(product) {
   return { soldOut: false, low: null }
 }
 
-function ProductTile({ product, inTicket, onAdd }) {
+function ProductTile({ product, inTicket, onAdd, onQty, onWeight }) {
   const { soldOut, low } = stockStatus(product)
+  const measure = isMeasureProduct(product)
+  const selected = inTicket > 0
+  const hasBadge = soldOut || low != null
+  // Micro-confirmación: un «pop» breve cuando sube la cantidad (respeta reduced-motion vía CSS).
+  const [pop, setPop] = useState(false)
+  const prevQty = useRef(inTicket)
+  useEffect(() => {
+    if (inTicket > prevQty.current) setPop(true)
+    prevQty.current = inTicket
+  }, [inTicket])
   return (
-    <button
-      type="button"
-      onClick={() => onAdd(product)}
-      disabled={soldOut}
-      className={`relative flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-3 text-left shadow-sm transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60 ${inTicket ? 'border-primary ring-1 ring-primary/40' : ''}`}
-      aria-label={inTicket ? `${product.name}, ${inTicket} en el ticket` : product.name}
+    <div
+      role="group"
+      aria-label={selected ? `${product.name}, ${measure ? formatQty(inTicket, product) : inTicket} en el ticket` : product.name}
+      onAnimationEnd={() => setPop(false)}
+      className={`flex min-w-0 flex-col gap-1.5 rounded-xl border bg-card p-2.5 shadow-sm transition-colors sm:p-3 ${selected ? 'border-primary ring-1 ring-primary/40' : ''} ${pop ? 'pos-tile-pop' : ''}`}
     >
-      <div className="flex min-h-5 items-center justify-between gap-2">
-        <p className="min-w-0 truncate text-xs font-medium uppercase tracking-wide text-muted-foreground">
+      {/* Categoría + estado del stock (no comparten espacio con la cantidad) */}
+      <div className="flex min-h-5 items-start justify-between gap-1.5">
+        <p className={`min-w-0 truncate text-[11px] font-medium uppercase text-muted-foreground ${hasBadge ? 'hidden sm:block' : ''}`}>
           {product.category}
         </p>
         {soldOut ? (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs font-semibold text-destructive">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-semibold text-destructive">
             <XCircle className="h-3 w-3" aria-hidden="true" />
             Agotado
           </span>
         ) : low != null && (
-          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-xs font-semibold text-warning">
+          <span className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
             <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-            {isMeasureProduct(product) ? `Quedan ${formatQty(low, product)}` : low === 1 ? 'Última unidad' : `Quedan ${low}`}
+            {measure ? `Quedan ${formatQty(low, product)}` : low === 1 ? 'Última unidad' : `Quedan ${low}`}
           </span>
         )}
       </div>
-      <h3 className="line-clamp-2 min-h-[2.5rem] text-[15px] font-semibold leading-snug">{product.name}</h3>
-      <p className="mt-auto text-[15px] font-bold tabular-nums text-primary">
-        {formatCatalogPrice(product.unit_price, product.currency)}
-        <span className="ml-1 text-xs font-normal text-muted-foreground">/ {stockUnitShort(product.stock_unit)}</span>
-      </p>
-      {inTicket > 0 && (
-        <span className="absolute -right-1.5 -top-2 rounded-full bg-primary px-2 py-0.5 text-xs font-bold tabular-nums text-primary-foreground shadow-sm">
-          {isMeasureProduct(product) ? formatQty(inTicket, product) : `×${inTicket}`}
-        </span>
+
+      {/* Toda la zona del nombre y el precio añade el producto (área táctil grande) */}
+      <button
+        type="button"
+        onClick={() => onAdd(product)}
+        disabled={soldOut}
+        aria-label={soldOut ? `${product.name}, agotado` : `Añadir ${product.name}`}
+        className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-lg text-left transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <h3 className="line-clamp-2 min-h-[2.5rem] text-[15px] font-semibold leading-snug">{product.name}</h3>
+        {/* Precio y unidad en dos líneas fijas: nunca se parten a mitad */}
+        <p className="mt-auto leading-tight">
+          <span className="block text-[15px] font-bold tabular-nums text-primary">
+            {formatCatalogPrice(product.unit_price, product.currency)}
+          </span>
+          <span className="block text-xs text-muted-foreground">/ {stockUnitShort(product.stock_unit)}</span>
+        </p>
+      </button>
+
+      {/* En el ticket: restar, cambiar o quitar sin abrir el ticket */}
+      {selected && (
+        <div className="flex items-center justify-between gap-2 border-t pt-2">
+          {measure ? (
+            <>
+              <button
+                type="button"
+                onClick={() => onWeight(product)}
+                aria-label={`Cambiar la cantidad de ${product.name}`}
+                className="inline-flex h-10 min-w-0 items-center gap-1.5 rounded-lg border bg-background px-3 text-sm font-semibold tabular-nums transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <span className="truncate">{formatQty(inTicket, product)}</span>
+                <Pencil className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onQty(product, 0)}
+                aria-label={`Quitar ${product.name} del ticket`}
+                className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </>
+          ) : (
+            <Stepper
+              quantity={inTicket}
+              max={maxQty(product)}
+              ariaName={product.name}
+              onChange={(q) => onQty(product, q)}
+            />
+          )}
+        </div>
       )}
-    </button>
+    </div>
   )
 }
 
 /* ── Stepper de cantidad (molde de Tienda.jsx, con tokens del tema) ───── */
 
 function Stepper({ quantity, max, onChange, ariaName }) {
-  const btn = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-background transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40'
+  const btn = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border bg-background transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40'
   return (
     <div className="inline-flex items-center gap-1">
       <button type="button" className={btn} aria-label={`Quitar uno de ${ariaName}`} onClick={() => onChange(quantity - 1)}>
@@ -142,92 +195,11 @@ function Stepper({ quantity, max, onChange, ariaName }) {
   )
 }
 
-/* ── Cliente opcional (búsqueda en Contactos) ─────────────────────────── */
-
-function CustomerPicker({ businessId, customer, onChange }) {
-  const [term, setTerm] = useState('')
-  const [debounced, setDebounced] = useState('')
-
-  useEffect(() => {
-    const t = setTimeout(() => setDebounced(term.trim()), 250)
-    return () => clearTimeout(t)
-  }, [term])
-
-  const contactsQuery = useQuery({
-    queryKey: ['pos-contacts', businessId, debounced],
-    queryFn: () => listContacts({
-      userId: businessId, businessId, search: debounced, kind: 'cliente', pageSize: 6,
-    }),
-    enabled: Boolean(businessId && debounced),
-    staleTime: 30_000,
-  })
-  const results = contactsQuery.data?.data || []
-
-  if (customer) {
-    return (
-      <div className="flex min-h-10 items-center justify-between gap-2 rounded-lg border bg-muted/40 px-3 py-1.5">
-        <span className="flex min-w-0 items-center gap-2 text-sm font-medium">
-          <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-          <span className="truncate">{customer.name}</span>
-        </span>
-        <button
-          type="button"
-          onClick={() => onChange(null)}
-          aria-label="Quitar cliente"
-          className="shrink-0 rounded-md p-1 text-muted-foreground hover:bg-muted"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-1.5">
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <Input
-          id="pos-customer"
-          value={term}
-          onChange={(e) => setTerm(e.target.value)}
-          placeholder="Buscar cliente…"
-          className="h-10 pl-9"
-          autoComplete="off"
-        />
-      </div>
-      {debounced && (
-        <div className="overflow-hidden rounded-lg border bg-card">
-          {contactsQuery.isLoading ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">Buscando…</p>
-          ) : results.length === 0 ? (
-            <p className="px-3 py-2 text-sm text-muted-foreground">Sin resultados. Puedes dejarlo vacío.</p>
-          ) : (
-            <ul className="max-h-44 divide-y overflow-y-auto">
-              {results.map((c) => (
-                <li key={c.id}>
-                  <button
-                    type="button"
-                    onClick={() => { onChange({ id: c.id, name: c.name, phone: c.phone || '' }); setTerm(''); setDebounced('') }}
-                    className="flex w-full min-w-0 items-center gap-2 px-3 py-2 text-left text-sm hover:bg-muted/60"
-                  >
-                    <UserRound className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <span className="truncate">{c.name}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
 /* ── Ticket ───────────────────────────────────────────────────────────── */
 
 function TicketPanel({
   lines, totals, onQty, onWeight, onClear, businessId,
-  customer, onCustomer, canPickCustomer, note, onNote,
+  customer, onCustomer, canPickCustomer, canCreateCustomer, note, onNote,
   onCheckout, inSheet = false,
 }) {
   const count = ticketItemCount(lines)
@@ -322,7 +294,7 @@ function TicketPanel({
           {canPickCustomer && (
             <div className="space-y-1.5">
               <Label htmlFor="pos-customer" className="text-xs font-medium text-muted-foreground">Cliente (opcional)</Label>
-              <CustomerPicker businessId={businessId} customer={customer} onChange={onCustomer} />
+              <CustomerPicker businessId={businessId} customer={customer} onChange={onCustomer} canCreate={canCreateCustomer} />
             </div>
           )}
 
@@ -1268,6 +1240,7 @@ export default function MostradorPage() {
     customer,
     onCustomer: setCustomer,
     canPickCustomer: isOwner || hasPermission('finanzas.view'),
+    canCreateCustomer: online && (isOwner || hasPermission('finanzas.create')),
     note,
     onNote: setNote,
     onCheckout: openCheckout,
@@ -1316,6 +1289,7 @@ export default function MostradorPage() {
       <PosOfflineBanner online={online} queued={queuedSales} />
       <PosFailedSales online={online} />
       {canUsePos && online && <MostradorCajaNotice accounts={accounts} />}
+      {canUsePos && online && <PendingWebOrdersNotice />}
 
       <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_26rem]">
         {/* Catálogo */}
@@ -1403,7 +1377,14 @@ export default function MostradorPage() {
           ) : (
             <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
               {filtered.map((product) => (
-                <ProductTile key={product.id} product={product} inTicket={qtyById[product.id] || 0} onAdd={addProduct} />
+                <ProductTile
+                  key={product.id}
+                  product={product}
+                  inTicket={qtyById[product.id] || 0}
+                  onAdd={addProduct}
+                  onQty={setQty}
+                  onWeight={setWeightFor}
+                />
               ))}
             </div>
           )}
@@ -1451,6 +1432,7 @@ export default function MostradorPage() {
         current={weightFor ? qtyById[weightFor.id] || 0 : 0}
         onClose={() => setWeightFor(null)}
         onConfirm={confirmWeight}
+        onRemove={() => { if (weightFor) setQty(weightFor, 0); setWeightFor(null) }}
       />
       <BarcodeScannerDialog
         open={cameraOpen}

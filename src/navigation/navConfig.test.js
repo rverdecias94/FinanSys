@@ -36,8 +36,15 @@ describe('estructura: 5 grupos fijos', () => {
 })
 
 describe('visibleGroupItems', () => {
-  it('oculta Cuenta para el rol Editor, que no tiene esos permisos', () => {
-    expect(visibleGroupItems(group('cuenta'), editorCtx)).toEqual([])
+  it('el rol Editor, sin permisos de cuenta, solo ve Dispositivos (enlace directo)', () => {
+    expect(visibleGroupItems(group('cuenta'), editorCtx).map((i) => i.to)).toEqual(['/cuenta/dispositivos'])
+    expect(isSingleRouteGroup(group('cuenta'), editorCtx)).toBe(true)
+  })
+
+  it('el titular también ve Dispositivos, también en el plan Negocio', () => {
+    for (const ctx of [{ isOwner: true }, { isOwner: true, isNegocio: true }]) {
+      expect(visibleGroupItems(group('cuenta'), ctx).map((i) => i.to)).toContain('/cuenta/dispositivos')
+    }
   })
 
   it('mantiene las categorías operativas del Editor', () => {
@@ -58,6 +65,7 @@ describe('visibleGroupItems', () => {
       '/cuenta/negocio',
       '/cuenta/monedas',
       '/cuenta/apariencia',
+      '/cuenta/dispositivos',
     ])
   })
 
@@ -65,7 +73,7 @@ describe('visibleGroupItems', () => {
     const items = visibleGroupItems(group('cuenta'), { isOwner: true, hasPermission: () => false })
     expect(items.map((i) => i.to)).toEqual([
       '/cuenta/negocio', '/cuenta/equipo', '/cuenta/plan', '/cuenta/monedas',
-      '/cuenta/apariencia', '/logs', '/notificaciones',
+      '/cuenta/apariencia', '/logs', '/notificaciones', '/cuenta/dispositivos',
     ])
   })
 })
@@ -85,11 +93,10 @@ describe('Notificaciones dentro de Cuenta', () => {
     expect(isNavItemVisible(notif(), editorCtx)).toBe(false)
   })
 
-  it('un miembro con un solo notifications.* la ve y Cuenta se pinta como enlace directo', () => {
+  it('un miembro con un solo notifications.* la ve junto a Dispositivos', () => {
     for (const code of ['notifications.finance', 'notifications.warehouse', 'notifications.store', 'notifications.team']) {
       const ctx = { isOwner: false, hasPermission: (c) => c === code }
-      expect(visibleGroupItems(group('cuenta'), ctx).map((i) => i.to)).toEqual(['/notificaciones'])
-      expect(isSingleRouteGroup(group('cuenta'), ctx)).toBe(true)
+      expect(visibleGroupItems(group('cuenta'), ctx).map((i) => i.to)).toEqual(['/notificaciones', '/cuenta/dispositivos'])
     }
   })
 
@@ -139,15 +146,24 @@ describe('grupo de una sola ruta', () => {
     expect(visibleGroupItems(group('tienda'), elite).map((i) => i.to)).toEqual(['/sitio-web', '/mostrador', '/estadisticas'])
   })
 
+  it('«Clientes» solo lo ve el titular con plan Élite', () => {
+    const paths = (ctx) => visibleGroupItems(group('tienda'), ctx).map((i) => i.to)
+    expect(paths({ isOwner: true, hasPermission: () => true, isElite: true }))
+      .toEqual(['/sitio-web', '/mostrador', '/clientes', '/estadisticas'])
+    expect(paths({ isOwner: false, hasPermission: () => true, isElite: true })).not.toContain('/clientes')
+    expect(paths({ isOwner: true, hasPermission: () => true, isNegocio: true })).not.toContain('/clientes')
+    expect(paths({ isOwner: true, permissionsLoading: true })).not.toContain('/clientes')
+  })
+
   it('Dinero tiene varias rutas, pero con permisos parciales puede quedar en una sola', () => {
     expect(isSingleRouteGroup(group('dinero'), editorCtx)).toBe(false)
-    expect(isSingleRouteGroup(group('cuenta'), {
-      isOwner: false, hasPermission: (c) => c === 'logs.view',
+    expect(isSingleRouteGroup(group('almacen'), {
+      isOwner: false, hasPermission: (c) => c === 'warehouse.view',
     })).toBe(true)
   })
 
   it('un grupo sin ítems visibles no cuenta como de una sola ruta', () => {
-    expect(isSingleRouteGroup(group('cuenta'), editorCtx)).toBe(false)
+    expect(isSingleRouteGroup(group('dinero'), { isOwner: false, hasPermission: () => false })).toBe(false)
   })
 })
 
@@ -158,7 +174,7 @@ describe('Cajero (solo pos.use)', () => {
     expect(visibleGroupItems(group('inicio'), cajeroCtx)).toEqual([])
     expect(isNavItemVisible(mobileCategoryTabs()[0], cajeroCtx)).toBe(false)
     const all = NAV_GROUPS.flatMap((g) => visibleGroupItems(g, cajeroCtx).map((i) => i.to))
-    expect(all).toEqual(['/mostrador'])
+    expect(all).toEqual(['/mostrador', '/cuenta/dispositivos'])
   })
 
   it('el titular y quien tiene dashboard.view siguen viendo Panel General', () => {

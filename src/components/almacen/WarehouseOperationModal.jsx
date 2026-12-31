@@ -13,6 +13,8 @@ import {
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
+import { useCurrency } from '@/context/CurrencyContext'
+import { stockUnitPlural, stockUnitShort } from '@/utils/stockUnit'
 
 const MODES = {
   issue: {
@@ -53,6 +55,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
   const cfg = MODES[mode] || MODES.issue
   const { session } = useSession()
   const { businessId } = useBusiness()
+  const { formatCurrency } = useCurrency()
   const userId = session?.user?.id
   const [loading, setLoading] = useState(false)
   const [reasons, setReasons] = useState([])
@@ -201,6 +204,34 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
             </Select>
           </div>
 
+          {selected && mode !== 'count' && (
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              <div className="font-medium text-foreground">{selected.name}</div>
+              <dl className="mt-1.5 space-y-1 text-muted-foreground">
+                <div className="flex items-center justify-between gap-2">
+                  <dt>Precio de venta</dt>
+                  <dd className="tabular-nums text-foreground">
+                    {selected.is_for_sale === false
+                      ? 'Uso interno'
+                      : formatCurrency(selected.unit_price, selected.currency)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt>Costo promedio</dt>
+                  <dd className="tabular-nums text-foreground">
+                    {Number(selected.avg_cost) > 0 ? formatCurrency(selected.avg_cost, selected.currency) : '—'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt>Stock actual</dt>
+                  <dd className="tabular-nums text-foreground">
+                    {selected.stock} {Number(selected.stock) === 1 ? stockUnitShort(selected.stock_unit) : stockUnitPlural(selected.stock_unit)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          )}
+
           {mode === 'count' ? (
             <div className="grid gap-2">
               <Label htmlFor="op-counted">Cantidad contada (conteo ciego)</Label>
@@ -231,7 +262,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
               </div>
               {cfg.needsCost && (
                 <div className="grid gap-2">
-                  <Label>Costo unitario</Label>
+                  <Label>Costo por {stockUnitShort(selected?.stock_unit)}{selected?.currency ? ` en ${selected.currency}` : ''}</Label>
                   <Input
                     type="number"
                     min="0"

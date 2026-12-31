@@ -192,6 +192,7 @@ export function DailyFxRateModal({
           { currency_code: row.currency_code, units_per_base: row.units_per_base, effective_date: today },
           userId,
           businessId,
+          { silent: true },
         )
         liveRates[row.currency_code] = {
           units_per_base: row.units_per_base,

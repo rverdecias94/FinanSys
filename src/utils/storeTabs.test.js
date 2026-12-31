@@ -9,6 +9,12 @@ describe('resolveStoreTab', () => {
     expect(resolveStoreTab(null)).toBe('orders')
   })
 
+  it('Ofertas: solo Élite y con la tienda ya publicada', () => {
+    expect(resolveStoreTab('offers')).toBe('offers')
+    expect(resolveStoreTab('offers', { setupPending: true })).toBe('setup')
+    expect(resolveStoreTab('offers', { limited: true })).toBe('products')
+  })
+
   it('Negocio (limited): solo Catálogo y Ajustes; lo demás cae en Catálogo', () => {
     expect(resolveStoreTab('settings', { limited: true })).toBe('settings')
     expect(resolveStoreTab('config', { limited: true })).toBe('settings')

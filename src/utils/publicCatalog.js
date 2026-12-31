@@ -40,14 +40,10 @@ export function formatCatalogPrice(amount, currency) {
   const value = Number(amount)
   if (!Number.isFinite(value)) return `— ${code}`
 
-  try {
-    return new Intl.NumberFormat('es-CU', {
-      style: 'currency',
-      currency: code,
-      currencyDisplay: 'code',
-      maximumFractionDigits: 2,
-    }).format(value)
-  } catch {
-    return `${new Intl.NumberFormat('es-CU', { maximumFractionDigits: 2 }).format(value)} ${code}`
-  }
+  // Siempre: número + CÓDIGO al final (ej. «2,500.00 CUP», «20.00 USD»), nunca el código delante.
+  const n = new Intl.NumberFormat('es-CU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value)
+  return `${n} ${code}`
 }

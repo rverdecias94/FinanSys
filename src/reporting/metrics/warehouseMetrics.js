@@ -5,6 +5,8 @@
  * productName limpio (sin SKU concatenado); sku en campo aparte.
  */
 
+import { formatReportMoney } from '@/reporting/reportFormat'
+
 const num = (v) => {
   const n = Number(v)
   return Number.isFinite(n) ? n : 0
@@ -278,5 +280,7 @@ export function summarizeWarehouseDataQuality(rows = []) {
 
 export function formatValuation(value, available) {
   if (!available || value == null || !Number.isFinite(Number(value))) return 'N/D'
-  return Number(value).toLocaleString('es-PE', { minimumFractionDigits: 2, maximumFractionDigits: 4 })
+  // Solo el número con separadores es (punto de miles, coma decimal: «1.234,56»); el
+  // código de moneda lo añade el llamador junto a la columna/campo de moneda.
+  return formatReportMoney(value)
 }

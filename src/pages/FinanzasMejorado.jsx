@@ -782,11 +782,11 @@ export default function FinanzasMejorado() {
       {/* El filtro sigue montado (solo oculto en móvil) para que el período siga emitiéndose. */}
       <div id="finanzas-filtros" className={filtersOpen ? 'block' : 'hidden sm:block'}>
       <DateRangeFilter onFilterChange={handleDateSelect} className="sm:w-full">
-        <div className="flex w-full flex-col gap-3 sm:flex-row sm:gap-4 sm:items-end">
-          <div className="w-full space-y-2 sm:w-auto">
+        <div className="contents">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Moneda</Label>
             <Select value={currencyFilter} onValueChange={setCurrencyFilter}>
-              <SelectTrigger className="w-full sm:w-[180px]">
+              <SelectTrigger className="w-full">
                 <SelectValue placeholder="Todas las monedas" />
               </SelectTrigger>
               <SelectContent>
@@ -800,7 +800,7 @@ export default function FinanzasMejorado() {
             </Select>
           </div>
 
-          <div className="w-full space-y-2 sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label htmlFor="finanzas-filtro-categoria">Categoría</Label>
             <CategoryCombobox
               id="finanzas-filtro-categoria"
@@ -808,14 +808,14 @@ export default function FinanzasMejorado() {
               onChange={setCategoryFilter}
               options={[{ value: 'all', label: 'Todas las categorías' }, ...categoryOptions]}
               placeholder="Todas las categorías"
-              triggerClassName="w-full sm:w-[200px]"
+              triggerClassName="w-full"
             />
           </div>
 
-          <div className="w-full space-y-2 sm:w-auto">
+          <div className="min-w-0 flex-[1_1_11rem] space-y-2">
             <Label>Empleado (nómina)</Label>
             <Select value={contactFilter} onValueChange={setContactFilter}>
-              <SelectTrigger className="w-full sm:w-[220px]">
+              <SelectTrigger className="w-full">
                 <SelectValue placeholder="Todos" />
               </SelectTrigger>
               <SelectContent>
@@ -833,7 +833,7 @@ export default function FinanzasMejorado() {
       </div>
 
       {/* Resumen de totales (compacto: 2×2 en móvil) — skeleton mientras rehidrata IndexedDB (no flash de ceros). */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 lg:gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-2 min-[1360px]:grid-cols-4 lg:gap-4">
         <Card {...drilldownCardProps('income', 'Total Ingresos')}>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Ingresos</CardTitle>

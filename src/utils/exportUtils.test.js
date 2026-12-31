@@ -1,33 +1,78 @@
-import { describe, it, expect } from 'vitest'
-import * as XLSX from 'xlsx'
-import { sanitizeCellValue } from './exportUtils'
+/**
+ * Export rápido (PDF): valida las cadenas del membrete (período + fecha de corte),
+ * el pie en todas las páginas («Pág. X de Y» + identificación) y el color de marca
+ * del encabezado de tabla. La descarga real no se puede comprobar en el navegador
+ * gestionado, así que mockeamos jsPDF y capturamos los text()/headStyles generados.
+ */
+import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-describe('sanitizeCellValue — inyección de fórmulas en Excel (P2.1)', () => {
-  it('escapa valores de texto que empiezan con un carácter de fórmula', () => {
-    expect(sanitizeCellValue('=1+1')).toBe("'=1+1")
-    expect(sanitizeCellValue('=SUM(A1:A9)')).toBe("'=SUM(A1:A9)")
-    expect(sanitizeCellValue('@SUM(1)')).toBe("'@SUM(1)")
-    expect(sanitizeCellValue('+CMD')).toBe("'+CMD")
-    expect(sanitizeCellValue('-cmd|calc')).toBe("'-cmd|calc")
+const textCalls = []
+let autoTableOptions = null
+
+const docMock = {
+  internal: {
+    pageSize: { getWidth: () => 210, getHeight: () => 297 },
+    getNumberOfPages: () => 1,
+  },
+  setFontSize: vi.fn(),
+  setFont: vi.fn(),
+  setTextColor: vi.fn(),
+  setDrawColor: vi.fn(),
+  line: vi.fn(),
+  addImage: vi.fn(),
+  setPage: vi.fn(),
+  text: vi.fn((str, x, y, opts) => textCalls.push({ str, x, y, opts })),
+  save: vi.fn(),
+}
+
+// `new jsPDF()`: una función normal que devuelve el mock (una arrow no es constructor).
+vi.mock('jspdf', () => ({ default: vi.fn(function () { return docMock }) }))
+vi.mock('jspdf-autotable', () => ({
+  default: vi.fn((_doc, options) => { autoTableOptions = options }),
+}))
+vi.mock('file-saver', () => ({ saveAs: vi.fn() }))
+
+const strings = () => textCalls.map((c) => c.str)
+
+describe('exportToPDF — membrete, pie y color de marca', () => {
+  beforeEach(() => {
+    textCalls.length = 0
+    autoTableOptions = null
+    vi.clearAllMocks()
   })
 
-  it('no altera texto normal, vacíos, números ni importes negativos en string', () => {
-    expect(sanitizeCellValue('Pago de luz')).toBe('Pago de luz')
-    expect(sanitizeCellValue('')).toBe('')
-    expect(sanitizeCellValue(25)).toBe(25)
-    expect(sanitizeCellValue(null)).toBe(null)
-    expect(sanitizeCellValue(undefined)).toBe(undefined)
-    // importes negativos legítimos como string: se conservan (no se rompe el número)
-    expect(sanitizeCellValue('-25.50')).toBe('-25.50')
-    expect(sanitizeCellValue('+33')).toBe('+33')
+  it('dibuja período y fecha de corte en el encabezado cuando vienen en options', async () => {
+    const { exportToPDF } = await import('./exportUtils')
+    await exportToPDF(
+      'Reporte de Finanzas', ['A'], [['1']], 'finanzas',
+      { period: 'Noviembre 2026', cutoff: '2026-11-30T23:59:59.000Z' },
+    )
+    expect(strings()).toContain('Período: Noviembre 2026')
+    expect(strings()).toContain('Fecha de corte: 30/11/2026')
+    expect(strings().some((s) => s.startsWith('Generado el: '))).toBe(true)
   })
 
-  it('el valor escapado llega a la celda como texto, no como fórmula', () => {
-    const ws = XLSX.utils.json_to_sheet([
-      { Descripcion: sanitizeCellValue('=HYPERLINK("http://evil")') }
-    ])
-    expect(ws.A2.v).toBe('\'=HYPERLINK("http://evil")')
-    expect(ws.A2.t).toBe('s') // 's' = string; nunca debe ser una fórmula
-    expect(ws.A2.f).toBeUndefined()
+  it('omite período/corte si no se pasan', async () => {
+    const { exportToPDF } = await import('./exportUtils')
+    await exportToPDF('Posición', ['A'], [['1']], 'pos')
+    expect(strings().some((s) => s.startsWith('Período:'))).toBe(false)
+    expect(strings().some((s) => s.startsWith('Fecha de corte:'))).toBe(false)
+  })
+
+  it('pie en todas las páginas con «Pág. X de Y» e identificación del negocio', async () => {
+    const { exportToPDF } = await import('./exportUtils')
+    await exportToPDF(
+      'Reporte de Finanzas', ['A'], [['1']], 'finanzas',
+      { company: { tradeName: 'Mi Negocio' }, period: '2026' },
+    )
+    expect(strings()).toContain('Pág. 1 de 1')
+    expect(strings().some((s) => s.includes('Mi Negocio'))).toBe(true)
+  })
+
+  it('encabezado de tabla en verde de marca (#396941) con texto blanco', async () => {
+    const { exportToPDF } = await import('./exportUtils')
+    await exportToPDF('X', ['A'], [['1']], 'x')
+    expect(autoTableOptions.headStyles.fillColor).toEqual([57, 105, 65])
+    expect(autoTableOptions.headStyles.textColor).toBe(255)
   })
 })

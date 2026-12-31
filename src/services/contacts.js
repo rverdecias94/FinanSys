@@ -28,6 +28,7 @@ export async function listContacts({
   page = 1,
   pageSize = 5,
   search = '',
+  phone = '',
   kind = 'all',
   includeEmpleados = false,
   userId,
@@ -45,6 +46,9 @@ export async function listContacts({
     .order('name', { ascending: true })
 
   if (search) q = q.ilike('name', `%${search}%`)
+  // Teléfonos guardados con o sin espacios: los dígitos en orden (quien llama afina el resultado).
+  const phoneDigits = String(phone || '').replace(/\D/g, '')
+  if (phoneDigits) q = q.ilike('phone', `%${phoneDigits.split('').join('%')}%`)
   // 'cliente'/'proveedor' incluyen también a los marcados como 'ambos'.
   // 'empleado' es exacto (no mezcla con ambos). Los empleados viven en Personal:
   // por defecto NUNCA se listan salvo kind='empleado' (o includeEmpleados explícito).

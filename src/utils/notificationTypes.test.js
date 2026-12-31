@@ -32,6 +32,7 @@ describe('catálogo de tipos', () => {
         'stock_low', 'stock_out', 'member_stock_activity',
         'store_order_new', 'store_order_shipping',
         'member_joined', 'plan_cycle', 'plan_payment_confirmed',
+        'new_device',
         'admin_new_business', 'admin_payment_request', 'admin_free_subscription',
       ].sort(),
     )

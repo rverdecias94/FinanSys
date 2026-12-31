@@ -69,6 +69,9 @@ export default function AlmacenMejorado() {
   const [createRequested, setCreateRequested] = useState(false)
   // Producto recién creado que se quiere recibir de inmediato (viene del aviso «Recibir ahora»).
   const [receiveProductId, setReceiveProductId] = useState(null)
+  // Productos y proveedor que llegan desde «Qué comprar» ({ productIds, partner }).
+  const [receiveList, setReceiveList] = useState(null)
+  const [receivedCount, setReceivedCount] = useState(0)
 
   const userId = session?.user?.id
 
@@ -258,6 +261,8 @@ export default function AlmacenMejorado() {
             businessId={businessId}
             products={productsForSelection}
             enabled={canView('warehouse')}
+            onReceive={(list) => { setReceiveProductId(null); setReceiveList(list); setOpMode('receipt') }}
+            receivedCount={receivedCount}
           />
         </TabsContent>
         )}
@@ -272,10 +277,12 @@ export default function AlmacenMejorado() {
 
       <ReceiveGoodsModal
         open={opMode === 'receipt'}
-        onOpenChange={(o) => { if (!o) { setOpMode(null); setReceiveProductId(null) } }}
+        onOpenChange={(o) => { if (!o) { setOpMode(null); setReceiveProductId(null); setReceiveList(null) } }}
         initialProductId={receiveProductId}
+        initialProductIds={receiveList?.productIds}
+        initialPartner={receiveList?.partner}
         products={productsForSelection}
-        onSuccess={refreshWarehouse}
+        onSuccess={() => { setReceivedCount((n) => n + 1); refreshWarehouse() }}
       />
       <MovementModal
         open={opMode === 'quick'}

@@ -1,29 +1,18 @@
 
 import { format } from 'date-fns';
+import { formatReportMoney, translateTxStatus } from '@/reporting/reportFormat';
 
 /**
- * Helper to format currency numbers
+ * Formatea un importe para los informes con el código de moneda SIEMPRE al final y
+ * separadores es (punto de miles, coma decimal): «2.000,00 CUP» (CLAUDE.md §8).
+ *
+ * Delega en el formateador determinista compartido `formatReportMoney`. Antes se usaba
+ * Intl.NumberFormat con style:'currency' en locale es-PE, que colocaba el código DELANTE
+ * y con separadores anglosajones («CUP 2,000.00»). No se necesita try/catch: Intl acepta
+ * cualquier código de 3 letras, así que CUP/MLC/USD nunca lanzaban RangeError; el código
+ * de moneda se antepone/añade a mano y nunca depende de la colocación del locale.
  */
-const fmt = (num, currency) => {
-  const value = Number(num)
-  const safe = Number.isFinite(value) ? value : 0
-  try {
-    return new Intl.NumberFormat('es-PE', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-      style: currency ? 'currency' : 'decimal',
-      currency: currency || undefined
-    }).format(safe);
-  } catch {
-    // P2.5: un código de moneda no-ISO lanza RangeError y rompía el reporte Word
-    // y la previsualización. Fallback: número decimal + código de moneda.
-    const decimal = new Intl.NumberFormat('es-PE', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2
-    }).format(safe)
-    return currency ? `${decimal} ${currency}` : decimal
-  }
-}
+const fmt = (num, currency) => formatReportMoney(num, currency)
 
 const getCurrencies = (rows) => {
   const currencies = [...new Set((rows || []).map(t => t.currency).filter(Boolean))]
@@ -177,7 +166,7 @@ export const generateFinanceReport = (transactions, dateFilter, comparison = nul
       byStatus[st].amount += Number(t.amount) || 0
     })
     Object.entries(byStatus).forEach(([st, v]) => {
-      statusRows.push([curr, st, String(v.count), fmt(v.amount, curr)])
+      statusRows.push([curr, translateTxStatus(st), String(v.count), fmt(v.amount, curr)])
     })
   })
   if (statusRows.length) {

@@ -73,7 +73,7 @@ export const CategoryCombobox = React.forwardRef(function CategoryCombobox(
           aria-expanded={open}
           disabled={disabled}
           className={cn(
-            'flex h-11 w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm ring-offset-background focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+            'flex h-10 coarse:h-11 w-full items-center justify-between gap-2 whitespace-nowrap rounded-lg border border-input bg-muted/40 px-3 py-2 text-sm ring-offset-background focus:bg-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
             triggerClassName,
           )}
           {...triggerProps}

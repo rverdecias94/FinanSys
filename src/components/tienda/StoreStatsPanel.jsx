@@ -102,7 +102,9 @@ export default function StoreStatsPanel({ businessId, isOwner = true }) {
               icon={TrendingUp}
               label="Ventas aceptadas"
               value={<CurrencyLines entries={stats.sales} />}
-              hint="Productos de pedidos aceptados"
+              hint={stats.couponDiscounts.length
+                ? `Ya sin lo descontado con cupones (${stats.couponDiscounts.map((d) => formatCatalogPrice(d.amount, d.currency)).join(' + ')})`
+                : 'Productos de pedidos aceptados'}
             />
             <KpiCard
               icon={TrendingUp}

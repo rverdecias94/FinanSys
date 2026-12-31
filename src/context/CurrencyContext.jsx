@@ -194,20 +194,13 @@ export function CurrencyProvider({ children }) {
   const formatCurrency = (amount, currencyCode) => {
     const value = Number(amount)
     const safe = Number.isFinite(value) ? value : 0
-    try {
-      return new Intl.NumberFormat('es-ES', {
-        style: 'currency',
-        currency: currencyCode || 'USD',
-        minimumFractionDigits: 2
-      }).format(safe)
-    } catch {
-      // P2.5: código de moneda no-ISO (RangeError) → fallback decimal + código.
-      const decimal = new Intl.NumberFormat('es-ES', {
-        minimumFractionDigits: 2,
-        maximumFractionDigits: 2
-      }).format(safe)
-      return currencyCode ? `${decimal} ${currencyCode}` : decimal
-    }
+    // Siempre: número + CÓDIGO al final (ej. «2.000,00 CUP», «20,00 USD»).
+    // Nunca el símbolo delante: se lee mejor con el código al final y es consistente en toda la app.
+    const decimal = new Intl.NumberFormat('es-ES', {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2
+    }).format(safe)
+    return `${decimal} ${currencyCode || 'USD'}`
   }
 
   return (

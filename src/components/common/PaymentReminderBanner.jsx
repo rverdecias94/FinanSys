@@ -34,18 +34,22 @@ export function PaymentReminderBanner() {
   const days = Math.max(0, Number(daysUntilDue) || 0)
   const planName = planLabel(getPlanType?.()) || 'de pago'
 
+  // due_soon: fondo ámbar sólido #ffc468 con texto oscuro fijo (no `text-foreground`,
+  // que en modo oscuro se aclararía y quedaría ilegible sobre el ámbar claro).
+  const tone = isGrace
+    ? { wrap: 'border-destructive/40 bg-destructive/15 text-foreground', icon: 'text-destructive', btn: 'bg-foreground text-background' }
+    : { wrap: 'border-amber-600/40 bg-[#ffc468] text-amber-950', icon: 'text-amber-900', btn: 'bg-amber-950 text-amber-50' }
+
   return (
     <div
       role="status"
       aria-live="polite"
-      className={`flex flex-wrap items-center justify-center gap-x-2 gap-y-1 border-b px-3 py-1.5 text-center text-xs text-foreground sm:text-sm ${
-        isGrace ? 'border-destructive/30 bg-destructive/10' : 'border-warning/30 bg-warning/10'
-      }`}
+      className={`flex flex-wrap items-center justify-center gap-x-3 gap-y-1.5 border-b px-3 py-2 text-center text-xs font-medium sm:text-sm ${tone.wrap}`}
     >
       {isGrace ? (
-        <AlertTriangle className="h-4 w-4 shrink-0 text-destructive" aria-hidden="true" />
+        <AlertTriangle className={`h-4 w-4 shrink-0 ${tone.icon}`} aria-hidden="true" />
       ) : (
-        <Clock className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+        <Clock className={`h-4 w-4 shrink-0 ${tone.icon}`} aria-hidden="true" />
       )}
       <span>
         {isGrace
@@ -59,9 +63,7 @@ export function PaymentReminderBanner() {
       <button
         type="button"
         onClick={() => navigate('/cuenta/plan')}
-        className={`shrink-0 rounded px-2 py-0.5 font-semibold underline-offset-2 hover:underline ${
-          isGrace ? 'text-destructive' : 'text-warning'
-        }`}
+        className={`shrink-0 rounded-md px-3 py-1 text-xs font-semibold transition-opacity hover:opacity-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background ${tone.btn}`}
       >
         Renovar
       </button>

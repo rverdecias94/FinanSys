@@ -85,6 +85,8 @@ describe('barra inferior: 5 pestañas fijas y etiquetas legibles', () => {
     renderNav()
     expect(screen.queryByRole('button', { name: 'Más opciones' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Cuenta' })).toBeNull()
+    // Sin permisos de cuenta, la pestaña «Cuenta» lleva directa a Dispositivos (no a /cuenta/negocio).
+    expect(screen.getByRole('link', { name: 'Cuenta' })).toHaveAttribute('href', '/cuenta/dispositivos')
     expect(screen.getByRole('navigation', { name: 'Navegación principal' })).toBeTruthy()
   })
 })

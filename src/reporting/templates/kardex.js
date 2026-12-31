@@ -8,6 +8,7 @@ import {
   REPORT_TYPES,
   DEFAULT_DISCLAIMER,
 } from '@/reporting/documentModel'
+import { formatReportQty } from '@/reporting/reportFormat'
 
 function fmtDate(v) {
   if (!v) return '—'
@@ -82,8 +83,8 @@ export function buildKardexDocument({
       'Doc. / Tx',
       'Entrada',
       'Salida',
-      'Saldo qty',
-      'Coste unit.',
+      'Saldo (cantidad)',
+      'Costo unit.',
       'Valor línea',
       'Saldo valor',
     ]
@@ -91,24 +92,24 @@ export function buildKardexDocument({
       fmtDate(r.effectiveAt),
       r.movementId != null ? String(r.movementId) : '—',
       r.sourceRef || '—',
-      r.qtyIn != null ? String(r.qtyIn) : '—',
-      r.qtyOut != null ? String(r.qtyOut) : '—',
-      String(r.balanceQty),
+      r.qtyIn != null ? formatReportQty(r.qtyIn) : '—',
+      r.qtyOut != null ? formatReportQty(r.qtyOut) : '—',
+      formatReportQty(r.balanceQty),
       r.unitCost != null ? String(r.unitCost) : 'N/D',
       r.lineValue != null ? formatValuation(r.lineValue, true) : 'N/D',
       r.balanceValue != null ? formatValuation(r.balanceValue, true) : 'N/D',
     ])
 
     const openingNote =
-      `Saldo inicial qty: ${book.openingQty}` +
+      `Saldo inicial (cantidad): ${formatReportQty(book.openingQty)}` +
       (book.openingValuationAvailable
         ? ` · Valor inicial: ${formatValuation(book.openingValue, true)}${book.currency ? ` ${book.currency}` : ''}`
         : ' · Valor inicial: N/D') +
       `. Origen: ${book.openingSource}`
 
     const closeNote = book.valuationAvailable
-      ? `Saldo final: ${book.finalQty} · Valor final: ${formatValuation(book.finalValue, true)}${book.currency ? ` ${book.currency}` : ''}`
-      : `Saldo final qty: ${book.finalQty} · Valor final: N/D (${book.missingCostLines} línea(s) sin unit_cost)`
+      ? `Saldo final: ${formatReportQty(book.finalQty)} · Valor final: ${formatValuation(book.finalValue, true)}${book.currency ? ` ${book.currency}` : ''}`
+      : `Saldo final (cantidad): ${formatReportQty(book.finalQty)} · Valor final: N/D (${book.missingCostLines} línea(s) sin unit_cost)`
 
     const flags = []
     if (book.negativeBalance) flags.push('Saldo reconstruido negativo al cierre.')
@@ -124,7 +125,7 @@ export function buildKardexDocument({
         (flags.length ? ` Alertas: ${flags.join(' ')}` : ''),
       type: 'table',
       headers,
-      rows: rows.length ? rows : [['—', '—', '—', '—', '—', String(book.openingQty), 'N/D', 'N/D', 'N/D']],
+      rows: rows.length ? rows : [['—', '—', '—', '—', '—', formatReportQty(book.openingQty), 'N/D', 'N/D', 'N/D']],
       notes: closeNote,
       pageBreakBefore: idx > 0,
     })

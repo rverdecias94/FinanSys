@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
+import { useCurrency } from '@/context/CurrencyContext'
 import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { notifyOfflineQueued } from '@/services/notifyWrap'
@@ -30,6 +31,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
   const { session } = useSession()
   const { businessId } = useBusiness()
   const { ensureTodayFx } = useFxGate()
+  const { formatCurrency } = useCurrency()
   const queryClient = useQueryClient()
   const requeueGuardRef = useRef(new Set())
   const userId = session?.user?.id
@@ -47,6 +49,22 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
   const countShort = stockUnitShort(selectedProduct?.stock_unit)
   const measure = isMeasureUnit(selectedProduct?.stock_unit)
   const countPlural = stockUnitPlural(selectedProduct?.stock_unit)
+  const productCurrency = selectedProduct?.currency
+  const currentAvgCost = Number(selectedProduct?.avg_cost) || 0
+  const currentStock = Number(selectedProduct?.stock) || 0
+  // Vista previa del nuevo costo promedio (WAC estándar, igual que el servidor en una entrada):
+  // solo cuando ya hay un costo conocido, para no inventar un número en stock de apertura sin costo.
+  const addQty = Number(formData.qty)
+  const addCost = Number(formData.unit_cost)
+  const newAvgCost = (
+    formData.type === 'in'
+    && currentAvgCost > 0
+    && formData.unit_cost !== ''
+    && Number.isFinite(addCost) && addCost >= 0
+    && Number.isFinite(addQty) && addQty > 0
+  )
+    ? (currentStock * currentAvgCost + addQty * addCost) / (currentStock + addQty)
+    : null
 
   const createMutation = useMutation({
     mutationKey: WH_MOVEMENT_CREATE_KEY,
@@ -223,7 +241,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
           {formData.type === 'in' && (
             <div className="grid gap-2">
               <Label>
-                Costo por {countShort}{' '}
+                Costo por {countShort}{productCurrency ? ` en ${productCurrency}` : ''}{' '}
                 <span className="text-xs font-normal text-muted-foreground">(opcional)</span>
               </Label>
               <Input
@@ -231,7 +249,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
                 min="0"
                 step="0.01"
                 placeholder="0.00"
-                
+
                 value={formData.unit_cost}
                 onChange={e => setFormData({ ...formData, unit_cost: e.target.value })}
                 aria-invalid={!!errors.unit_cost}
@@ -241,17 +259,42 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
                 : (
                   <p className="text-xs text-muted-foreground">
                     Debe ser el costo de <strong>1 {countShort}</strong> (la misma unidad del producto).
-                    Si lo indicas, se recalcula el costo promedio.
+                    Si lo indicas, se recalcula el <strong>costo promedio</strong> (no el precio de venta).
                   </p>
                 )}
+              {newAvgCost != null && (
+                <p className="text-xs font-medium text-primary">
+                  Nuevo costo promedio ≈ {formatCurrency(newAvgCost, productCurrency)}
+                </p>
+              )}
             </div>
           )}
 
           {selectedProduct && (
-            <div className="text-sm text-muted-foreground">
-              Stock actual: {selectedProduct.stock} {countPlural}
+            <div className="rounded-lg border bg-muted/40 p-3 text-sm">
+              <div className="font-medium text-foreground">{selectedProduct.name}</div>
+              <dl className="mt-1.5 space-y-1 text-muted-foreground">
+                <div className="flex items-center justify-between gap-2">
+                  <dt>Precio de venta</dt>
+                  <dd className="tabular-nums text-foreground">
+                    {selectedProduct.is_for_sale === false
+                      ? 'Uso interno'
+                      : formatCurrency(selectedProduct.unit_price, productCurrency)}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt>Costo promedio</dt>
+                  <dd className="tabular-nums text-foreground">
+                    {currentAvgCost > 0 ? formatCurrency(currentAvgCost, productCurrency) : '—'}
+                  </dd>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <dt>Stock actual</dt>
+                  <dd className="tabular-nums text-foreground">{selectedProduct.stock} {countPlural}</dd>
+                </div>
+              </dl>
               {formData.type === 'out' && Number(formData.qty) > selectedProduct.stock && (
-                <span className="text-destructive block font-medium">La cantidad excede el stock disponible</span>
+                <span className="mt-1.5 block font-medium text-destructive">La cantidad excede el stock disponible</span>
               )}
             </div>
           )}

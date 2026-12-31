@@ -57,5 +57,9 @@ describe('queryPersister (ciclo real en IndexedDB)', () => {
     expect(shouldPersistQuery(mk(['transactions', 'rl-page', 1, 5], 'error', undefined))).toBe(false)
     // La comprobación de la migración de elaborados nunca se rehidrata (un «no» viejo ocultaba la función).
     expect(shouldPersistQuery(mk(['prepared-support'], 'success', false))).toBe(false)
+    expect(shouldPersistQuery(mk(['customers', 'summary', 'b1'], 'success', {}))).toBe(false)
+    // El cupo de dispositivos (propio y de admin) nunca se rehidrata: mostraría un «de N» viejo.
+    expect(shouldPersistQuery(mk(['security-settings'], 'success', {}))).toBe(false)
+    expect(shouldPersistQuery(mk(['admin-security-settings'], 'success', {}))).toBe(false)
   })
 })

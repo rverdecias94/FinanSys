@@ -19,7 +19,7 @@
     --popover-foreground: 0 0% 32%;
     /* Primario oscuro en modo claro: el pastel 151 67% 67% fallaba como texto
        sobre blanco (~1.6:1). ~32% luminosidad ≈ WCAG AA para texto normal. */
-    --primary: 152 62% 32%;
+    --primary: 130 30% 32%; /* #396941 */
     --primary-foreground: 0 0% 100%;
     --secondary: 0 0% 96%; /* distinto de card/fondo (99%) para que botones y chips secundarios se vean */
     --secondary-foreground: 0 0% 9%;
@@ -31,23 +31,25 @@
     --destructive-foreground: 0 100% 99%;
     --border: 0 0% 87%;
     --input: 0 0% 96%;
-    --ring: 152 62% 32%;
-    --success: 160 90% 26%; /* P3.6: verde más oscuro para contraste WCAG AA (4.98:1) sobre fondo claro */
+    --ring: 130 30% 32%;
+    --success: 130 72% 26%; /* verde de marca (hue 130) oscuro para contraste WCAG AA sobre fondo claro */
     --warning: 32 95% 34%; /* ámbar oscuro: 38 92% 50% daba ~2:1 como texto sobre blanco */
-    /* Verde de gráficas (ingresos/entradas). Alineado al primario legible. */
-    --chart-1: 152 62% 37%;
+    /* Verde de gráficas (ingresos/entradas). Alineado al primario (hue 130). */
+    --chart-1: 130 60% 34%;
     --chart-2: 217 91% 60%;
     --chart-3: 258 90% 66%;
     --chart-4: 38 92% 50%;
     --chart-5: var(--destructive);
-    --sidebar: 0 0% 99%;
-    --sidebar-foreground: 0 0% 44%;
-    --sidebar-primary: 152 62% 32%;
+    /* Sidebar claro: #5D8366 al 17 % sobre el fondo (≈ #E2E8E3). Lo aplica .sidebar-surface. */
+    --sidebar: 130 12% 90%;
+    --sidebar-foreground: 130 12% 24%;
+    --sidebar-muted: 129.8 30.82% 17.96%; /* texto del menú: más oscuro para pantallas flojas */
+    --sidebar-primary: 130 30% 32%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 0 0% 93%;
-    --sidebar-accent-foreground: 0 0% 13%;
-    --sidebar-border: 0 0% 87%;
-    --sidebar-ring: 152 62% 32%;
+    --sidebar-accent: 130 14% 83%;
+    --sidebar-accent-foreground: 130 12% 16%;
+    --sidebar-border: 130 12% 80%;
+    --sidebar-ring: 130 30% 32%;
     --font-sans: Outfit, sans-serif;
     --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
     --font-mono: monospace;
@@ -77,7 +79,7 @@
     --card-foreground: 214 32% 91%;
     --popover: 0 0% 14%;
     --popover-foreground: 0 0% 66%;
-    --primary: 155 100% 19%;
+    --primary: 130 30% 34%; /* verde de marca (hue 130), apenas más claro que en tema claro para el fondo oscuro */
     --primary-foreground: 153 19% 89%;
     --secondary: 0 0% 14%;
     --secondary-foreground: 0 0% 98%;
@@ -89,22 +91,22 @@
     --destructive-foreground: 12 12% 92%;
     --border: 0 0% 16%;
     --input: 0 0% 14%;
-    --ring: 142 69% 58%;
-    --success: 142 69% 58%;
+    --ring: 130 50% 55%;
+    --success: 130 50% 58%;
     --warning: 43 96% 56%;
-    --chart-1: 142 69% 58%;
+    --chart-1: 130 55% 55%;
     --chart-2: 213 94% 68%;
     --chart-3: 255 92% 76%;
     --chart-4: 43 96% 56%;
     --chart-5: var(--destructive);
     --sidebar: 0 0% 7%;
     --sidebar-foreground: 0 0% 54%;
-    --sidebar-primary: 155 100% 19%;
+    --sidebar-primary: 130 30% 34%;
     --sidebar-primary-foreground: 153 19% 89%;
     --sidebar-accent: 0 0% 19%;
     --sidebar-accent-foreground: 0 0% 98%;
     --sidebar-border: 0 0% 16%;
-    --sidebar-ring: 142 69% 58%;
+    --sidebar-ring: 130 50% 55%;
     --font-sans: Outfit, sans-serif;
     --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
     --font-mono: monospace;
@@ -124,6 +126,25 @@
     --shadow-xl: 0px 1px 3px 0px hsl(0 0% 0% / 0.17), 0px 8px 10px -1px hsl(0 0% 0% / 0.17);
     --shadow-2xl: 0px 1px 3px 0px hsl(0 0% 0% / 0.43);
   }
+}
+
+/* Sidebar de escritorio en tema claro: reasigna los tokens que usan sus hijos
+   (fondo, texto, hover, bordes) para que el tinte verde llegue a todo el panel.
+   En oscuro no hace nada (sigue como tarjeta). */
+html:not(.dark) .sidebar-surface {
+  --card: var(--sidebar);
+  --foreground: var(--sidebar-foreground);
+  --card-foreground: var(--sidebar-foreground);
+  --muted-foreground: var(--sidebar-muted);
+  --accent: var(--sidebar-accent);
+  --accent-foreground: var(--sidebar-accent-foreground);
+  --muted: var(--sidebar-accent);
+  --secondary: var(--sidebar-accent);
+  --border: var(--sidebar-border);
+}
+/* Peso 500 en TODO el texto del menú (los títulos de grupo traen su propio font-normal). */
+html:not(.dark) .sidebar-surface :is(.text-muted-foreground, .font-normal) {
+  font-weight: 500;
 }
 
 @layer base {
@@ -328,12 +349,18 @@ html.font-accessible {
   --success: 150 72% 64%;
   --destructive: 8 94% 74%;
   --warning: 45 96% 68%;
-  background-color: hsl(158 62% 12%);
+  /* Mismo verde en claro y oscuro: la portada es marca, no depende del tema. */
+  background-color: hsl(158 60% 10%);
   color: hsl(150 24% 97%);
 }
 
-.dark .gestia-auth-canvas {
-  background-color: hsl(158 58% 9%);
+/* Autocompletado del navegador: conserva el fondo propio del campo (en claro salía azul). */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus {
+  -webkit-text-fill-color: hsl(var(--foreground));
+  caret-color: hsl(var(--foreground));
+  transition: background-color 600000s 0s;
 }
 
 .gestia-auth-canvas__title {
@@ -402,14 +429,8 @@ html.font-accessible {
   }
 }
 
-/* Ventanas bajas: quitar paneles antes que apretar el formulario. */
-@media (max-height: 860px) {
-  .gestia-auth-canvas__row3 { display: none; }
-}
-
+/* Ventanas bajas: el lienzo se encoge entero (AuthShowcase); aquí solo se aprieta el formulario. */
 @media (max-height: 700px) {
-  .gestia-auth-canvas__bento { display: none; }
-
   .gestia-auth-shell__body {
     gap: 1.1rem;
   }
@@ -701,4 +722,15 @@ html.font-accessible {
 .deep-link-flash { animation: deep-link-flash 2.2s ease-out 1; border-radius: var(--radius, 0.5rem); }
 @media (prefers-reduced-motion: reduce) {
   .deep-link-flash { animation: none; box-shadow: 0 0 0 3px hsl(var(--primary) / 0.55); }
+}
+
+/* Mostrador: confirmación breve al añadir un producto a la tarjeta. */
+@keyframes pos-tile-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.035); box-shadow: 0 0 0 2px hsl(var(--primary) / 0.5); }
+  100% { transform: scale(1); box-shadow: 0 0 0 0 hsl(var(--primary) / 0); }
+}
+.pos-tile-pop { animation: pos-tile-pop 0.32s ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .pos-tile-pop { animation: none; }
 }

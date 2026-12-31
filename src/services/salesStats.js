@@ -25,14 +25,18 @@ export async function listStoreOrdersForStats({ businessId, period, days, isOwne
     const orders = Array.isArray(data) ? data : []
     return { orders, truncated: orders.length >= STATS_ROW_LIMIT }
   }
-  const { data, error } = await supabase
+  const read = (itemColumns) => supabase
     .from('catalog_orders')
-    .select('id, status, created_at, updated_at, delivery_method, delivery_zone_label, catalog_order_items(product_name, quantity, unit_price, currency)')
+    .select(`id, status, created_at, updated_at, delivery_method, delivery_zone_label, catalog_order_items(${itemColumns})`)
     .eq('business_id', businessId)
     .eq('source', 'tienda')
     .gte('created_at', from)
     .order('created_at', { ascending: false })
     .limit(STATS_ROW_LIMIT)
+  const itemColumns = 'product_name, quantity, unit_price, currency'
+  let { data, error } = await read(`${itemColumns}, discount`)
+  // Sin la migración de ofertas y cupones no existe `discount`: se lee como antes.
+  if (error?.code === '42703') ({ data, error } = await read(itemColumns))
   if (error) throw error
   const orders = (data || []).map(({ catalog_order_items: items, ...o }) => ({ ...o, items: items || [] }))
   return { orders, truncated: orders.length >= STATS_ROW_LIMIT }

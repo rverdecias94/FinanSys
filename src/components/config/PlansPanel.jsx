@@ -104,6 +104,11 @@ export function PlansPanel() {
     const docUltra = n(ultra, 'ai_doc_pages', 100)
     const calcUltra = n(ultra, 'ai_calc_queries', 50)
 
+    // Infinity = sin tope; el resto, con su número (los límites mandan desde PLAN_LIMITS).
+    const upTo = (value, noun, unlimited) => (
+      Number.isFinite(value) ? `Hasta ${value.toLocaleString('es-ES')} ${noun}` : unlimited
+    )
+
     // Solo lo que cada plan SÍ incluye, en lenguaje claro (sin tooltips ni “Sin X”).
     return [
       {
@@ -142,21 +147,23 @@ export function PlansPanel() {
       {
         id: 'ultra',
         title: 'Plan Élite',
-        subtitle: 'Capacidad amplia y asistente completo',
+        subtitle: 'Para vender más y dirigir tu negocio sin estar presente',
         icon: <Sparkles className="h-5 w-5" />,
+        // No repite lo que ya trae Negocio: primero lo exclusivo, después las ampliaciones.
+        intro: 'Todo lo de Negocio, y además…',
         highlights: [
-          { text: 'Todas las monedas que necesites' },
-          { text: 'Movimientos de caja sin límite mensual' },
-          { text: 'Productos de Almacén sin límite' },
-          { text: 'Áreas de Inventario sin límite' },
+          { text: 'Sitio Web: tu tienda en internet, abierta a toda hora y con pedidos online' },
+          { text: 'Precios de reposición de muchos productos a la vez, y pruebas de «¿y si el dólar sube?»' },
+        ],
+        moreTitle: 'Y con más capacidad',
+        more: [
+          { text: upTo(ultra.monthly_transactions, 'movimientos de caja al mes', 'Movimientos de caja sin límite mensual') },
+          { text: upTo(ultra.products, 'productos en Almacén', 'Productos de Almacén sin límite') },
+          { text: upTo(ultra.areas, 'áreas de Inventario', 'Áreas de Inventario sin límite') },
           { text: `Hasta ${partnersUltra} usuarios con acceso` },
           { text: `${docUltra} fotos de facturas digitalizadas al mes` },
           { text: `${calcUltra} consultas al asistente del negocio al mes` },
-          { text: 'Aplicar precios de reposición en lote y escenarios de tasa' },
           { text: 'Proyección de caja a 30, 60 y 90 días' },
-          { text: 'Reportes avanzados e historial de cambios' },
-          { text: 'Sitio Web: tienda pública con pedidos online' },
-          { text: 'Mostrador: punto de venta, también sin conexión' },
         ],
       },
     ]
@@ -332,11 +339,24 @@ export function PlansPanel() {
                 </div>
               </CardHeader>
               <CardContent className="flex flex-1 flex-col gap-4 pt-0">
-                <ul className="space-y-2 flex-1">
-                  {plan.highlights.map((h) => (
-                    <FeatureRow key={h.text} text={h.text} />
-                  ))}
-                </ul>
+                <div className="flex-1 space-y-3">
+                  {plan.intro && <p className="text-sm font-semibold text-foreground">{plan.intro}</p>}
+                  <ul className={`space-y-2 ${plan.more ? 'font-medium' : ''}`}>
+                    {plan.highlights.map((h) => (
+                      <FeatureRow key={h.text} text={h.text} />
+                    ))}
+                  </ul>
+                  {plan.more && (
+                    <>
+                      <p className="border-t pt-3 text-sm font-semibold text-foreground">{plan.moreTitle}</p>
+                      <ul className="space-y-2">
+                        {plan.more.map((h) => (
+                          <FeatureRow key={h.text} text={h.text} />
+                        ))}
+                      </ul>
+                    </>
+                  )}
+                </div>
 
                 <div className="mt-auto space-y-3">
                   <div className="min-h-[3.25rem]">

@@ -3,6 +3,7 @@
  * Saldo abierto = amount - paid_amount (paid_amount es caché; no se suma como caja).
  */
 import { isPendingOpen, openBalance, toNum } from './cashRules'
+import { translateTxStatus, formatReportDate } from '@/reporting/reportFormat'
 
 /**
  * @param {Array} transactions — preferiblemente ya filtradas a pending/partial
@@ -43,11 +44,11 @@ export function openAccountsToExportRows(rows) {
     Contacto: r.contactName,
     Categoría: r.category,
     Descripción: r.description,
-    Fecha: r.date ? new Date(r.date).toLocaleDateString() : '',
-    Vencimiento: r.dueDate ? new Date(r.dueDate).toLocaleDateString() : '',
-    Estado: r.status,
+    Fecha: formatReportDate(r.date),
+    Vencimiento: formatReportDate(r.dueDate),
+    Estado: translateTxStatus(r.status),
     Importe: r.amount,
-    CobradoPagado: r.paidAmount,
+    'Cobrado/Pagado': r.paidAmount,
     'Saldo abierto': r.openBalance,
   }))
 }

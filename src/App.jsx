@@ -40,6 +40,7 @@ const NegocioPage = lazyRetry(() => import('@/pages/cuenta/NegocioPage'))
 const MonedasPage = lazyRetry(() => import('@/pages/cuenta/MonedasPage'))
 const AparienciaPage = lazyRetry(() => import('@/pages/cuenta/AparienciaPage'))
 const NotificacionesPage = lazyRetry(() => import('@/pages/NotificacionesPage'))
+const DispositivosPage = lazyRetry(() => import('@/pages/cuenta/DispositivosPage'))
 const EquipoPage = lazyRetry(() => import('@/pages/cuenta/EquipoPage'))
 const RolePage = lazyRetry(() => import('@/pages/cuenta/RolePage'))
 const PersonalPage = lazyRetry(() => import('@/pages/cuenta/PersonalPage'))
@@ -53,6 +54,7 @@ const Tienda = lazyRetry(() => import('@/pages/Tienda'))
 const TiendaPedido = lazyRetry(() => import('@/pages/TiendaPedido'))
 const TiendaMisPedidos = lazyRetry(() => import('@/pages/TiendaPedido').then((m) => ({ default: m.TiendaMisPedidos })))
 const MiTiendaPage = lazyRetry(() => import('@/pages/MiTiendaPage'))
+const ClientesPage = lazyRetry(() => import('@/pages/ClientesPage'))
 const MostradorPage = lazyRetry(() => import('@/pages/MostradorPage'))
 const MostradorAjustesPage = lazyRetry(() => import('@/pages/MiTiendaPage').then((m) => ({ default: m.MostradorAjustesPage })))
 const MostradorVentasPage = lazyRetry(() => import('@/pages/MostradorVentasPage'))
@@ -142,6 +144,7 @@ export default function App() {
                     <Route path="/cuenta/apariencia" element={<ProtectedRoute requiredPermission="config.view" />}>
                       <Route index element={<AparienciaPage />} />
                     </Route>
+                    <Route path="/cuenta/dispositivos" element={<DispositivosPage />} />
                     <Route path="/notificaciones" element={<NotificacionesPage />} />
                     <Route path="/cuenta/notificaciones" element={<Navigate to="/notificaciones?tab=preferencias" replace />} />
                     <Route path="/cuenta/equipo" element={<ProtectedRoute requiredPermission="team.manage" />}>
@@ -158,6 +161,8 @@ export default function App() {
                     <Route path="/cuenta" element={<Navigate to="/cuenta/negocio" replace />} />
 
                     <Route path="/sitio-web" element={<MiTiendaPage />} />
+                    {/* Clientes: la página gatea a titular Élite; la base también lo exige. */}
+                    <Route path="/clientes" element={<ClientesPage />} />
                     <Route path="/mi-tienda" element={<LegacySitioWebRedirect />} />
                     <Route path="/mostrador" element={<ProtectedRoute requiredPermission="pos.use" />}>
                       <Route index element={<MostradorPage />} />

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PropTypes from 'prop-types'
 import {
   ArrowDownRight,
@@ -88,13 +88,46 @@ Panel.propTypes = {
   children: PropTypes.node,
 }
 
+/**
+ * Reduce el contenido para que QUEPA en la altura disponible (mínimo 55 %).
+ * Así la portada se ve igual con cualquier ventana, tema o escala de pantalla:
+ * en vez de ocultar paneles, se encogen todos juntos.
+ */
+function useFitScale() {
+  const canvasRef = useRef(null)
+  const contentRef = useRef(null)
+  const [scale, setScale] = useState(1)
+
+  useEffect(() => {
+    const canvas = canvasRef.current
+    const content = contentRef.current
+    if (!canvas || !content || typeof ResizeObserver === 'undefined') return undefined
+    const fit = () => {
+      const cs = getComputedStyle(canvas)
+      const avail = canvas.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
+      const natural = content.offsetHeight // el transform no altera offsetHeight
+      if (!avail || !natural) return
+      setScale(Math.max(0.55, Math.min(1, avail / natural)))
+    }
+    fit()
+    const ro = new ResizeObserver(fit)
+    ro.observe(canvas)
+    ro.observe(content)
+    return () => ro.disconnect()
+  }, [])
+
+  return { canvasRef, contentRef, scale }
+}
+
 export function AuthShowcase() {
+  const { canvasRef, contentRef, scale } = useFitScale()
   const balance = useCountUp(BALANCE)
   const income = useCountUp(INCOME)
   const expense = useCountUp(EXPENSE)
 
   return (
     <aside
+      ref={canvasRef}
       aria-hidden="true"
       className="gestia-auth-canvas relative hidden min-h-0 min-w-0 flex-1 flex-col items-center justify-center overflow-hidden px-8 py-10 lg:flex xl:px-12"
     >
@@ -113,7 +146,11 @@ export function AuthShowcase() {
         />
       </svg>
 
-      <div className="relative w-full min-w-0 max-w-[44rem]">
+      <div
+        ref={contentRef}
+        className="relative w-full min-w-0 max-w-[44rem]"
+        style={{ transform: `scale(${scale})`, transformOrigin: 'center' }}
+      >
         <header className="text-center">
           <h2 className="gestia-auth-canvas__title mx-auto max-w-[24ch] text-balance font-semibold leading-[1.12] tracking-tight">
             Control total de tu flujo de caja, inventario y finanzas en tiempo real

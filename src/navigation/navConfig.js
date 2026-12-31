@@ -1,6 +1,6 @@
 import {
   ChartArea, Wallet, Users, HandCoins, Warehouse, Layers, FileText,
-  Sparkles, ShieldAlert, ShieldCheck, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3,
+  Sparkles, ShieldAlert, ShieldCheck, Crown, Building2, Coins, Palette, Briefcase, Store, Bell, ShoppingCart, BarChart3, UserRoundCheck, MonitorSmartphone,
 } from 'lucide-react'
 import { NOTIFICATION_PERMISSIONS } from '@/utils/notificationTypes'
 
@@ -55,6 +55,8 @@ export const NAV_GROUPS = [
       // tiene web: su catálogo y sus cajas se configuran DENTRO del Mostrador (/mostrador/ajustes).
       { to: '/sitio-web', label: 'Sitio Web', icon: Store, ownerOnly: true, hiddenForNegocio: true, hint: 'Tienda online con pedidos por WhatsApp' },
       { to: '/mostrador', label: 'Mostrador', icon: ShoppingCart, permission: 'pos.use', hint: 'Cobra ventas en persona' },
+      // Solo titular Élite: reúne datos personales de compradores (Privacidad 3.8).
+      { to: '/clientes', label: 'Clientes', icon: UserRoundCheck, ownerOnly: true, eliteOnly: true, hint: 'Quién compra más y quién dejó de venir' },
       // Titular o quien administra (team.manage); la pestaña del Mostrador exige además finanzas.view.
       { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Cómo se vende: Sitio Web y Mostrador' },
     ],
@@ -84,6 +86,8 @@ export const NAV_GROUPS = [
         opensPanel: true,
         hint: 'Historial de avisos y qué avisos recibir',
       },
+      // Sin permiso: cualquier usuario gestiona las sesiones de su propia cuenta.
+      { to: '/cuenta/dispositivos', label: 'Dispositivos', icon: MonitorSmartphone, hint: 'Dónde está abierta tu cuenta' },
     ],
   },
 ]
@@ -118,8 +122,10 @@ export function isNavItemVisible(item, {
   hasPermission = () => false,
   permissionsLoading = false,
   isNegocio = false,
+  isElite = false,
 } = {}) {
   if (!item) return false
+  if (item.eliteOnly && !isElite) return false
   if (permissionsLoading) return true
   if (item.ownerOnly && !isOwner) return false
   // El plan Negocio no ve la web pública: configura catálogo y cajas dentro del Mostrador.

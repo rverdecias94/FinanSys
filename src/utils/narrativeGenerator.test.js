@@ -1,13 +1,15 @@
 import { describe, it, expect } from 'vitest'
 import { generateFinanceReport, generateInventoryReport, generateGlobalReport } from './narrativeGenerator'
 
-// P2.5 — Un código de moneda no-ISO hacía que Intl.NumberFormat lanzara RangeError
-// y rompía el reporte Word y la previsualización. `fmt` ahora hace try/catch y cae
-// a un formato decimal + código de moneda.
-describe('narrativeGenerator — P2.5 moneda no-ISO', () => {
+// Los importes de los informes usan el formateador determinista compartido
+// (reportFormat.formatReportMoney): el código de moneda va SIEMPRE al final, con punto
+// de miles y coma decimal («2.000,00 CUP») — CLAUDE.md §8. Antes se usaba Intl con
+// style:'currency' en locale es-PE, que ponía el código delante y separadores anglos
+// («CUP 2,000.00») y necesitaba un try/catch para códigos no-ISO.
+describe('narrativeGenerator — formato de moneda determinista', () => {
   const dateFilter = { label: 'Periodo de prueba' }
 
-  it('no lanza RangeError con un código de moneda inválido y usa el fallback decimal', () => {
+  it('pone el código al final con punto-miles y coma-decimal (código no-ISO, sin crash)', () => {
     const txs = [
       { type: 'income', amount: 1500, currency: 'BITCOIN', category: 'Ventas', date: '2026-06-01' },
       { type: 'expense', amount: 500.5, currency: 'BITCOIN', category: 'Nómina', date: '2026-06-02' }
@@ -19,19 +21,41 @@ describe('narrativeGenerator — P2.5 moneda no-ISO', () => {
 
     const table = report.sections.find(s => s.type === 'table' && /Resumen de [Ii]ngresos y [Gg]astos/.test(s.title))
     expect(table).toBeTruthy()
-    // Fila "Entradas registradas": número formateado + código (fallback), no NaN ni crash.
+    // Fila "Entradas registradas": «1500,00 BITCOIN», código al final, coma decimal, sin NaN.
     expect(table.rows[0][0]).toMatch(/Entradas registradas/i)
-    expect(table.rows[0][1]).toMatch(/\d.*BITCOIN/)
+    expect(table.rows[0][1]).toBe('1500,00 BITCOIN')
     expect(table.rows[0][1]).not.toMatch(/NaN/)
   })
 
-  it('formatea con símbolo cuando el código ISO es válido (USD)', () => {
-    const txs = [{ type: 'income', amount: 1000, currency: 'USD', category: 'Ventas', date: '2026-06-01' }]
+  it('formatea «2.000.000,00 CUP» (punto-miles, coma-decimal, código al final) con ISO', () => {
+    const txs = [{ type: 'income', amount: 2000000, currency: 'CUP', category: 'Ventas', date: '2026-06-01' }]
     const report = generateFinanceReport(txs, dateFilter)
     const table = report.sections.find(s => s.type === 'table' && /Resumen de [Ii]ngresos y [Gg]astos/.test(s.title))
     expect(table).toBeTruthy()
     expect(table.rows[0][0]).toMatch(/Entradas registradas/i)
-    expect(table.rows[0][1]).not.toMatch(/NaN/)
+    expect(table.rows[0][1]).toBe('2.000.000,00 CUP')
+  })
+})
+
+// Los estados de cobro/pago de la ficha (transactions.status) están en inglés en la BD
+// (pending/partial/paid). En un documento entregable deben salir en español (CLAUDE.md §8).
+describe('narrativeGenerator — estados de cobro/pago en español', () => {
+  it('traduce pending/partial/paid en la tabla de estados', () => {
+    const txs = [
+      { type: 'income', amount: 100, currency: 'CUP', category: 'Ventas', status: 'paid', date: '2026-06-01' },
+      { type: 'income', amount: 50, currency: 'CUP', category: 'Ventas', status: 'pending', date: '2026-06-02' },
+      { type: 'expense', amount: 30, currency: 'CUP', category: 'Nómina', status: 'partial', date: '2026-06-03' },
+    ]
+    const report = generateFinanceReport(txs, { label: 'Junio 2026' })
+    const table = report.sections.find(s => s.type === 'table' && /Estados de cobro\/pago/.test(s.title))
+    expect(table).toBeTruthy()
+    const estados = table.rows.map(r => r[1])
+    expect(estados).toContain('Cobrado/Pagado')
+    expect(estados).toContain('Pendiente')
+    expect(estados).toContain('Parcial')
+    expect(estados).not.toContain('paid')
+    expect(estados).not.toContain('pending')
+    expect(estados).not.toContain('partial')
   })
 })
 
