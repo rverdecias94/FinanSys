@@ -72,7 +72,7 @@ function useCountUp(target, duration = 1300) {
 function Panel({ title, className = '', delay = 0, children }) {
   return (
     <div
-      className={`gestia-auth-panel gestia-auth-row rounded-xl border border-white/15 bg-[hsl(130_32%_22%)] p-4 shadow-[0_1px_2px_hsl(130_40%_8%/0.4)] ${className}`}
+      className={`gestia-auth-panel gestia-auth-row rounded-xl border border-white/15 bg-white/[0.07] p-4 backdrop-blur-sm ${className}`}
       style={{ animationDelay: `${delay}ms` }}
     >
       <p className="mb-3 text-[0.8125rem] font-semibold">{title}</p>
