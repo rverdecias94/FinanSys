@@ -4,6 +4,8 @@ import { useSession } from '@/hooks/useSession'
 import { useBusiness } from '@/context/BusinessContext'
 import { useCurrency } from '@/context/CurrencyContext'
 import { getBalanceConfig, updateBalanceConfig } from '@/services/finanzas'
+import { getSupabaseErrorMessage } from '@/services/notifications'
+import { uploadProblem } from '@/utils/imageCompress'
 import { getBusinessSettings, upsertBusinessSettings, uploadCompanyLogo } from '@/services/businessSettings'
 import { toast } from 'sonner'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -273,13 +275,9 @@ export function GeneralSettingsPanel() {
 
   const onLogoFile = async (file) => {
     if (!file || !session?.user?.id) return
-    const allowed = ['image/png', 'image/svg+xml']
-    if (!allowed.includes(file.type)) {
-      toast.error('Formato no permitido', { description: 'Solo PNG o SVG (máx. 2MB).' })
-      return
-    }
-    if (file.size > 2 * 1024 * 1024) {
-      toast.error('Archivo demasiado grande', { description: 'Máximo 2MB.' })
+    const problem = uploadProblem(file, 'logo')
+    if (problem) {
+      toast.error('No se puede usar ese archivo', { description: problem })
       return
     }
     setLogoUploading(true)
@@ -288,8 +286,8 @@ export function GeneralSettingsPanel() {
       setHasEdits(true)
       setCompany((prev) => ({ ...prev, logoUrl }))
       toast.success('Logo cargado')
-    } catch {
-      toast.error('No se pudo cargar el logo')
+    } catch (error) {
+      toast.error('No se pudo cargar el logo', { description: getSupabaseErrorMessage(error) })
     } finally {
       setLogoUploading(false)
     }

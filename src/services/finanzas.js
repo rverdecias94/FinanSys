@@ -4,6 +4,8 @@ import { withCrud } from '@/services/notifyWrap'
 import { logAction } from '@/services/auditLogger'
 import { getEffectiveUserId } from '@/services/team'
 import { getRateForDate } from '@/services/exchangeRates'
+import { payloadHasBinaryAttachments } from '@/offline/serializeMutation'
+import { prepareUpload } from '@/utils/imageCompress'
 // `exportUtils` (jspdf/xlsx) se importa dinámicamente dentro de exportTransactions
 // para no arrastrar las librerías pesadas de exportación en la carga de Finanzas (P3.5).
 
@@ -17,29 +19,67 @@ export async function uploadAttachments(files, userId) {
   if (!userId || typeof userId !== 'string') {
     throw new Error('uploadAttachments: falta businessId/userId de carpeta')
   }
-  const urls = [];
+  // Comprimir/validar TODO antes de subir nada: un archivo inválido no deja otros huérfanos.
+  const ready = []
   for (const file of files) {
-    if (typeof file === 'string') {
-      urls.push(file); // Already a URL
-      continue;
+    ready.push(typeof file === 'string' ? file : await prepareUpload(file, 'receipt'))
+  }
+
+  const urls = []
+  const uploaded = []
+  for (const item of ready) {
+    if (typeof item === 'string') {
+      urls.push(item) // ya es una URL
+      continue
     }
-    const fileExt = file.name.split('.').pop();
-    const fileName = `${userId}/${Date.now()}-${Math.random().toString(36).substring(2, 15)}.${fileExt}`;
+    const fileName = `${userId}/${Date.now()}-${Math.random().toString(36).substring(2, 15)}.${item.ext}`
     const { error } = await supabase.storage
       .from('transaction-images')
-      .upload(fileName, file);
+      .upload(fileName, item.blob, { contentType: item.type })
 
     if (error) {
+      if (uploaded.length > 0) {
+        await supabase.storage.from('transaction-images').remove(uploaded).catch(() => {})
+      }
       throw error
     }
+    uploaded.push(fileName)
 
     const { data: { publicUrl } } = supabase.storage
       .from('transaction-images')
-      .getPublicUrl(fileName);
-
-    urls.push(publicUrl);
+      .getPublicUrl(fileName)
+    urls.push(publicUrl)
   }
-  return urls;
+  return urls
+}
+
+/**
+ * Sube los archivos nuevos de un movimiento y devuelve el payload con sus URLs. Debe llamarse
+ * ANTES de encolar la mutación: el outbox solo guarda texto y descarta cualquier File/Blob.
+ */
+export async function uploadPendingAttachments(payload, businessFolder) {
+  if (!payloadHasBinaryAttachments(payload)) return payload
+  return { ...payload, attachments: await uploadAttachments(payload.attachments, businessFolder) }
+}
+
+/**
+ * Añade los comprobantes al ingreso de una venta de producto (`register_sale` no los conoce).
+ * Mejor esfuerzo: la venta ya está registrada, así que devuelve false en vez de lanzar.
+ */
+export async function setTransactionAttachments(transactionId, urls) {
+  if (transactionId == null || !urls?.length) return false
+  try {
+    const { data, error } = await supabase
+      .from('transactions').select('details').eq('id', Number(transactionId)).single()
+    if (error) return false
+    const { error: updateError } = await supabase
+      .from('transactions')
+      .update({ image_url: urls[0], details: { ...(data?.details || {}), attachments: urls } })
+      .eq('id', Number(transactionId))
+    return !updateError
+  } catch {
+    return false
+  }
 }
 
 /**

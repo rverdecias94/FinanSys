@@ -1,6 +1,7 @@
-// Compresión de imágenes en el navegador (comprobantes de pago tomados con la cámara).
-// Una foto de móvil pesa 3–8 MB: se reduce a ≤1280 px por el lado largo y WebP/JPEG ~0.75
-// (normalmente <300 KB), respetando la orientación EXIF (createImageBitmap + imageOrientation).
+// Compresión de imágenes en el navegador para TODAS las subidas (ver `prepareUpload`).
+// Una foto de móvil pesa 3–8 MB: se reduce por el lado largo y se pasa a WebP/JPEG ~0.6
+// (normalmente ~100 KB), respetando la orientación EXIF (createImageBitmap + imageOrientation).
+// 1280 px a 0.6 mantiene legible la letra pequeña de una factura A4 fotografiada entera.
 
 export const PROOF_MAX_SIDE = 1280
 export const PROOF_MAX_BYTES = 1024 * 1024 // = límite del bucket `payment-proofs`
@@ -30,7 +31,7 @@ function canvasToBlob(canvas, type, quality) {
  * Comprime una imagen. Devuelve `{ blob, width, height, type, ext }`.
  * Lanza Error con mensaje en español si no es imagen o no se puede leer.
  */
-export async function compressImage(file, { maxSide = PROOF_MAX_SIDE, quality = 0.75, maxBytes = PROOF_MAX_BYTES } = {}) {
+export async function compressImage(file, { maxSide = PROOF_MAX_SIDE, quality = 0.6, maxBytes = PROOF_MAX_BYTES, png = false } = {}) {
   if (!file || !String(file.type || '').startsWith('image/')) {
     throw new Error('El archivo no es una imagen')
   }
@@ -48,25 +49,71 @@ export async function compressImage(file, { maxSide = PROOF_MAX_SIDE, quality = 
     canvas.width = width
     canvas.height = height
     const ctx = canvas.getContext('2d')
-    ctx.fillStyle = '#ffffff' // PNG con transparencia → fondo blanco al pasar a JPEG
-    ctx.fillRect(0, 0, width, height)
+    ctx.imageSmoothingQuality = 'high' // al reducir mucho, la letra pequeña sigue nítida
+    if (!png) {
+      ctx.fillStyle = '#ffffff' // PNG con transparencia → fondo blanco al pasar a JPEG
+      ctx.fillRect(0, 0, width, height)
+    }
     ctx.drawImage(bitmap, 0, 0, width, height)
 
     // WebP primero; Safari antiguo devuelve PNG → se cae a JPEG.
     let q = quality
-    let blob = await canvasToBlob(canvas, 'image/webp', q)
-    if (!blob || blob.type !== 'image/webp') blob = await canvasToBlob(canvas, 'image/jpeg', q)
+    let blob = await canvasToBlob(canvas, png ? 'image/png' : 'image/webp', q)
+    if (!png && blob?.type !== 'image/webp') blob = await canvasToBlob(canvas, 'image/jpeg', q)
 
     // Si aún pesa de más, baja calidad en pasos.
-    while (blob && blob.size > maxBytes && q > 0.4) {
+    while (!png && blob && blob.size > maxBytes && q > 0.4) {
       q -= 0.1
       blob = await canvasToBlob(canvas, blob.type, q)
     }
     if (!blob) throw new Error('No se pudo procesar la imagen')
+
+    // Una imagen que ya era pequeña puede pesar MÁS al recomprimirla: se queda la original.
+    const reusable = png ? ['image/png'] : ['image/jpeg', 'image/png', 'image/webp']
+    if (width === bitmap.width && height === bitmap.height && file.size <= blob.size && reusable.includes(file.type)) {
+      blob = file
+    }
     if (blob.size > maxBytes) throw new Error('La imagen sigue siendo demasiado grande. Prueba con otra captura.')
 
     return { blob, width, height, type: blob.type, ext: extensionForMime(blob.type) }
   } finally {
     bitmap.close?.()
   }
+}
+
+/** Tope de cualquier archivo que se sube (= límite de los buckets en Supabase Storage). */
+export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024
+
+// `raw`: tipos que no se pueden recomprimir en el navegador y viajan tal cual (con el tope).
+const UPLOAD_PRESETS = {
+  receipt: { maxSide: PROOF_MAX_SIDE, quality: 0.6, images: /^image\/(?!svg)/, raw: { 'application/pdf': 'pdf' }, formats: 'una foto o un PDF' },
+  product: { maxSide: 1000, quality: 0.7, images: /^image\/(jpeg|png|webp)$/, raw: {}, formats: 'una foto JPG, PNG o WebP' },
+  banner: { maxSide: 1600, quality: 0.7, images: /^image\/(jpeg|png|webp)$/, raw: {}, formats: 'una foto JPG, PNG o WebP' },
+  logo: { maxSide: 512, png: true, images: /^image\/png$/, raw: { 'image/svg+xml': 'svg' }, formats: 'PNG o SVG' },
+}
+
+/**
+ * Motivo (en español) por el que un archivo no se puede subir, o `null` si es válido.
+ * El peso solo se mira en lo que NO se comprime: una foto de 5 MB del móvil es válida,
+ * porque lo que se sube es su versión reducida.
+ */
+export function uploadProblem(file, presetName) {
+  const preset = UPLOAD_PRESETS[presetName]
+  const type = String(file?.type || '')
+  if (preset.images.test(type)) return null
+  if (!preset.raw[type]) return `Formato no permitido. Usa ${preset.formats}.`
+  if (file.size > MAX_UPLOAD_BYTES) return `«${file.name}» supera el máximo de 2 MB. Reduce su tamaño e inténtalo de nuevo.`
+  return null
+}
+
+/**
+ * Deja un archivo listo para subir: imágenes comprimidas, PDF/SVG tal cual, nunca más de 2 MB.
+ * Toda subida nueva a Storage debe pasar por aquí. Devuelve `{ blob, type, ext }`.
+ */
+export async function prepareUpload(file, presetName) {
+  const problem = uploadProblem(file, presetName)
+  if (problem) throw new Error(problem)
+  const { maxSide, quality, png, raw } = UPLOAD_PRESETS[presetName]
+  if (raw[file.type]) return { blob: file, type: file.type, ext: raw[file.type] }
+  return compressImage(file, { maxSide, quality, png, maxBytes: MAX_UPLOAD_BYTES })
 }

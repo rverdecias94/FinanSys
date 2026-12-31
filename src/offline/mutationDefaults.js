@@ -13,7 +13,7 @@
 //   ['recurring_transactions', 'create'|'update'|'delete'|'toggle']
 //   ['pos_sales', 'create']   (cobro del Mostrador; RPC register_counter_sale)
 
-import { createTransaction, updateTransaction, registerSale, registerPayment } from '@/services/finanzas'
+import { createTransaction, updateTransaction, registerSale, registerPayment, setTransactionAttachments } from '@/services/finanzas'
 import { setTransactionSection } from '@/services/sections'
 import { registerCounterSale } from '@/services/store'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
@@ -107,6 +107,10 @@ export function registerMutationDefaults(queryClient) {
         // F4: register_sale no conoce la sección; se etiqueta el ingreso recién creado (best-effort).
         if (clean.section_key && sale?.transaction_id != null && !sale?.idempotent) {
           await setTransactionSection(sale.transaction_id, clean.section_key)
+        }
+        // Tampoco conoce los comprobantes: se añaden al ingreso recién creado (best-effort).
+        if (clean.attachments.length > 0 && sale?.transaction_id != null && !sale?.idempotent) {
+          await setTransactionAttachments(sale.transaction_id, clean.attachments)
         }
         return sale
       }

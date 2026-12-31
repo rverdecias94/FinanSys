@@ -52,6 +52,7 @@ import { PeriodLockedBanner } from '@/components/common/PeriodLockedBanner'
 import { isDateInClosedPeriod } from '@/utils/periodLock'
 import { useFxGate } from '@/context/FxGateContext'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
+import { uploadProblem } from '@/utils/imageCompress'
 import { NO_SECTION, rememberSection, sectionOptions, suggestSection } from '@/utils/sections'
 
 const DEFAULT_CATEGORIES = {
@@ -319,15 +320,24 @@ export function TransactionModal({
     form.setValue('account_id', def?.id != null ? String(def.id) : '')
   }, [open, watchedValues.currency, accountsForCurrency, watchedValues.account_id, form, accounts])
 
+  // Lo que no se puede subir se avisa al elegirlo, no al guardar. Las fotos se comprimen luego.
+  const addFiles = (e) => {
+    const valid = Array.from(e.target.files || []).filter((file) => {
+      const problem = uploadProblem(file, 'receipt')
+      if (problem) notify.error(problem)
+      return !problem
+    })
+    if (valid.length > 0) setFiles((prev) => [...prev, ...valid])
+    e.target.value = '' // permite volver a elegir el mismo archivo
+  }
+
   const handleFileChange = (e) => {
     if (!online) {
       notify.info('Sin conexión no se pueden adjuntar archivos. Guarda el movimiento y añade el comprobante cuando vuelvas a estar en línea.')
       e.target.value = ''
       return
     }
-    if (e.target.files) {
-      setFiles(Array.from(e.target.files))
-    }
+    addFiles(e)
   }
 
   const removeExistingAttachment = (attachment) => {
@@ -1066,7 +1076,8 @@ export function TransactionModal({
                         title=""
                       />
                       <Upload className="h-8 w-8 mb-2" />
-                      <p className="text-sm">Click para seleccionar archivos</p>
+                      <p className="text-sm">Toca para elegir archivos</p>
+                      <p className="mt-1 text-center text-xs">Fotos (se comprimen solas) o PDF de hasta 2 MB</p>
                     </div>
                   ) : (
                     <div className="mt-2 rounded-md border bg-muted/10 p-4">
@@ -1130,11 +1141,7 @@ export function TransactionModal({
                             type="file"
                             multiple
                             className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-10"
-                            onChange={(e) => {
-                              if (e.target.files) {
-                                setFiles(prev => [...prev, ...Array.from(e.target.files)]);
-                              }
-                            }}
+                            onChange={addFiles}
                             accept="image/*,.pdf"
                             title=""
                           />

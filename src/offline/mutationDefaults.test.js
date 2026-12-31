@@ -23,6 +23,7 @@ vi.mock('@/services/finanzas', () => ({
   updateTransaction: vi.fn(async () => ({ id: 2 })),
   registerSale: vi.fn(async () => ({ transaction_id: 3 })),
   registerPayment: vi.fn(async () => ({ id: 4, paid_amount: 10 })),
+  setTransactionAttachments: vi.fn(async () => true),
 }))
 
 vi.mock('@/services/contacts', () => ({
@@ -118,6 +119,16 @@ describe('registerMutationDefaults', () => {
       10,
       'sale-1',
     )
+  })
+
+  it('una venta con comprobantes los añade al ingreso recién creado', async () => {
+    const { setTransactionAttachments } = await import('@/services/finanzas')
+    await queryClient.getMutationDefaults(TX_CREATE_KEY).mutationFn({
+      payload: { isSale: true, product_id: 9, qty: 1, unit_price: 10, client_uuid: 'sale-2', attachments: ['https://x/a.webp'] },
+      userId: 'u1',
+      businessId: 'b1',
+    })
+    expect(setTransactionAttachments).toHaveBeenCalledWith(3, ['https://x/a.webp'])
   })
 
   it('contact create y payment create usan defaults', async () => {

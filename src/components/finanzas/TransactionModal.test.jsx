@@ -234,3 +234,18 @@ describe('TransactionModal — sección (F4)', () => {
     expect(screen.getByText('Solo para tus reportes: no cambia saldos ni cajas.')).toBeInTheDocument()
   })
 })
+
+describe('TransactionModal — adjuntos', () => {
+  it('acepta una foto pesada (se comprime al subir) y rechaza un PDF de más de 2 MB', () => {
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x' }))
+    render(<TransactionModal {...baseProps} currencies={[{ code: 'USD', is_default: true }]} />)
+    fireEvent.click(screen.getByRole('button', { name: /Más opciones/ }))
+    const big = (name, type) => new File([new Uint8Array(3 * 1024 * 1024)], name, { type })
+    fireEvent.change(document.querySelector('input[type="file"]'), {
+      target: { files: [big('foto.jpg', 'image/jpeg'), big('factura.pdf', 'application/pdf')] },
+    })
+    expect(screen.getAllByAltText('Preview')).toHaveLength(1)
+    expect(screen.queryByText('factura.pdf')).not.toBeInTheDocument()
+    vi.unstubAllGlobals()
+  })
+})

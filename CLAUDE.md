@@ -249,6 +249,12 @@
 - **Mostrador:** `components/mostrador/CustomerPicker.jsx` busca por nombre o teléfono y crea «Nuevo cliente» (en línea y `finanzas.create`; también en Negocio). El Cajero sigue sin elegir cliente.
 - **Privacidad:** la 3.8 promete que solo el titular ve los datos del comprador web, por eso el Administrador no entra. La clave `customers` está en `NEVER_PERSIST`. Texto ampliado de la 3.8 propuesto en la spec, **sin aplicar**.
 
+## 5.26 Subida de archivos: compresión y tope de 2 MB (2026-12-31)
+- **Toda subida a Storage pasa por `prepareUpload(file, preset)`** (`src/utils/imageCompress.js`): `receipt` (Finanzas, 1280 px, WebP 0.6), `product` (1000 px), `banner` (1600 px), `logo` (512 px, PNG con transparencia; SVG tal cual). Comprobantes de pago: `compressImage` (1280 px, tope 1 MB). El tope de 2 MB se mide sobre **lo que se sube**: una foto de 5 MB no se rechaza, se reduce; un PDF/SVG de más de 2 MB sí se rechaza al elegirlo (`uploadProblem`). Si la original ya pesa menos que la comprimida, se sube la original.
+- Buckets con `file_size_limit` 2 MB y PDF en `transaction-images`: `20270125_upload_limits_2mb.sql` (**aplicada en prod el 2026-12-31**, `upload_limits_2mb`).
+- **Finanzas: los archivos se suben ANTES de encolar la mutación** (`uploadPendingAttachments` en `handleTransactionSubmit`); el outbox solo guarda texto y descarta `File/Blob` (por eso las fotos se perdían en silencio). En ventas de producto se añaden después con `setTransactionAttachments`.
+- Al cambiar la foto de un producto o el banner se borra la versión anterior con otra extensión.
+
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.
 - **~55 migraciones** en `supabase/migrations/`. ⚠️ Señales de alerta a auditar:
