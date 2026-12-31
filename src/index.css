@@ -349,8 +349,9 @@ html.font-accessible {
   --success: 150 72% 64%;
   --destructive: 8 94% 74%;
   --warning: 45 96% 68%;
-  /* Mismo verde en claro y oscuro: la portada es marca, no depende del tema. */
-  background-color: hsl(158 60% 10%);
+  /* Mismo verde en claro y oscuro: la portada es marca, no depende del tema.
+     Verde del botón «Iniciar sesión» (--primary, hue 130). */
+  background-color: hsl(130 30% 32%);
   color: hsl(150 24% 97%);
 }
 
