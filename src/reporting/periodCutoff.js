@@ -89,7 +89,7 @@ export function resolveEffectivePeriod(dateFilter = null, {
       ? `${requestedLabel} (acumulado al ${cutLabel})`
       : `Acumulado al ${cutLabel}`
     warnings.push(
-      `Período en curso: el rango solicitado termina después de hoy. Se usa acumulado hasta ${cutLabel} (${tz}); no es un ejercicio cerrado.`
+      `Período en curso: el rango solicitado termina después de hoy. Se usa acumulado hasta ${cutLabel} (${friendlyTimezoneLabel(tz)}); no es un ejercicio cerrado.`
     )
   } else if (fromMs != null && toMs != null && fromMs <= nowMs && toMs <= nowMs) {
     status = 'closed'

@@ -123,6 +123,9 @@ const Reportes = () => {
   const [filename, setFilename] = useState('')
   const [previewLoading, setPreviewLoading] = useState(false)
   const [issuing, setIssuing] = useState(false)
+  // Tipo de informe marcado en las tarjetas. Por defecto «global» (Resumen general);
+  // se actualiza al pulsar otra tarjeta para que la selección siga al clic.
+  const [selectedType, setSelectedType] = useState('global')
   /** E2: 'recorded' = transacciones del período; 'settled' = caja liquidada (abonos + contado). */
   const [cashBasis, setCashBasis] = useState('recorded')
   const [showAdvancedReports, setShowAdvancedReports] = useState(false)
@@ -395,6 +398,7 @@ const Reportes = () => {
 
   const handlePreview = async (type) => {
     if (!dateFilter) return
+    setSelectedType(type)
     setPreviewLoading(true)
     try {
       let doc = null
@@ -651,6 +655,7 @@ const Reportes = () => {
               title="Resumen general"
               description="Finanzas, almacén e inventario en un solo documento."
               disabled={reportsDisabled}
+              selected={selectedType === 'global'}
               onClick={() => handlePreview('global')}
             />
           </PermissionGuard>
@@ -660,6 +665,7 @@ const Reportes = () => {
               title="Ejecutivo"
               description="KPIs y excepciones del período, sin todo el detalle."
               disabled={reportsDisabled}
+              selected={selectedType === 'executive'}
               onClick={() => handlePreview('executive')}
             />
           </PermissionGuard>
@@ -669,6 +675,7 @@ const Reportes = () => {
               title="Financiero de gestión"
               description="Entradas y salidas registradas por moneda."
               disabled={reportsDisabled}
+              selected={selectedType === 'finanzas'}
               onClick={() => handlePreview('finanzas')}
             />
           </PermissionGuard>
@@ -678,6 +685,7 @@ const Reportes = () => {
               title="Existencias"
               description="Saldo por producto; valor total si los productos tienen costo."
               disabled={reportsDisabled}
+              selected={selectedType === 'almacen'}
               onClick={() => handlePreview('almacen')}
             />
           </PermissionGuard>
@@ -687,6 +695,7 @@ const Reportes = () => {
               title="Historial de movimientos"
               description="Libro de movimientos por producto hasta la fecha de corte."
               disabled={reportsDisabled}
+              selected={selectedType === 'kardex'}
               onClick={() => handlePreview('kardex')}
             />
           </PermissionGuard>
@@ -696,6 +705,7 @@ const Reportes = () => {
               title="Inventario por áreas"
               description="Conteos de equipos, suministros y listas (no mercancía de venta)."
               disabled={reportsDisabled}
+              selected={selectedType === 'inventario'}
               onClick={() => handlePreview('inventario')}
             />
           </PermissionGuard>
@@ -722,6 +732,7 @@ const Reportes = () => {
                   title="Conciliación venta–stock–cobro"
                   description="¿Se entregó, se registró y se cobró? + rotación valorizada."
                   disabled={reportsDisabled}
+                  selected={selectedType === 'reconcile'}
                   onClick={() => handlePreview('reconcile')}
                 />
               </PermissionGuard>
@@ -732,6 +743,7 @@ const Reportes = () => {
                     title="Auditoría"
                     description="Quién, qué, cuándo y antes/después hasta la fecha de corte."
                     disabled={reportsDisabled}
+                    selected={selectedType === 'audit'}
                     onClick={() => handlePreview('audit')}
                   />
                 </PermissionGuard>

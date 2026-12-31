@@ -42,7 +42,7 @@ export function buildWarehouseStockDocument({
   }
   if (rows.length > 1) {
     warnings.push(
-      'Las filas son por producto: no sumar columnas de cantidad entre productos (UDM pueden diferir; el catálogo no registra UDM).'
+      'Las filas son por producto: no sumar columnas de cantidad entre productos (sus unidades de medida pueden diferir; el catálogo no las registra).'
     )
   }
   warnings.push(

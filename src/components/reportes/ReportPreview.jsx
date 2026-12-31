@@ -41,7 +41,7 @@ export const ReportPreview = ({ report, company = null }) => {
   const hasLetterhead = Boolean(companyName || company?.logoUrl)
 
   return (
-    <div className="min-w-0 space-y-6 font-serif text-sm">
+    <div className="min-w-0 space-y-6 text-sm">
       {/* Membrete del negocio (datos generales de Configuración) */}
       {hasLetterhead && (
         <div className="flex flex-col items-center gap-2 border-b pb-4 text-center">
