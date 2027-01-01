@@ -29,7 +29,7 @@ const SESSIONS_LIMIT = 200
 // 100 es un tope de la interfaz para frenar erratas.
 const CAP_MAX = 100
 const CAPS = [
-  { key: 'cap_free', label: 'Free', min: 1, max: CAP_MAX },
+  { key: 'cap_free', label: 'Inicial', min: 1, max: CAP_MAX },
   { key: 'cap_premium', label: 'Negocio', min: 1, max: CAP_MAX },
   { key: 'cap_ultra', label: 'Élite', min: 1, max: CAP_MAX },
   { key: 'cap_member', label: 'Miembro de equipo', min: 1, max: CAP_MAX },

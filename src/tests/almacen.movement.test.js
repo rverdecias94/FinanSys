@@ -99,7 +99,7 @@ describe('registerMovement — comprobante rápido (A1)', () => {
   })
 
   it('exige userId', async () => {
-    await expect(registerMovement({ product_id: '5', qty: 1, type: 'in' })).rejects.toThrow('User ID is required')
+    await expect(registerMovement({ product_id: '5', qty: 1, type: 'in' })).rejects.toThrow('No se pudo identificar tu cuenta')
   })
 })
 

@@ -20,7 +20,7 @@ export function AlmacenDashboard({ stats, loading }) {
   const [showMore, setShowMore] = useState(false)
   if (loading) {
     return (
-      <div className="mb-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4" role="status" aria-label="Cargando dashboard">
+      <div className="mb-6 grid gap-4 md:grid-cols-2 lg:grid-cols-4" role="status" aria-label="Cargando resumen del almacén">
         <Skeleton className="h-28 w-full rounded-xl" />
         <Skeleton className="h-28 w-full rounded-xl" />
         <Skeleton className="col-span-2 h-[240px] w-full rounded-xl" />
@@ -59,7 +59,7 @@ export function AlmacenDashboard({ stats, loading }) {
 
       <Card>
         <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-          <CardTitle className="text-sm font-medium">Bajo Stock</CardTitle>
+          <CardTitle className="text-sm font-medium">Existencias bajas</CardTitle>
           <AlertTriangle className={`h-4 w-4 ${(stats.lowStockCount ?? 0) > 0 ? 'text-warning' : 'text-muted-foreground'}`} />
         </CardHeader>
         <CardContent>
@@ -175,7 +175,7 @@ export function AlmacenDashboard({ stats, loading }) {
 
       <Card className="col-span-2">
         <CardHeader>
-          <CardTitle className="text-sm font-medium">Top 10 Productos por Stock</CardTitle>
+          <CardTitle className="text-sm font-medium">Los 10 productos con más existencias</CardTitle>
         </CardHeader>
         <CardContent className="h-[300px]">
           <ResponsiveContainer width="100%" height="100%">
@@ -192,7 +192,7 @@ export function AlmacenDashboard({ stats, loading }) {
                   boxShadow: '0 8px 30px rgba(0,0,0,0.08)'
                 }} />
               <Legend />
-              <Bar dataKey="stock" fill="hsl(var(--chart-2))" name="Stock" radius={[0, 4, 4, 0]} barSize={20} {...chartAnim} />
+              <Bar dataKey="stock" fill="hsl(var(--chart-2))" name="Existencias" radius={[0, 4, 4, 0]} barSize={20} {...chartAnim} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>

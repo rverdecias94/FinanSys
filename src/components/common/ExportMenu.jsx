@@ -108,7 +108,7 @@ export function ExportMenu({
                     </span>
                     <span className="min-w-0 flex-1 font-medium">{text}</span>
                     {opt.locked ? (
-                      <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Premium" />
+                      <Lock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-label="Disponible en planes de pago" />
                     ) : null}
                   </button>
                 </li>

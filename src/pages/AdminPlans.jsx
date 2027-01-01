@@ -161,7 +161,7 @@ export default function AdminPlans() {
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-lg font-semibold">Admin: Planes</h1>
+          <h1 className="text-lg font-semibold">Administración: Planes</h1>
           <p className="text-sm text-muted-foreground">Gestiona solicitudes de plan, negocios y pagos.</p>
         </div>
         <Button variant="outline" onClick={invalidateAll}>
@@ -202,7 +202,7 @@ export default function AdminPlans() {
               <div className="grid items-end gap-3 md:grid-cols-6">
                 <div className="space-y-1.5 md:col-span-2">
                   <Label>Buscar</Label>
-                  <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Email, teléfono, referencia o negocio" />
+                  <Input value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} placeholder="Correo, teléfono, referencia o negocio" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Estado</Label>
@@ -262,7 +262,7 @@ export default function AdminPlans() {
               <div className="grid items-end gap-3 md:grid-cols-4">
                 <div className="space-y-1.5 md:col-span-2">
                   <Label>Buscar</Label>
-                  <Input value={bizSearch} onChange={(e) => setBizSearch(e.target.value)} placeholder="Email o ID de negocio" />
+                  <Input value={bizSearch} onChange={(e) => setBizSearch(e.target.value)} placeholder="Correo o ID de negocio" />
                 </div>
                 <div className="space-y-1.5">
                   <Label>Plan</Label>
@@ -322,7 +322,7 @@ export default function AdminPlans() {
                   <Input
                     value={teamSearch}
                     onChange={(e) => setTeamSearch(e.target.value)}
-                    placeholder="Email del miembro o del titular"
+                    placeholder="Correo del miembro o del titular"
                   />
                 </div>
                 <div className="space-y-1.5">

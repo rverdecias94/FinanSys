@@ -36,6 +36,17 @@ describe('RoleEditor · selección de permisos', () => {
     expect(order).toEqual(['Dashboard', 'Finanzas', 'Almacén', 'Notificaciones'])
   })
 
+  it('muestra en español los módulos que la base guarda en inglés', () => {
+    const labels = groupPermissionsByModule([
+      ...PERMISSIONS,
+      { id: 'pl', code: 'logs.view', module: 'Logs', description: 'Ver actividad' },
+    ]).map((m) => m.label)
+    expect(labels).toContain('Panel General')
+    expect(labels).toContain('Actividad')
+    expect(labels).not.toContain('Dashboard')
+    expect(labels).not.toContain('Logs')
+  })
+
   it('cada permiso es un checkbox nativo con su etiqueta', () => {
     setup()
     expect(screen.getAllByRole('checkbox')).toHaveLength(PERMISSIONS.length)

@@ -267,7 +267,7 @@ describe('TransactionModal — adjuntos', () => {
     })
     // El PDF de 3 MB se rechaza en el acto, sin esperar a guardar.
     expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/factura\.pdf.*2 MB/))
-    await waitFor(() => expect(screen.getAllByAltText('Preview')).toHaveLength(1))
+    await waitFor(() => expect(screen.getAllByAltText('Vista previa del comprobante')).toHaveLength(1))
     expect(screen.getByText('12,0 MB → 180 KB')).toBeInTheDocument()
     await waitFor(() => expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/«enorme\.jpg»: .*demasiado grande/)))
     expect(screen.queryByText(/Preparando/)).not.toBeInTheDocument()

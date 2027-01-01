@@ -58,7 +58,7 @@ export function MovementList({
                 {isEntry ? 'Entrada' : 'Salida'}
               </Badge>
               <Badge variant="outline">
-                Stock actual: {m.resulting_stock ?? m.products?.stock ?? '—'}
+                Existencias actuales: {m.resulting_stock ?? m.products?.stock ?? '—'}
               </Badge>
             </div>
           </div>

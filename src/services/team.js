@@ -95,7 +95,7 @@ export async function getRoles() {
  * Create a new custom role with assigned permissions
  */
 export async function createRole({ name, description, permissionIds, owner_id }) {
-  if (!owner_id) throw new Error('Owner ID is required for custom roles')
+  if (!owner_id) throw new Error('No se pudo identificar el negocio para crear el rol.')
   if (String(name || '').trim().toLowerCase() === 'visualizador') {
     throw new Error('El rol "Visualizador" no está permitido.')
   }

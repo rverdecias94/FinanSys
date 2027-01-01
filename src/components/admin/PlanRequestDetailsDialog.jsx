@@ -55,7 +55,7 @@ export function PlanRequestDetailsDialog({ open, onOpenChange, request }) {
             </div>
 
             <div className="grid gap-1">
-              <div className="text-xs text-muted-foreground">Email</div>
+              <div className="text-xs text-muted-foreground">Correo</div>
               <div className="flex items-center justify-between gap-2">
                 <div className="truncate">{r?.contact_email || '-'}</div>
                 <Button variant="outline" size="icon" aria-label="Copiar" title="Copiar" onClick={() => copyText(r?.contact_email)}>
@@ -127,7 +127,7 @@ export function PlanRequestDetailsDialog({ open, onOpenChange, request }) {
               <div className="text-muted-foreground">{reviewed}</div>
             </div>
             <div className="grid gap-1">
-              <div className="text-xs text-muted-foreground">Notas admin</div>
+              <div className="text-xs text-muted-foreground">Notas del administrador</div>
               <div className="whitespace-pre-wrap">{r?.admin_notes || '-'}</div>
             </div>
           </div>

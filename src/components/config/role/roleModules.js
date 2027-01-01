@@ -7,18 +7,23 @@ import {
  * Un módulo nuevo que no esté aquí se muestra al final con el icono genérico.
  */
 export const MODULE_META = [
-  { module: 'Dashboard', icon: LayoutDashboard },
+  { module: 'Dashboard', label: 'Panel General', icon: LayoutDashboard },
   { module: 'Finanzas', icon: Wallet },
   { module: 'Almacén', icon: Warehouse },
   { module: 'Inventario', icon: Layers },
   { module: 'Reportes', icon: FileText },
   { module: 'Configuración', icon: Settings },
-  { module: 'Logs', icon: ShieldAlert },
+  { module: 'Logs', label: 'Actividad', icon: ShieldAlert },
   { module: 'Mostrador', icon: ShoppingCart },
   { module: 'Notificaciones', icon: Bell },
 ]
 
 const FALLBACK_ICON = ShieldCheck
+
+/** Nombre visible del módulo (la BD guarda algunos en inglés: Dashboard, Logs). */
+export function moduleLabel(name) {
+  return MODULE_META.find((m) => m.module === name)?.label || name
+}
 
 export function moduleIcon(name) {
   return MODULE_META.find((m) => m.module === name)?.icon || FALLBACK_ICON
@@ -36,6 +41,7 @@ export function groupPermissionsByModule(permissions = []) {
   const extra = [...byModule.keys()].filter((m) => !known.includes(m)).sort((a, b) => a.localeCompare(b, 'es'))
   return [...known, ...extra].map((module) => ({
     module,
+    label: moduleLabel(module),
     icon: moduleIcon(module),
     perms: byModule.get(module),
   }))

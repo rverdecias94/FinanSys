@@ -1,8 +1,22 @@
 // Variables de mutación deben ser 100% serializables (JSON → IndexedDB) para
 // poder reanudar tras recargar. Nada de File/Blob/Date en el payload final.
 
-function toIso(value) {
-  if (value instanceof Date) return value.toISOString()
+/**
+ * Fecha del HECHO (`date`, `due_date`) → día de calendario LOCAL expresado a 00:00Z.
+ * Toda la app lee el día de un movimiento por su parte UTC (`parseCalendarDate`,
+ * filtros `calendarStartIso`/`calendarEndIso`, cierre de período `date::date`), y el
+ * Mostrador/Tienda ya guardan así. Antes el formulario mandaba la hora actual: un
+ * movimiento creado de noche (p. ej. 21:00 en UTC-4 = 01:00Z) salía al día siguiente
+ * y, al editarlo, quedaba guardado en ese día siguiente.
+ */
+function toCalendarDayIso(value) {
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null
+    const y = value.getFullYear()
+    const m = String(value.getMonth() + 1).padStart(2, '0')
+    const d = String(value.getDate()).padStart(2, '0')
+    return `${y}-${m}-${d}T00:00:00.000Z`
+  }
   return value ?? null
 }
 
@@ -26,8 +40,8 @@ export function serializeTransactionPayload(payload = {}) {
   const clean = stripBinaryAttachments(payload)
   return {
     ...clean,
-    date: toIso(clean.date),
-    due_date: toIso(clean.due_date),
+    date: toCalendarDayIso(clean.date),
+    due_date: toCalendarDayIso(clean.due_date),
     amount: clean.amount != null ? Number(clean.amount) : clean.amount,
     contact_id: clean.contact_id != null && clean.contact_id !== ''
       ? Number(clean.contact_id)

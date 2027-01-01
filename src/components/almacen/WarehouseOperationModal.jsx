@@ -197,7 +197,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                   <SelectItem key={p.id} value={String(p.id)}>
                     {mode === 'count'
                       ? `${p.name}${p.sku ? ` · ${p.sku}` : ''}`
-                      : `${p.name} (Stock: ${p.stock}${p.sku ? ` · ${p.sku}` : ''})`}
+                      : `${p.name} (Existencias: ${p.stock}${p.sku ? ` · ${p.sku}` : ''})`}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -223,7 +223,7 @@ export function WarehouseOperationModal({ open, onOpenChange, mode = 'issue', pr
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt>Stock actual</dt>
+                  <dt>Existencias actuales</dt>
                   <dd className="tabular-nums text-foreground">
                     {selected.stock} {Number(selected.stock) === 1 ? stockUnitShort(selected.stock_unit) : stockUnitPlural(selected.stock_unit)}
                   </dd>

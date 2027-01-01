@@ -71,7 +71,7 @@ describe('SessionSecurityPanel', () => {
 
   it('carga los ajustes, muestra la nota y «Guardar» empieza desactivado', async () => {
     renderPanel()
-    expect(await field('Free')).toHaveValue('1')
+    expect(await field('Inicial')).toHaveValue('1')
     expect(await field('Negocio')).toHaveValue('2')
     expect(await field('Élite')).toHaveValue('5')
     expect(await field('Miembro de equipo')).toHaveValue('1')
@@ -95,15 +95,15 @@ describe('SessionSecurityPanel', () => {
   it('volver al valor original desactiva «Guardar»', async () => {
     const user = userEvent.setup()
     renderPanel()
-    await type(user, await field('Free'), '3')
+    await type(user, await field('Inicial'), '3')
     expect(saveButton()).toBeEnabled()
-    await type(user, await field('Free'), '1')
+    await type(user, await field('Inicial'), '1')
     expect(saveButton()).toBeDisabled()
   })
 
   it.each([
-    ['Free', '0'],
-    ['Free', ''],
+    ['Inicial', '0'],
+    ['Inicial', ''],
     ['Negocio', '101'],
     ['Élite', '2.5'],
     ['Miembro de equipo', '-1'],
@@ -113,7 +113,7 @@ describe('SessionSecurityPanel', () => {
     const user = userEvent.setup()
     renderPanel()
     // Otro cambio válido: lo que bloquea es el valor fuera de rango.
-    await type(user, await field(name === 'Free' ? 'Negocio' : 'Free'), '3')
+    await type(user, await field(name === 'Inicial' ? 'Negocio' : 'Inicial'), '3')
     await type(user, await field(name), value)
     expect(await field(name)).toHaveAttribute('aria-invalid', 'true')
     expect(saveButton()).toBeDisabled()
@@ -133,10 +133,10 @@ describe('SessionSecurityPanel', () => {
     api.adminSetSecuritySettings.mockRejectedValue(new Error('boom'))
     const user = userEvent.setup()
     renderPanel()
-    await type(user, await field('Free'), '3')
+    await type(user, await field('Inicial'), '3')
     await user.click(saveButton())
     await waitFor(() => expect(onError).toHaveBeenCalledWith('No se pudieron guardar los ajustes'))
-    expect(await field('Free')).toHaveValue('3')
+    expect(await field('Inicial')).toHaveValue('3')
     expect(saveButton()).toBeEnabled()
   })
 

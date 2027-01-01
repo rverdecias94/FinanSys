@@ -43,7 +43,7 @@ describe('AlmacenDashboard', () => {
     render(<AlmacenDashboard stats={stats} loading={false} />)
 
     expect(screen.getByText('Total Productos')).toBeInTheDocument()
-    expect(screen.getByText('Bajo Stock')).toBeInTheDocument()
+    expect(screen.getByText('Existencias bajas')).toBeInTheDocument()
 
     // Ambas tarjetas de KPI deben mostrar "0"; nunca "NaN".
     const zeros = screen.getAllByText('0')

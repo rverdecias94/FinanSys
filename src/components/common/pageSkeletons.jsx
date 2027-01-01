@@ -390,10 +390,10 @@ function HerramientasShell() {
 
 function AdminShell() {
   return (
-    <div className="space-y-6" role="status" aria-label="Cargando admin">
+    <div className="space-y-6" role="status" aria-label="Cargando administración">
       <h1 className="flex items-center gap-2 text-lg font-semibold">
         <Shield className="h-5 w-5 text-primary" />
-        Admin: Planes
+        Administración: Planes
       </h1>
       <TabStrip tabs={['Solicitudes', 'Negocios']} />
       <Card>

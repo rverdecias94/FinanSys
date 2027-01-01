@@ -1,4 +1,5 @@
 import { supabase } from '@/config/supabase'
+import { localizeAuditLog } from '@/utils/auditFieldFormat'
 
 function normalizeSearchTerm(term) {
   const t = (term || '').trim()
@@ -60,7 +61,7 @@ export async function listAuditLogs({
   const { data, count, error } = await query.range(from, to)
   if (error) throw error
 
-  return { data: data || [], count: Number(count || 0) }
+  return { data: (data || []).map(localizeAuditLog), count: Number(count || 0) }
 }
 
 export async function listAllAuditLogs({
@@ -95,7 +96,7 @@ export async function listAllAuditLogs({
     if (page === 1) totalCount = Number(count || 0)
 
     const rows = data || []
-    all.push(...rows)
+    all.push(...rows.map(localizeAuditLog))
 
     if (rows.length < batchSize) {
       hasMore = false

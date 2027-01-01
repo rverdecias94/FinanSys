@@ -400,7 +400,7 @@ export async function listTransactions({
 // Cuentas por cobrar/pagar (Fase 1): transacciones con saldo pendiente.
 // direction 'receivable' = ingresos pendientes (te deben); 'payable' = gastos pendientes (debes).
 export async function listOpenAccounts({ direction = 'receivable', page = 1, pageSize = 5, userId, businessId } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userId, businessId)
   const type = direction === 'payable' ? 'expense' : 'income'
 
@@ -439,7 +439,7 @@ export async function listAllOpenAccounts({ direction = 'receivable', userId, bu
 // transacción (sin lost-update; rechaza sobrepago). El negocio se resuelve
 // server-side con get_current_business_id().
 export async function registerPayment(transactionId, abono, userId, businessId, options = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const add = Number(abono)
   if (!Number.isFinite(add) || add <= 0) throw new Error('El monto del pago debe ser mayor que cero.')
 
@@ -530,7 +530,7 @@ export async function getPeriodLock(userId, businessId) {
 }
 
 export async function setPeriodLock(through, userId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   let p = null
   if (through instanceof Date) {
     // Fecha de calendario LOCAL (no toISOString: en zonas UTC+ puede restar un día).

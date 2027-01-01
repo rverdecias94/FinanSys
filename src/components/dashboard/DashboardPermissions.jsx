@@ -32,7 +32,7 @@ export function DashboardPermissions({ userRole = 'Consultor' }) {
   // Definir los módulos y sus permisos
   const modules = [
     {
-      name: 'Dashboard',
+      name: 'Panel General',
       icon: '📊',
       permissions: {
         view: canView('dashboard'),

@@ -95,7 +95,7 @@ export function TeamManagement() {
     }
 
     if (!inviteEmail || !selectedRole) {
-      toast.error('Email y rol son obligatorios')
+      toast.error('El correo y el rol son obligatorios')
       return
     }
 

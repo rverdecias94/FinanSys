@@ -1120,10 +1120,10 @@ export function TransactionModal({
                           return (
                             <div key={`existing-${idx}`} className="relative group rounded-md border bg-background p-2 w-32 flex flex-col items-center shadow-sm">
                               {isImg ? (
-                                <img src={att} alt="Preview" className="h-24 w-full object-cover rounded-sm" />
+                                <img src={att} alt="Vista previa del comprobante" className="h-24 w-full object-cover rounded-sm" />
                               ) : (
                                 <div className="h-24 w-full flex items-center justify-center bg-muted rounded-sm">
-                                  <span className="text-xs font-medium uppercase break-all px-2 text-center text-muted-foreground">Doc</span>
+                                  <span className="text-xs font-medium uppercase break-all px-2 text-center text-muted-foreground">Archivo</span>
                                 </div>
                               )}
                               <Button
@@ -1146,7 +1146,7 @@ export function TransactionModal({
                           return (
                             <div key={`file-${idx}`} className="relative group rounded-md border bg-background p-2 w-32 flex flex-col items-center shadow-sm">
                               {isImg ? (
-                                <img src={previewUrl} alt="Preview" className="h-24 w-full object-cover rounded-sm" />
+                                <img src={previewUrl} alt="Vista previa del comprobante" className="h-24 w-full object-cover rounded-sm" />
                               ) : (
                                 <div className="h-24 w-full flex items-center justify-center bg-muted rounded-sm">
                                   <span className="text-xs font-medium uppercase break-all px-2 text-center text-muted-foreground line-clamp-2">{file.name}</span>
@@ -1284,7 +1284,7 @@ export function TransactionModal({
                           return isImg ? (
                             <img key={idx} src={a} alt="preview" className="h-16 w-16 object-cover rounded border bg-background" />
                           ) : (
-                            <div key={idx} className="h-16 px-3 flex items-center justify-center bg-muted rounded border text-xs text-muted-foreground">Doc</div>
+                            <div key={idx} className="h-16 px-3 flex items-center justify-center bg-muted rounded border text-xs text-muted-foreground">Archivo</div>
                           )
                         })}
                       </div>

@@ -179,7 +179,7 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
                 </p>
               </div>
 
-              {modules.map(({ module, icon: Icon, perms }) => {
+              {modules.map(({ module, label, icon: Icon, perms }) => {
                 const picked = perms.filter((p) => selected.includes(p.id)).length
                 const all = picked === perms.length
                 return (
@@ -202,7 +202,7 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
                       </span>
                       <div className="min-w-0 flex-1">
                         <h3 id={`role-mod-title-${module}`} className="truncate text-base font-semibold leading-tight">
-                          {module}
+                          {label}
                         </h3>
                         <p className="text-xs tabular-nums text-muted-foreground">
                           {picked} de {perms.length}
@@ -214,7 +214,7 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
                           variant="outline"
                           onClick={() => toggleModule(perms)}
                           disabled={saving}
-                          aria-label={`${all ? 'Desmarcar todo' : 'Marcar todo'} en ${module}`}
+                          aria-label={`${all ? 'Desmarcar todo' : 'Marcar todo'} en ${label}`}
                           className="h-10 shrink-0 px-3 text-xs"
                         >
                           {all ? 'Desmarcar todo' : 'Marcar todo'}
@@ -259,7 +259,7 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
             </div>
 
             <ul className="space-y-1">
-              {modules.map(({ module, perms }) => {
+              {modules.map(({ module, label, perms }) => {
                 const picked = perms.filter((p) => selected.includes(p.id)).length
                 return (
                   <li key={module}>
@@ -270,7 +270,7 @@ export function RoleEditor({ role = null, permissions, readOnly = false, saving 
                     >
                       <span className="flex items-center justify-between gap-2 text-sm">
                         <span className={cn('truncate', picked > 0 ? 'font-medium text-foreground' : 'text-muted-foreground')}>
-                          {module}
+                          {label}
                         </span>
                         <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
                           {picked}/{perms.length}

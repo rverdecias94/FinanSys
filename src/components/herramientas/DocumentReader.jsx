@@ -16,6 +16,7 @@ import { extractDocumentFromText, readPlainTextFile, ocrImageToText } from '@/se
 import { createTransaction } from '@/services/finanzas'
 import { createProduct } from '@/services/almacen'
 import { ExampleChips } from '@/components/herramientas/ExampleChips'
+import { todayLocalIso } from '@/utils/dailyFxReminder'
 
 const DOC_EXAMPLES = [
   {
@@ -63,7 +64,7 @@ const CATEGORIES = [
 function emptyRow() {
   return {
     id: crypto.randomUUID(),
-    date: new Date().toISOString().slice(0, 10),
+    date: todayLocalIso(),
     amount: '',
     currency: 'USD',
     type: 'expense',
@@ -83,7 +84,7 @@ function normalizeRow(raw, fallbackCurrency) {
   const amount = Number(raw?.amount)
   return {
     id: crypto.randomUUID(),
-    date: (raw?.date && String(raw.date).slice(0, 10)) || new Date().toISOString().slice(0, 10),
+    date: (raw?.date && String(raw.date).slice(0, 10)) || todayLocalIso(),
     amount: Number.isFinite(amount) ? String(amount) : '',
     currency: (raw?.currency || fallbackCurrency || 'USD').toUpperCase(),
     type,

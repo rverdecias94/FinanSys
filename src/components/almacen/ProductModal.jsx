@@ -436,7 +436,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
 
           {product && (
             <div className="grid gap-1.5 min-w-0 content-start">
-              <Label className="min-h-5">{`Stock (${countPlural})`}</Label>
+              <Label className="min-h-5">{`Existencias (${countPlural})`}</Label>
               <Input
                 type="number"
                 
@@ -591,7 +591,7 @@ export function ProductModal({ open, onOpenChange, product, onSuccess, categorie
               )}
               <div className="grid grid-cols-2 gap-3">
                 <div className="grid gap-1.5 min-w-0">
-                  <Label className="min-h-5">Stock máximo</Label>
+                  <Label className="min-h-5">Existencias máximas</Label>
                   <Input
                     type="number"
                     min="0"

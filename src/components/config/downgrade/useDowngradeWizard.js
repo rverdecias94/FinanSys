@@ -105,7 +105,7 @@ export function useDowngradeWizard({
       setKeepCurrencyId(defaultCurrency?.business_currency_id || null)
     } catch (err) {
       const msg = getSupabaseErrorMessage(err)
-      toast.error('No se pudo preparar el downgrade', { description: msg })
+      toast.error('No se pudo preparar el cambio a Plan Inicial', { description: msg })
     } finally {
       setLoading(false)
     }
@@ -177,7 +177,7 @@ export function useDowngradeWizard({
       onSuccess?.()
     } catch (err) {
       const msg = getSupabaseErrorMessage(err)
-      toast.error('No se pudo aplicar el downgrade', { description: msg })
+      toast.error('No se pudo aplicar el cambio a Plan Inicial', { description: msg })
     } finally {
       setApplying(false)
     }

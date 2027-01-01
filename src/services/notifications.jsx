@@ -168,7 +168,24 @@ export const getSupabaseErrorMessage = (error) => {
   // Errores de red o cliente
   if (error.message === 'Failed to fetch') return "Error de conexión. Verifica tu internet."
 
-  return error.message || "Error inesperado"
+  const message = error.message || ''
+  if (!message) return "Error inesperado"
+  // Un error del servidor o de una librería sin traducir (texto en inglés) no se
+  // muestra tal cual en producción: se cambia por un genérico en español.
+  if (!import.meta.env.DEV && looksEnglish(message)) {
+    return "Ocurrió un error al procesar la solicitud."
+  }
+  return message
+}
+
+const ENGLISH_HINT = /\b(the|is|are|was|not|required|invalid|denied|failed|cannot|could not|unable|must|already|does|found|permission|violates|unexpected|missing|error|exceeded|timeout|unauthorized|forbidden|null value|duplicate key|relation|column|function)\b/i
+const SPANISH_HINT = /[áéíóúñ¿¡]|\b(el|la|los|las|del|que|para|con|por|una|uno|tu|su|sin|está|hay|puedes|se)\b/i
+
+/** ¿El texto parece inglés? (ASCII, palabras típicas en inglés y ninguna señal de español). */
+export function looksEnglish(text) {
+  const t = String(text || '')
+  if (!t.trim()) return false
+  return ENGLISH_HINT.test(t) && !SPANISH_HINT.test(t)
 }
 
 /**

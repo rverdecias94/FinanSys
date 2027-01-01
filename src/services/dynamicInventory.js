@@ -5,7 +5,7 @@ import { getEffectiveUserId } from '@/services/team'
 import { fetchAllRows } from '@/services/fetchAllRows'
 
 export async function listAreas(userUuid, { page, pageSize } = {}) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid)
   let q = supabase
     .from('inventory_areas')
@@ -30,7 +30,7 @@ export async function listAreas(userUuid, { page, pageSize } = {}) {
 }
 
 export async function createArea({ name, icon, slug, prefix, domain_type, template_id, client_uuid }, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   // Slug vacío → null para que la BD genere uno único (evita 409 por '' repetido).
   const cleanSlug = String(slug || '').trim() || null
@@ -129,7 +129,7 @@ export async function countInventoryItem(itemId, countedQty, reason) {
 }
 
 export async function listItemMovements(itemId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_item_movements')
@@ -143,7 +143,7 @@ export async function listItemMovements(itemId, userUuid, businessId) {
 }
 
 export async function listAssetEvents(itemId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_asset_events')
@@ -183,7 +183,7 @@ export async function recordAssetEvent({
 }
 
 export async function updateArea(id, { name, icon, slug, prefix }, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
 
   // Update area basic info
@@ -226,7 +226,7 @@ export async function updateArea(id, { name, icon, slug, prefix }, userUuid, bus
 }
 
 export async function getAreaPrefix(areaId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_area_prefixes')
@@ -240,7 +240,7 @@ export async function getAreaPrefix(areaId, userUuid, businessId) {
 }
 
 export async function deleteArea(id, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { error } = await supabase
     .from('inventory_areas')
@@ -258,7 +258,7 @@ export async function deleteArea(id, userUuid, businessId) {
 }
 
 export async function listFields(areaId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_area_fields')
@@ -271,7 +271,7 @@ export async function listFields(areaId, userUuid, businessId) {
 }
 
 export async function addField(areaId, field, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const payload = { ...field, area_id: areaId, user_id: effectiveUserId }
   const { data, error } = await supabase
@@ -284,7 +284,7 @@ export async function addField(areaId, field, userUuid, businessId) {
 }
 
 export async function updateField(fieldId, field, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_area_fields')
@@ -298,7 +298,7 @@ export async function updateField(fieldId, field, userUuid, businessId) {
 }
 
 export async function deleteField(fieldId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { error } = await supabase
     .from('inventory_area_fields')
@@ -312,7 +312,7 @@ export async function deleteField(fieldId, userUuid, businessId) {
 // P1.9: renombrar un campo sin huérfanos. La RPC renombra name+label y re-indexa la clave en los
 // values de todos los ítems del área, en una transacción (valida inventory.edit + propiedad server-side).
 export async function renameInventoryField(fieldId, newName) {
-  if (!fieldId) throw new Error('Field ID is required')
+  if (!fieldId) throw new Error('Falta indicar el campo.')
   const { data, error } = await supabase
     .rpc('rename_inventory_field', { p_field_id: fieldId, p_new_name: newName })
   if (error) throw error
@@ -320,7 +320,7 @@ export async function renameInventoryField(fieldId, newName) {
 }
 
 export async function listItems(areaId, { page = 1, pageSize = 10, startDate = null, endDate = null } = {}, userUuid) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   let q = supabase
     .from('inventory_items')
     .select('*', { count: 'exact' })
@@ -345,7 +345,7 @@ export async function listItems(areaId, { page = 1, pageSize = 10, startDate = n
 }
 
 export async function getItem(itemId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_items')
@@ -358,7 +358,7 @@ export async function getItem(itemId, userUuid, businessId) {
 }
 
 export async function createItem(areaId, values, userUuid, clientUuid = null) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   return await withCrud({ action: 'create', table: 'inventory_items' }, async () => {
     // SKU + INSERT atómico en una sola transacción server-side (RPC create_inventory_item):
     // si el INSERT falla, la secuencia del SKU hace rollback -> sin huecos de SKU (P1.8).
@@ -395,7 +395,7 @@ export async function createItem(areaId, values, userUuid, clientUuid = null) {
 }
 
 export async function updateItem(itemId, values, userUuid) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   return await withCrud({ action: 'update', table: 'inventory_items' }, async () => {
     const { data, error } = await supabase
       .from('inventory_items')
@@ -416,7 +416,7 @@ export async function updateItem(itemId, values, userUuid) {
 }
 
 export async function deleteItem(itemId, userUuid) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   return await withCrud({ action: 'delete', table: 'inventory_items' }, async () => {
     const { error } = await supabase
       .from('inventory_items')
@@ -435,7 +435,7 @@ export async function deleteItem(itemId, userUuid) {
 }
 
 export async function getArea(areaId, userUuid, businessId) {
-  if (!userUuid) throw new Error('User UUID is required')
+  if (!userUuid) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userUuid, businessId)
   const { data, error } = await supabase
     .from('inventory_areas')

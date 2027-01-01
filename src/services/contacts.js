@@ -34,7 +34,7 @@ export async function listContacts({
   userId,
   businessId,
 } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserId(userId, businessId)
 
   let q = supabase
@@ -69,7 +69,7 @@ export async function listContacts({
 }
 
 export async function createContact(payload, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   return withCrud({ action: 'create', table: 'contacts' }, async () => {
     const effectiveUserId = getEffectiveUserId(userId, businessId)
@@ -108,7 +108,7 @@ export async function createContact(payload, userId, businessId) {
 }
 
 export async function updateContact(id, payload, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   return withCrud({ action: 'update', table: 'contacts' }, async () => {
     const effectiveUserId = getEffectiveUserId(userId, businessId)
@@ -135,7 +135,7 @@ export async function updateContact(id, payload, userId, businessId) {
 // Así no se huérfana el historial (transactions.contact_id quedaría en NULL) y el
 // contacto deja de aparecer en los listados (listContacts filtra is_active=true).
 export async function deleteContact(id, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   return withCrud({ action: 'delete', table: 'contacts' }, async () => {
     const effectiveUserId = getEffectiveUserId(userId, businessId)

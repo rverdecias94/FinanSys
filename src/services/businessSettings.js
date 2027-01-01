@@ -123,7 +123,7 @@ export async function patchBusinessFxSettings(userId, businessId, fxPatch) {
 
   logAction({
     action: 'Actualizar',
-    resource: 'Preferencias FX',
+    resource: 'Preferencias de tasa de cambio',
     details: { fx: nextFx },
     area: 'Configuración',
   })

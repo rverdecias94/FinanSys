@@ -16,7 +16,7 @@ function getEffectiveUserUuid(userId, businessId) {
 }
 
 export async function listProducts({ page = 1, pageSize = 10, search = '', category = 'all', stockStatus = 'all', userId, businessId } = {}) {
-  if (!userId) throw new Error('User ID is required for security isolation')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   // Obtener el ID efectivo para filtrar (owner_id si es miembro, su propio ID si es owner)
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
@@ -67,7 +67,7 @@ export async function listProducts({ page = 1, pageSize = 10, search = '', categ
 }
 
 export async function listProductsForSelection({ userId, businessId } = {}) {
-  if (!userId) throw new Error('User ID is required for security isolation')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   const hidePrepared = await supportsPreparedProducts()
@@ -89,7 +89,7 @@ export async function listStockLevels(userId, businessId) {
 }
 
 export async function getProduct(id, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
 
@@ -104,7 +104,7 @@ export async function getProduct(id, userId, businessId) {
 }
 
 export async function createProduct(payload, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   return await withCrud({ action: 'create', table: 'products' }, async () => {
     const effectiveUserId = getEffectiveUserUuid(userId, businessId);
@@ -166,7 +166,7 @@ export async function createProduct(payload, userId, businessId) {
 }
 
 export async function updateProduct(id, payload, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   return await withCrud({ action: 'update', table: 'products' }, async () => {
     const effectiveUserId = getEffectiveUserUuid(userId, businessId);
@@ -174,7 +174,7 @@ export async function updateProduct(id, payload, userId, businessId) {
     // Primero validar que el producto pertenece al usuario efectivo
     const hasAccess = await validateResourceAccess('product', id, userId, businessId);
     if (!hasAccess) {
-      throw new Error('Access Denied: Product does not belong to user\'s business context');
+      throw new Error('No tienes acceso a este producto: pertenece a otro negocio.');
     }
 
     const { data, error } = await supabase
@@ -191,7 +191,7 @@ export async function updateProduct(id, payload, userId, businessId) {
 }
 
 export async function deleteProduct(id, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   return await withCrud({ action: 'delete', table: 'products' }, async () => {
     const effectiveUserId = getEffectiveUserUuid(userId, businessId);
@@ -199,7 +199,7 @@ export async function deleteProduct(id, userId, businessId) {
     // Primero validar acceso
     const hasAccess = await validateResourceAccess('product', id, userId, businessId);
     if (!hasAccess) {
-      throw new Error('Access Denied: Product does not belong to user\'s business context');
+      throw new Error('No tienes acceso a este producto: pertenece a otro negocio.');
     }
 
     const { error } = await supabase
@@ -238,7 +238,7 @@ export async function registerMovement({
   fx_units_per_base = null,
   businessId = null,
 } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   // A1: movimiento rápido crea comprobante automático + postea (WAC intacto server-side).
   // C5: p_client_uuid hace la RPC idempotente (outbox offline).
@@ -318,7 +318,7 @@ export async function registerMovement({
  * @returns {Record<string, number>}
  */
 export async function getLatestInboundFxByProduct(userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
 
   const rows = await fetchAllRows(() => supabase
@@ -340,7 +340,7 @@ export async function getLatestInboundFxByProduct(userId, businessId) {
 }
 
 export async function applySuggestedPrices(updates, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   if (!Array.isArray(updates) || updates.length === 0) return []
 
   const results = []
@@ -362,7 +362,7 @@ export async function listWarehouseDocuments({
   userId,
   businessId
 } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
 
   let q = supabase
@@ -384,7 +384,7 @@ export async function listWarehouseDocuments({
 }
 
 export async function getWarehouseDocument(id, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
 
   const { data: doc, error } = await supabase
@@ -582,7 +582,7 @@ export async function createCountAdjustment({
 }
 
 export async function listReasonCodes(userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   await supabase.rpc('ensure_warehouse_reason_codes')
   const { data, error } = await supabase
@@ -596,7 +596,7 @@ export async function listReasonCodes(userId, businessId) {
 }
 
 export async function listWarehouses(userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   await supabase.rpc('ensure_default_warehouse')
   const { data, error } = await supabase
@@ -611,7 +611,7 @@ export async function listWarehouses(userId, businessId) {
 }
 
 export async function createWarehouse({ name, userId, businessId }) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   const { data, error } = await supabase
     .from('warehouses')
@@ -623,7 +623,7 @@ export async function createWarehouse({ name, userId, businessId }) {
 }
 
 export async function listWarehouseLocations(warehouseId, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   let q = supabase
     .from('warehouse_locations')
@@ -638,7 +638,7 @@ export async function listWarehouseLocations(warehouseId, userId, businessId) {
 }
 
 export async function createWarehouseLocation({ warehouseId, code, name, zoneText, userId, businessId }) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   const { data, error } = await supabase
     .from('warehouse_locations')
@@ -656,7 +656,7 @@ export async function createWarehouseLocation({ warehouseId, code, name, zoneTex
 }
 
 export async function listStockBalances({ productId, userId, businessId } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   let q = supabase
     .from('stock_balances')
@@ -731,7 +731,7 @@ export async function savePurchaseCoverDays(days, userId, businessId) {
 }
 
 export async function listWarehouseTasks({ status = 'open', userId, businessId } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   let q = supabase
     .from('warehouse_tasks')
@@ -748,7 +748,7 @@ export async function listWarehouseTasks({ status = 'open', userId, businessId }
 }
 
 export async function createWarehouseTask(payload, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   const { data, error } = await supabase
     .from('warehouse_tasks')
@@ -760,7 +760,7 @@ export async function createWarehouseTask(payload, userId, businessId) {
 }
 
 export async function completeWarehouseTask(taskId, userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
   const effectiveUserId = getEffectiveUserUuid(userId, businessId)
   const { data, error } = await supabase
     .from('warehouse_tasks')
@@ -815,7 +815,7 @@ export async function recordMovement(movementData, userId, businessId) {
 export async function exportProducts(businessId) {
   const { data: authData } = await supabase.auth.getUser()
   const userId = authData?.user?.id
-  if (!userId || !businessId) throw new Error('User ID and business ID are required')
+  if (!userId || !businessId) throw new Error('No se pudo identificar tu cuenta o tu negocio. Vuelve a iniciar sesión.')
 
   const hidePrepared = await supportsPreparedProducts()
   const products = await fetchAllRows(() => excludePrepared(supabase
@@ -855,7 +855,7 @@ export async function listMovements({
   dateMode = 'created_at',
   ascending = false,
 } = {}) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
   const hidePrepared = await supportsPreparedProducts()
@@ -1012,7 +1012,7 @@ export async function getProductCategories() {
 }
 
 export async function getAlmacenStats(userId, businessId) {
-  if (!userId) throw new Error('User ID is required')
+  if (!userId) throw new Error('No se pudo identificar tu cuenta. Vuelve a iniciar sesión.')
 
   const effectiveUserId = getEffectiveUserUuid(userId, businessId);
 

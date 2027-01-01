@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { auditFieldLabel, formatAuditDate, formatAuditValue } from './auditFieldFormat'
+import { auditFieldLabel, formatAuditDate, formatAuditValue, localizeAuditLog } from './auditFieldFormat'
 
 describe('auditFieldLabel', () => {
   it('traduce las claves que muestra el diff de Actividad', () => {
@@ -65,10 +65,42 @@ describe('formatAuditValue', () => {
     expect(formatAuditValue('track_lot', false)).toBe('No')
   })
 
+  it('claves y valores de «Detalles» en español', () => {
+    expect(auditFieldLabel('billing_cycle')).toBe('Ciclo de cobro')
+    expect(auditFieldLabel('target_email')).toBe('Correo del usuario')
+    expect(auditFieldLabel('period_end')).toBe('Fin del período')
+    expect(formatAuditValue('billing_cycle', 'monthly')).toBe('Mensual')
+    expect(formatAuditValue('new_plan', 'free')).toBe('Inicial')
+    expect(formatAuditValue('approved_plan', 'ultra')).toBe('Élite')
+    expect(formatAuditValue('type', 'out')).toBe('Salida')
+    expect(formatAuditValue('reason', 'user')).toBe('Por el usuario')
+    expect(formatAuditValue('is_renewal', 'false')).toBe('No')
+  })
+
+  it('los objetos se leen con etiquetas en español, no como JSON', () => {
+    expect(formatAuditValue('fx', { daily_fx_reminder: true, last_fx_prompt_date: '2026-12-23' }))
+      .toBe('Aviso diario de tasa: Sí · Último aviso de tasa: 23 de diciembre 2026')
+    expect(formatAuditValue('cambios', { name: { de: 'A', a: 'B' } }))
+      .toBe('Nombre: Antes: A · Después: B')
+    expect(formatAuditValue('period', {})).toBe('—')
+  })
+
   it('números y textos quedan igual; vacío → guion', () => {
     expect(formatAuditValue('amount', '5500')).toBe('5500')
     expect(formatAuditValue('amount', 5500)).toBe('5500')
     expect(formatAuditValue('description', 'Venta')).toBe('Venta')
     expect(formatAuditValue('due_date', null)).toBe('—')
+  })
+})
+
+describe('localizeAuditLog', () => {
+  it('traduce recursos y acciones antiguos sin tocar los demás', () => {
+    expect(localizeAuditLog({ resource: 'Preferencias FX', action: 'Actualizar' }).resource)
+      .toBe('Preferencias de tasa de cambio')
+    expect(localizeAuditLog({ resource: 'Plan Ultra', action: 'Aprobar Plan' }).resource).toBe('Plan Élite')
+    expect(localizeAuditLog({ resource: 'x', action: 'Enviar Email Invitación' }).action)
+      .toBe('Enviar invitación por correo')
+    const same = { resource: 'Moneda', action: 'Crear' }
+    expect(localizeAuditLog(same)).toBe(same)
   })
 })

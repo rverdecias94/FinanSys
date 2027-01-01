@@ -289,7 +289,7 @@ export function MovementModal({ open, onOpenChange, products, onSuccess }) {
                   </dd>
                 </div>
                 <div className="flex items-center justify-between gap-2">
-                  <dt>Stock actual</dt>
+                  <dt>Existencias actuales</dt>
                   <dd className="tabular-nums text-foreground">{selectedProduct.stock} {countPlural}</dd>
                 </div>
               </dl>
