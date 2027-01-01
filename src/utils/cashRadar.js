@@ -327,6 +327,9 @@ export function buildCashRadar(input) {
     firstNegativeDay,
     totalIn,
     totalOut,
+    // Entradas proyectadas incluyendo las ventas típicas estimadas (para que la tarjeta
+    // cuadre con la línea "esperado"); sin señal de ventas, solo las comprometidas.
+    projectedIn: hasIncomeSignal ? roundMoney(totalIn + dailyIncomeBase * horizonDays) : totalIn,
     series,
     actions,
     eventCount: events.length,

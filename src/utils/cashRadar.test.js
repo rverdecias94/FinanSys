@@ -153,6 +153,8 @@ describe('cashRadar', () => {
     expect(radar.series.at(-1).balance).toBe(100)  // compat: balance = comprometido
     expect(radar.breakEvenPerDay).toBe(6.67)
     expect(radar.expectedEndBalance).toBe(400)
+    // Entradas proyectadas incluyen las ventas típicas: 0 comprometidas + 10×30.
+    expect(radar.projectedIn).toBe(300)
     // Con ventas típicas el esperado queda por encima de hoy → sin alarma de "la caja baja".
     expect(radar.actions.some((a) => a.id === 'cash-down')).toBe(false)
   })
@@ -169,6 +171,7 @@ describe('cashRadar', () => {
     })
     expect(radar.hasIncomeSignal).toBe(false)
     expect(radar.dailyIncome).toBe(0)
+    expect(radar.projectedIn).toBe(radar.totalIn)
     expect(radar.series.every((s) => s.expected === s.committed)).toBe(true)
   })
 

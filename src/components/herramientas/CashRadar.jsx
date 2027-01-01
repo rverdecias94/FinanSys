@@ -243,13 +243,13 @@ export function CashRadar({ isElite = false }) {
                   </p>
                   {hasIncome && (
                     <p className="mt-1 text-[11px] text-muted-foreground leading-snug">
-                      Solo compromisos: {formatCurrency(radar.endBalance, baseCurrency)}
+                      Con tus ventas típicas incluidas
                     </p>
                   )}
                 </div>
                 <div className="rounded-xl border bg-muted/20 p-3">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Punto más bajo
+                    {hasIncome ? 'Sin tus ventas' : 'Punto más bajo'}
                   </p>
                   <p className={cn(
                     'mt-1 text-lg font-semibold tabular-nums',
@@ -260,7 +260,7 @@ export function CashRadar({ isElite = false }) {
                   </p>
                   <p className="mt-0.5 text-[11px] text-muted-foreground flex items-center gap-1">
                     <CalendarRange className="h-3 w-3" />
-                    {radar.minBalanceDay}
+                    {hasIncome ? 'Si dejaras de vender · ' : ''}{radar.minBalanceDay}
                   </p>
                 </div>
               </div>
@@ -412,9 +412,11 @@ export function CashRadar({ isElite = false }) {
 
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-lg border px-3 py-2">
-                  <p className="text-[11px] text-muted-foreground">Entradas proyectadas</p>
+                  <p className="text-[11px] text-muted-foreground">
+                    Entradas proyectadas{hasIncome ? ' (con ventas)' : ''}
+                  </p>
                   <p className="font-semibold tabular-nums text-success">
-                    +{formatCurrency(radar.totalIn, baseCurrency)}
+                    +{formatCurrency(radar.projectedIn ?? radar.totalIn, baseCurrency)}
                   </p>
                 </div>
                 <div className="rounded-lg border px-3 py-2">
@@ -461,7 +463,7 @@ export function CashRadar({ isElite = false }) {
                 Gráfica en {baseCurrency}, tu moneda principal. Si hay pagos en otra moneda, entran
                 convertidos con la tasa de hoy ({radar.eventCount} movimientos programados).
                 {hasIncome
-                  ? ' «Esperado» usa tus entradas típicas de las últimas 4 semanas: es un estimado, no ventas garantizadas.'
+                  ? ' «Esperado» suma tus entradas típicas de las últimas 4 semanas (un estimado, no ventas garantizadas); «Sin tus ventas» es el peor caso si dejaras de vender.'
                   : ''}
                 {' '}Sirve para orientarte; no es un presupuesto ni un consejo fiscal.
               </p>
