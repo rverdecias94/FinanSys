@@ -28,6 +28,7 @@ import { listAllAuditLogs, listAuditLogs } from '@/services/auditLogs'
 import { format, startOfDay, endOfDay } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { toast } from 'sonner'
+import { auditFieldLabel, formatAuditDate, formatAuditValue } from '@/utils/auditFieldFormat'
 
 const MONTHS = [
   { value: '1', label: 'Enero' },
@@ -52,55 +53,11 @@ function getActionBadgeVariant(action) {
   return 'outline'
 }
 
-// Etiquetas amigables (español) para las claves de `details`, para no mostrar
-// JSON crudo ni identificadores técnicos en el modal de detalle.
-const DETAIL_LABELS = {
-  transaction_id: 'ID de movimiento',
-  type: 'Tipo',
-  category: 'Categoría',
-  currency: 'Moneda',
-  currency_code: 'Moneda',
-  rol: 'Rol',
-  nuevo_rol: 'Nuevo rol',
-  correo: 'Correo',
-  permission_count: 'N.º de permisos',
-  amount: 'Monto',
-  paid_amount: 'Abonado',
-  status: 'Estado',
-  due_date: 'Vence',
-  description: 'Descripción',
-  contact_id: 'Contacto (ID)',
-  name: 'Nombre',
-  kind: 'Tipo de contacto',
-  phone: 'Teléfono',
-  email: 'Correo',
-  notes: 'Notas',
-  is_active: 'Activo',
-  unit_price: 'Precio',
-  stock: 'Existencias',
-  min_stock: 'Stock mínimo'
-}
-const TYPE_LABELS = { income: 'Ingreso', expense: 'Gasto', transfer: 'Transferencia' }
-const STATUS_LABELS = { paid: 'Pagado', pending: 'Pendiente', partial: 'Parcial' }
-
-function prettyDetailKey(k) {
-  return DETAIL_LABELS[k] || String(k).replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase())
-}
-function prettyDetailValue(k, v) {
-  if (v === null || v === undefined || v === '') return '—'
-  if (k === 'type' && TYPE_LABELS[v]) return TYPE_LABELS[v]
-  if (typeof v === 'object') return JSON.stringify(v)
-  return String(v)
-}
-
-function fmtChangeValue(k, v) {
-  if (v === null || v === undefined || v === '') return '—'
-  if (k === 'type' && TYPE_LABELS[v]) return TYPE_LABELS[v]
-  if (k === 'status' && STATUS_LABELS[v]) return STATUS_LABELS[v]
-  if (k === 'is_active') return v ? 'Sí' : 'No'
-  if (typeof v === 'object') return JSON.stringify(v)
-  return String(v)
-}
+// Etiquetas y valores legibles (español) para `details` / `old_value` / `new_value`:
+// ver `src/utils/auditFieldFormat.js`.
+const prettyDetailKey = auditFieldLabel
+const prettyDetailValue = formatAuditValue
+const fmtChangeValue = formatAuditValue
 
 // S4: calcula los campos que cambiaron entre old_value y new_value para el diff.
 const CHANGE_SKIP = new Set(['id', 'created_at', 'updated_at', 'details', 'image_url', 'fx_units_per_base'])
@@ -161,7 +118,7 @@ function LogDetailsDialog({ log, onClose, canViewFinance }) {
                 {log?.new_value?.date ? (
                   <Field
                     label="Fecha del movimiento"
-                    value={format(new Date(log.new_value.date), "dd 'de' MMMM yyyy", { locale: es })}
+                    value={formatAuditDate(String(log.new_value.date)) || '—'}
                   />
                 ) : null}
               </div>
