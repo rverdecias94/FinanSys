@@ -25,6 +25,10 @@ describe('SidebarLayout · colchón inferior bajo la barra flotante', () => {
     expect(mainClasses).toMatch(/lg:pb-8/)
   })
 
+  it('<main> es relative: lo `absolute` de las pantallas no alarga la página (hueco en blanco)', () => {
+    expect(mainClasses).toMatch(/(^|[\s'"])relative[\s'"]/)
+  })
+
   it('las variables cubren la altura real de la barra (píldora + margen + área segura)', () => {
     expect(css).toMatch(/--bottom-nav-clearance:\s*calc\(6\.25rem \+ env\(safe-area-inset-bottom/)
     expect(css).toMatch(/--bottom-own-bar-clearance:\s*calc\(5\.5rem \+ env\(safe-area-inset-bottom/)

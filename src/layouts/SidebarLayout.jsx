@@ -563,7 +563,10 @@ function SidebarLayoutContent() {
               // OJO: nada de `p-*` aquí. Un `sm:p-6` pisaba el padding inferior (23px en tablet
               // vertical) y la barra flotante tapaba el final de la pantalla. px/pt van aparte
               // y el colchón inferior (variable en index.css) solo existe donde hay barra (< lg).
-              'flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8',
+              // `relative`: todo lo `absolute` de las pantallas (checkbox sr-only, inputs ocultos de
+              // Radix…) se mide contra <main> y scrollea con él. Sin esto se salía a la página y la
+              // alargaba: al llegar al final quedaba un hueco en blanco bajo menú y contenido.
+              'relative flex-1 overflow-y-auto overflow-x-hidden px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8',
               hasOwnBottomBar
                 ? 'pb-[max(1rem,var(--bottom-own-bar-clearance))] lg:pb-8'
                 : 'pb-[max(1rem,var(--bottom-nav-clearance))] lg:pb-8',

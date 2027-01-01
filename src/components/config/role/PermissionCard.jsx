@@ -14,7 +14,7 @@ export function PermissionCard({ id, label, selected, disabled = false, onChange
       htmlFor={id}
       data-selected={selected ? 'true' : 'false'}
       className={cn(
-        'flex min-h-14 items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-sm leading-snug',
+        'relative flex min-h-14 items-center gap-3 rounded-xl border-2 px-3.5 py-3 text-sm leading-snug',
         'transition-colors duration-150 motion-reduce:transition-none',
         'has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-offset-2 has-[:focus-visible]:ring-offset-background',
         disabled ? 'cursor-default' : 'cursor-pointer',
