@@ -1,6 +1,20 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { TransactionModal } from './TransactionModal'
+import { notify } from '@/services/notifications'
+
+// La compresión real necesita canvas/createImageBitmap (no hay en jsdom): se simula la
+// preparación al elegir. Una foto llamada «enorme*» no cabe ni comprimida.
+vi.mock('@/utils/imageCompress', async (importOriginal) => {
+  const actual = await importOriginal()
+  return {
+    ...actual,
+    prepareFileOnPick: vi.fn(async (file) => {
+      if (file.name.startsWith('enorme')) throw new Error('La imagen sigue siendo demasiado grande. Prueba con otra captura.')
+      return new File([new Uint8Array(180 * 1024)], file.name.replace(/\.[^.]+$/, '.webp'), { type: 'image/webp' })
+    }),
+  }
+})
 
 // Cobertura de P1.1 (cableado de la prop `currencies`) y P1.2 (modo solo-lectura).
 // El modal es autocontenido (recibe todo por props, usa react-hook-form interno),
@@ -236,16 +250,28 @@ describe('TransactionModal — sección (F4)', () => {
 })
 
 describe('TransactionModal — adjuntos', () => {
-  it('acepta una foto pesada (se comprime al subir) y rechaza un PDF de más de 2 MB', () => {
+  it('comprime la foto al elegirla, muestra el peso final y rechaza al momento lo que pasa de 2 MB', async () => {
     vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x' }))
+    const errorSpy = vi.spyOn(notify, 'error').mockImplementation(() => {})
     render(<TransactionModal {...baseProps} currencies={[{ code: 'USD', is_default: true }]} />)
     fireEvent.click(screen.getByRole('button', { name: /Más opciones/ }))
-    const big = (name, type) => new File([new Uint8Array(3 * 1024 * 1024)], name, { type })
+    const big = (name, type, mb = 3) => new File([new Uint8Array(mb * 1024 * 1024)], name, { type })
     fireEvent.change(document.querySelector('input[type="file"]'), {
-      target: { files: [big('foto.jpg', 'image/jpeg'), big('factura.pdf', 'application/pdf')] },
+      target: {
+        files: [
+          big('foto.jpg', 'image/jpeg', 12),
+          big('factura.pdf', 'application/pdf'),
+          big('enorme.jpg', 'image/jpeg', 12),
+        ],
+      },
     })
-    expect(screen.getAllByAltText('Preview')).toHaveLength(1)
-    expect(screen.queryByText('factura.pdf')).not.toBeInTheDocument()
+    // El PDF de 3 MB se rechaza en el acto, sin esperar a guardar.
+    expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/factura\.pdf.*2 MB/))
+    await waitFor(() => expect(screen.getAllByAltText('Preview')).toHaveLength(1))
+    expect(screen.getByText('12,0 MB → 180 KB')).toBeInTheDocument()
+    await waitFor(() => expect(errorSpy).toHaveBeenCalledWith(expect.stringMatching(/«enorme\.jpg»: .*demasiado grande/)))
+    expect(screen.queryByText(/Preparando/)).not.toBeInTheDocument()
+    errorSpy.mockRestore()
     vi.unstubAllGlobals()
   })
 })

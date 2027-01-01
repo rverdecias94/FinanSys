@@ -7,7 +7,7 @@ import * as z from 'zod'
 import { format } from 'date-fns'
 import { es } from 'date-fns/locale'
 import { parseCalendarDate } from '@/utils/calendarDate'
-import { Upload, Check, X, Eye, FileDown, RotateCcw, ChevronDown } from 'lucide-react'
+import { Upload, Check, X, Eye, FileDown, RotateCcw, ChevronDown, Loader2 } from 'lucide-react'
 import { useOnlineStatus } from '@/hooks/useOnlineStatus'
 import { genClientUuid } from '@/offline/clientUuid'
 import { notify } from '@/services/notifications'
@@ -52,7 +52,7 @@ import { PeriodLockedBanner } from '@/components/common/PeriodLockedBanner'
 import { isDateInClosedPeriod } from '@/utils/periodLock'
 import { useFxGate } from '@/context/FxGateContext'
 import { todayLocalIso } from '@/utils/dailyFxReminder'
-import { uploadProblem } from '@/utils/imageCompress'
+import { formatFileSize, prepareFileOnPick, uploadProblem } from '@/utils/imageCompress'
 import { NO_SECTION, rememberSection, sectionOptions, suggestSection } from '@/utils/sections'
 
 const DEFAULT_CATEGORIES = {
@@ -142,6 +142,12 @@ export function TransactionModal({
   const { ensureTodayFx } = useFxGate()
   const [isPreview, setIsPreview] = useState(false)
   const [files, setFiles] = useState([])
+  // Fotos que se están comprimiendo justo después de elegirlas.
+  const [preparingFiles, setPreparingFiles] = useState(0)
+  // Peso original de cada archivo preparado (para mostrar «12,0 MB → 180 KB»).
+  const originalSizesRef = useRef(new WeakMap())
+  // Cambia al abrir/cerrar: una compresión que termina tarde no se cuela en otro movimiento.
+  const pickSessionRef = useRef(0)
   const [existingAttachments, setExistingAttachments] = useState([])
   const [deletedAttachments, setDeletedAttachments] = useState([])
   const [showTax, setShowTax] = useState(false)
@@ -260,6 +266,8 @@ export function TransactionModal({
       }
       setIsPreview(false)
       setFiles([])
+      pickSessionRef.current += 1
+      setPreparingFiles(0)
     }
   }, [open, form, isEditing, transaction, defaultCurrency, defaultTaxRate, accounts, suggestedSection])
 
@@ -320,15 +328,33 @@ export function TransactionModal({
     form.setValue('account_id', def?.id != null ? String(def.id) : '')
   }, [open, watchedValues.currency, accountsForCurrency, watchedValues.account_id, form, accounts])
 
-  // Lo que no se puede subir se avisa al elegirlo, no al guardar. Las fotos se comprimen luego.
-  const addFiles = (e) => {
-    const valid = Array.from(e.target.files || []).filter((file) => {
+  // Todo se revisa AL ELEGIR el archivo, no al guardar: formato, compresión de la foto y
+  // tope de 2 MB sobre lo que se subirá. Lo que no cabe se avisa en el momento.
+  const addFiles = async (e) => {
+    const picked = Array.from(e.target.files || [])
+    e.target.value = '' // permite volver a elegir el mismo archivo
+    const candidates = picked.filter((file) => {
       const problem = uploadProblem(file, 'receipt')
       if (problem) notify.error(problem)
       return !problem
     })
-    if (valid.length > 0) setFiles((prev) => [...prev, ...valid])
-    e.target.value = '' // permite volver a elegir el mismo archivo
+    if (candidates.length === 0) return
+    const session = pickSessionRef.current
+    setPreparingFiles((n) => n + candidates.length)
+    for (const file of candidates) {
+      try {
+        const ready = await prepareFileOnPick(file, 'receipt')
+        if (session !== pickSessionRef.current) return
+        originalSizesRef.current.set(ready, file.size)
+        setFiles((prev) => [...prev, ready])
+      } catch (err) {
+        if (session !== pickSessionRef.current) return
+        const reason = err?.message || 'No se pudo preparar el archivo.'
+        notify.error(reason.includes(file.name) ? reason : `«${file.name}»: ${reason}`)
+      } finally {
+        if (session === pickSessionRef.current) setPreparingFiles((n) => Math.max(0, n - 1))
+      }
+    }
   }
 
   const handleFileChange = (e) => {
@@ -347,6 +373,10 @@ export function TransactionModal({
 
   const handleSubmit = async (data) => {
     if (effectiveReadonly || formDatePeriodLocked) return
+    if (preparingFiles > 0) {
+      notify.info('Espera un momento: se están preparando las fotos adjuntas.')
+      return
+    }
     // Campos obligatorios según el caso (criterio Odoo): la caja siempre que exista una
     // para la moneda; contacto y vencimiento cuando queda por cobrar / por pagar.
     const missing = []
@@ -497,6 +527,8 @@ export function TransactionModal({
         setExistingAttachments([])
         setDeletedAttachments([])
         setFiles([])
+        pickSessionRef.current += 1
+        setPreparingFiles(0)
         setIsPreview(false)
         clientUuidRef.current = null
       }
@@ -1065,7 +1097,7 @@ export function TransactionModal({
                     <div className="rounded-md border border-dashed border-warning/40 bg-warning/5 p-4 text-sm text-muted-foreground">
                       Sin conexión no se pueden adjuntar comprobantes. Guarda el movimiento y añade la foto cuando vuelvas a estar en línea.
                     </div>
-                  ) : files.length === 0 && existingAttachments.length === 0 ? (
+                  ) : files.length === 0 && existingAttachments.length === 0 && preparingFiles === 0 ? (
                     <div className="border-2 border-dashed rounded-md p-6 flex flex-col items-center justify-center text-muted-foreground hover:bg-accent/50 transition-colors cursor-pointer relative overflow-hidden">
                       <Input
                         type="file"
@@ -1077,7 +1109,7 @@ export function TransactionModal({
                       />
                       <Upload className="h-8 w-8 mb-2" />
                       <p className="text-sm">Toca para elegir archivos</p>
-                      <p className="mt-1 text-center text-xs">Fotos (se comprimen solas) o PDF de hasta 2 MB</p>
+                      <p className="mt-1 text-center text-xs">Fotos (se comprimen al elegirlas) o PDF de hasta 2 MB</p>
                     </div>
                   ) : (
                     <div className="mt-2 rounded-md border bg-muted/10 p-4">
@@ -1120,6 +1152,11 @@ export function TransactionModal({
                                   <span className="text-xs font-medium uppercase break-all px-2 text-center text-muted-foreground line-clamp-2">{file.name}</span>
                                 </div>
                               )}
+                              <span className="mt-1 w-full truncate text-center text-xs text-muted-foreground">
+                                {originalSizesRef.current.get(file) > file.size
+                                  ? `${formatFileSize(originalSizesRef.current.get(file))} → ${formatFileSize(file.size)}`
+                                  : formatFileSize(file.size)}
+                              </span>
                               <Button
                                 type="button"
                                 size="icon"
@@ -1136,6 +1173,13 @@ export function TransactionModal({
                           )
                         })}
                         
+                        {preparingFiles > 0 && (
+                          <div role="status" className="flex w-32 h-[114px] flex-col items-center justify-center gap-1 rounded-md border bg-muted/50 px-2 text-center text-xs text-muted-foreground">
+                            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+                            Preparando {preparingFiles === 1 ? 'foto' : `${preparingFiles} fotos`}…
+                          </div>
+                        )}
+
                         <div className="relative flex items-center justify-center w-32 h-[114px] border-2 border-dashed rounded-md hover:bg-accent/50 cursor-pointer overflow-hidden">
                           <Input
                             type="file"
@@ -1292,7 +1336,7 @@ export function TransactionModal({
                     type="submit"
                     loading={isPreview && submitting}
                     className="w-full sm:w-auto"
-                    disabled={formDatePeriodLocked}
+                    disabled={formDatePeriodLocked || preparingFiles > 0}
                   >
                     {isPreview ? (
                       <>

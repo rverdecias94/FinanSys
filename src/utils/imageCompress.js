@@ -106,14 +106,48 @@ export function uploadProblem(file, presetName) {
   return null
 }
 
+// Archivos ya comprimidos y validados al elegirlos: `prepareUpload` no los vuelve a tocar.
+const PREPARED = new WeakSet()
+
 /**
  * Deja un archivo listo para subir: imágenes comprimidas, PDF/SVG tal cual, nunca más de 2 MB.
  * Toda subida nueva a Storage debe pasar por aquí. Devuelve `{ blob, type, ext }`.
  */
 export async function prepareUpload(file, presetName) {
+  const { maxSide, quality, png, raw } = UPLOAD_PRESETS[presetName]
+  // Ya preparado al elegirlo (`prepareFileOnPick`): se sube tal cual, sin recomprimir.
+  if (PREPARED.has(file)) {
+    return { blob: file, type: file.type, ext: raw[file.type] || extensionForMime(file.type) }
+  }
   const problem = uploadProblem(file, presetName)
   if (problem) throw new Error(problem)
-  const { maxSide, quality, png, raw } = UPLOAD_PRESETS[presetName]
   if (raw[file.type]) return { blob: file, type: file.type, ext: raw[file.type] }
   return compressImage(file, { maxSide, quality, png, maxBytes: MAX_UPLOAD_BYTES })
+}
+
+/**
+ * Prepara un archivo EN EL MOMENTO de elegirlo (no al guardar): comprueba el formato,
+ * comprime la foto y confirma que lo que se subirá no pasa de 2 MB. Devuelve un `File`
+ * listo para subir, o lanza Error con el motivo en español para avisarlo al instante.
+ */
+export async function prepareFileOnPick(file, presetName) {
+  const { blob, type, ext } = await prepareUpload(file, presetName)
+  if (blob.size > MAX_UPLOAD_BYTES) {
+    throw new Error(`«${file.name}» supera el máximo de 2 MB. Reduce su tamaño e inténtalo de nuevo.`)
+  }
+  if (blob === file) {
+    PREPARED.add(file)
+    return file
+  }
+  const base = String(file.name || 'foto').replace(/\.[^.]+$/, '') || 'foto'
+  const ready = new File([blob], `${base}.${ext}`, { type, lastModified: Date.now() })
+  PREPARED.add(ready)
+  return ready
+}
+
+/** Peso legible en español: «180 KB», «1,4 MB». */
+export function formatFileSize(bytes) {
+  const n = Number(bytes) || 0
+  if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`
+  return `${(n / (1024 * 1024)).toFixed(1).replace('.', ',')} MB`
 }

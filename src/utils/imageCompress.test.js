@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { fitWithin, extensionForMime, compressImage, prepareUpload, uploadProblem, MAX_UPLOAD_BYTES } from './imageCompress'
+import { fitWithin, extensionForMime, compressImage, prepareUpload, uploadProblem, prepareFileOnPick, formatFileSize, MAX_UPLOAD_BYTES } from './imageCompress'
 
 describe('fitWithin', () => {
   it('reduce el lado largo conservando proporción', () => {
@@ -114,5 +114,38 @@ describe('prepareUpload (todas las subidas)', () => {
     expect(uploadProblem(fileOf(3 * MB, 'a.pdf', 'application/pdf'), 'receipt')).toMatch(/2 MB/)
     expect(uploadProblem(fileOf(10, 'a.pdf', 'application/pdf'), 'product')).toMatch(/Formato no permitido/)
     expect(uploadProblem(fileOf(10, 'a.jpg', 'image/jpeg'), 'logo')).toMatch(/Formato no permitido/)
+  })
+})
+
+describe('prepareFileOnPick (al elegir el archivo)', () => {
+  afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks() })
+
+  it('devuelve la foto ya comprimida y no la recomprime al subir', async () => {
+    stubBrowser({ width: 4000, height: 3000, outBytes: () => 90_000 })
+    const ready = await prepareFileOnPick(fileOf(12 * MB, 'IMG_001.jpg', 'image/jpeg'), 'receipt')
+    expect(ready).toBeInstanceOf(File)
+    expect(ready).toMatchObject({ name: 'IMG_001.webp', type: 'image/webp', size: 90_000 })
+    const bitmaps = globalThis.createImageBitmap.mock.calls.length
+    const out = await prepareUpload(ready, 'receipt')
+    expect(out).toMatchObject({ blob: ready, ext: 'webp', type: 'image/webp' })
+    expect(globalThis.createImageBitmap.mock.calls.length).toBe(bitmaps)
+  })
+
+  it('avisa en el momento si ni comprimida baja de 2 MB', async () => {
+    stubBrowser({ width: 4000, height: 3000, outBytes: () => 3 * MB })
+    await expect(prepareFileOnPick(fileOf(12 * MB, 'a.jpg', 'image/jpeg'), 'receipt')).rejects.toThrow(/demasiado grande/)
+  })
+
+  it('PDF: pasa tal cual si cabe y se rechaza si pasa de 2 MB', async () => {
+    const pdf = fileOf(MB, 'factura.pdf', 'application/pdf')
+    expect(await prepareFileOnPick(pdf, 'receipt')).toBe(pdf)
+    expect(await prepareUpload(pdf, 'receipt')).toMatchObject({ blob: pdf, ext: 'pdf' })
+    await expect(prepareFileOnPick(fileOf(3 * MB, 'b.pdf', 'application/pdf'), 'receipt')).rejects.toThrow(/2 MB/)
+  })
+
+  it('formatFileSize en español', () => {
+    expect(formatFileSize(180 * 1024)).toBe('180 KB')
+    expect(formatFileSize(12 * MB)).toBe('12,0 MB')
+    expect(formatFileSize(10)).toBe('1 KB')
   })
 })
