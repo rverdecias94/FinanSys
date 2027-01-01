@@ -24,9 +24,16 @@ vi.mock('@/config/supabase', () => {
           or(...a) { this.calls.push(['or', ...a]); return this },
           order() { return this },
           limit() { return this },
+          gt(...a) { this.calls.push(['gt', ...a]); return this },
           update() { return this },
           single() { return Promise.resolve({ data: null, error: null }) },
-          then(res, rej) { mocks.queries.push(this.calls); return Promise.resolve({ data: mocks.rows, error: null }).then(res, rej) },
+          then(res, rej) {
+            mocks.queries.push(this.calls)
+            // Como la API real: 1.000 filas por respuesta, avanzando por id.
+            const after = this.calls.find(([k, c]) => k === 'gt' && c === 'id')?.[2] ?? 0
+            const data = [...mocks.rows].filter((r) => r.id > after).sort((a, b) => a.id - b.id).slice(0, 1000)
+            return Promise.resolve({ data, error: null }).then(res, rej)
+          },
         }
         return q
       }),
@@ -72,11 +79,11 @@ const NORMAL = { id: 1, name: 'Aceite', category: 'Alimentos', unit_price: 10, c
 const CAFE = { id: 2, name: 'Café con leche', category: 'Bebidas', unit_price: 150, currency: 'CUP', stock: 18, min_stock: 5, stock_unit: 'cup', is_for_sale: true, is_prepared: true, sale_channel: 'store' }
 const SOLD_OUT = { id: 3, name: 'Pizza', category: 'Comida', unit_price: 400, currency: 'CUP', stock: 0, min_stock: 5, stock_unit: 'portion', is_for_sale: true, is_prepared: true, sale_channel: 'all' }
 
-function renderCatalog() {
+function renderCatalog(hash = '') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   return render(
     <QueryClientProvider client={client}>
-      <MemoryRouter initialEntries={['/mi-tienda?tab=products']}>
+      <MemoryRouter initialEntries={[`/mi-tienda?tab=products${hash}`]}>
         <MiTiendaPage />
       </MemoryRouter>
     </QueryClientProvider>,
@@ -183,6 +190,25 @@ describe('Mi Tienda → Catálogo con productos elaborados', () => {
       name: 'Té frío', unit_price: 90, currency: 'CUP', stock: 12, sale_channel: 'counter',
       is_prepared: true, is_for_sale: true, sale_quota: null, avg_cost: 0, min_stock: 5,
     })
+  })
+
+  it('con 1.100 productos los cuenta todos, los pinta por tandas y encuentra el último al buscar', async () => {
+    mocks.rows = Array.from({ length: 1100 }, (_, i) => ({ ...NORMAL, id: i + 1, name: `Producto ${String(i + 1).padStart(4, '0')}` }))
+    const user = userEvent.setup()
+    renderCatalog()
+    expect(await screen.findByText('1100 productos en el catálogo')).toBeInTheDocument()
+    expect(screen.getByText('Producto 0050')).toBeInTheDocument()
+    expect(screen.queryByText('Producto 0051')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Mostrar más productos' }))
+    expect(screen.getByText('Producto 0100')).toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: 'Buscar productos' }), '1100')
+    expect(await screen.findByText('Producto 1100')).toBeInTheDocument()
+  })
+
+  it('un aviso que apunta a un producto lejano lo deja pintado', async () => {
+    mocks.rows = Array.from({ length: 120 }, (_, i) => ({ ...NORMAL, id: i + 1, name: `Producto ${String(i + 1).padStart(4, '0')}` }))
+    renderCatalog('#producto-90')
+    expect(await screen.findByText('Producto 0090')).toBeInTheDocument()
   })
 
   it('sin la migración aplicada no aparece «Producto elaborado» ni los filtros', async () => {

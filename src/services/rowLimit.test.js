@@ -44,6 +44,7 @@ import {
   computeTotals, fetchSettledCashSources, getDashboardStats, getFilteredTotals,
   getFinancialDistribution, getMonthlySummary, getYearlySummary,
 } from './finanzas'
+import { listOfferProducts } from './storeOffers'
 import { supabase } from '@/config/supabase'
 
 const now = new Date()
@@ -132,5 +133,18 @@ describe('con la función de servidor', () => {
     mocks.rpc.mockResolvedValue({ data: null, error: { code: '57014' } })
     await expect(getDashboardStats('u')).rejects.toMatchObject({ code: '57014' })
     await expect(listAccountBalancesWithTransfers({ userId: 'u' })).rejects.toMatchObject({ code: '57014' })
+  })
+})
+
+describe('catálogo del Sitio Web', () => {
+  it('ofrece todos los productos para las ofertas, en orden alfabético', async () => {
+    mocks.tables = {
+      products: Array.from({ length: 1500 }, (_, i) => ({
+        id: i + 1, name: `P${String(1500 - i).padStart(4, '0')}`, is_for_sale: true, sale_channel: 'all',
+      })),
+    }
+    const list = await listOfferProducts('owner')
+    expect(list).toHaveLength(1500)
+    expect(list[0].name).toBe('P0001')
   })
 })

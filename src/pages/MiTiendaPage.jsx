@@ -41,6 +41,7 @@ import OrderCourierPanel from '@/components/tienda/OrderCourierPanel'
 import { PendingWebOrdersNotice, usePendingWebOrders } from '@/components/tienda/PendingWebOrders'
 import { notify, getSupabaseErrorMessage } from '@/services/notifications'
 import { supabase } from '@/config/supabase'
+import { fetchAllRows } from '@/services/fetchAllRows'
 import { useNotifications } from '@/context/NotificationsContext'
 
 const supportsNotifications = typeof Notification !== 'undefined'
@@ -590,6 +591,9 @@ function StoreOrders({ businessId, slug = null }) {
   )
 }
 
+// Filas que se pintan de una vez; el buscador y los filtros miran siempre el catálogo completo.
+const CATALOG_PAGE = 50
+
 const CATALOG_FILTERS = [
   { value: 'all', label: 'Todos' },
   { value: 'warehouse', label: 'De Almacén' },
@@ -597,10 +601,12 @@ const CATALOG_FILTERS = [
 ]
 
 function StoreProducts({ businessId }) {
+  const { hash } = useLocation()
   const { businessCurrencies } = useCurrency()
   const [uploadingId, setUploadingId] = useState(null)
   const [search, setSearch] = useState('')
   const [kind, setKind] = useState('all')
+  const [visible, setVisible] = useState(CATALOG_PAGE)
   const [dialog, setDialog] = useState({ open: false, product: null })
   const fileRefs = useRef({})
 
@@ -616,17 +622,18 @@ function StoreProducts({ businessId }) {
   const productsQuery = useQuery({
     queryKey: productsKey,
     queryFn: async () => {
-      let q = supabase
-        .from('products')
-        .select(preparedSupported
-          ? 'id, name, category, unit_price, currency, stock, min_stock, avg_cost, stock_unit, is_for_sale, is_prepared, sale_channel, sale_quota, image_url, description'
-          : 'id, name, category, unit_price, currency, stock, stock_unit, is_for_sale, sale_quota, image_url, description')
-        .eq('user_id', businessId)
-      // Los elaborados pausados siguen visibles aquí para poder reactivarlos.
-      q = preparedSupported ? q.or('is_for_sale.eq.true,is_prepared.eq.true') : q.eq('is_for_sale', true)
-      const { data, error } = await q.order('name').limit(200)
-      if (error) throw error
-      return data || []
+      // Élite no tiene tope de productos: se leen todos, por tandas.
+      const rows = await fetchAllRows(() => {
+        const q = supabase
+          .from('products')
+          .select(preparedSupported
+            ? 'id, name, category, unit_price, currency, stock, min_stock, avg_cost, stock_unit, is_for_sale, is_prepared, sale_channel, sale_quota, image_url, description'
+            : 'id, name, category, unit_price, currency, stock, stock_unit, is_for_sale, sale_quota, image_url, description')
+          .eq('user_id', businessId)
+        // Los elaborados pausados siguen visibles aquí para poder reactivarlos.
+        return preparedSupported ? q.or('is_for_sale.eq.true,is_prepared.eq.true') : q.eq('is_for_sale', true)
+      })
+      return rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' }))
     },
     enabled: Boolean(businessId) && !supportQuery.isLoading,
   })
@@ -667,6 +674,16 @@ function StoreProducts({ businessId }) {
       return (p.name || '').toLowerCase().includes(term) || (p.category || '').toLowerCase().includes(term)
     })
   }, [products, search, kind])
+
+  // Al buscar o filtrar se vuelve al principio de la lista.
+  useEffect(() => { setVisible(CATALOG_PAGE) }, [search, kind])
+
+  // Un aviso de la campana apunta a un producto concreto (#producto-ID): que esté pintado al llegar.
+  const linkedId = parseDeepLinkId(hash, 'producto')
+  useEffect(() => {
+    const index = linkedId ? products.findIndex((p) => String(p.id) === linkedId) : -1
+    if (index >= 0) setVisible((n) => Math.max(n, index + 1))
+  }, [linkedId, products])
 
   const openCreate = () => setDialog({ open: true, product: null })
   const openEdit = (product) => setDialog({ open: true, product })
@@ -771,7 +788,7 @@ function StoreProducts({ businessId }) {
         </div>
       ) : (
         <div className="divide-y rounded-xl border">
-          {filtered.map((product) => {
+          {filtered.slice(0, visible).map((product) => {
             const prepared = isPrepared(product)
             const paused = prepared && product.is_for_sale === false
             const stock = Number(product.stock) || 0
@@ -870,6 +887,19 @@ function StoreProducts({ businessId }) {
               </div>
             )
           })}
+        </div>
+      )}
+      {filtered.length > visible && (
+        <div className="flex flex-col items-center gap-2">
+          <p className="text-xs text-muted-foreground">Mostrando {visible} de {filtered.length}</p>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full sm:w-auto"
+            onClick={() => setVisible((n) => n + CATALOG_PAGE)}
+          >
+            Mostrar más productos
+          </Button>
         </div>
       )}
       {dialogNode}

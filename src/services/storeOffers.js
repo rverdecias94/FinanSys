@@ -1,4 +1,5 @@
 import { supabase } from '@/config/supabase'
+import { fetchAllRows } from '@/services/fetchAllRows'
 
 // Ofertas y cupones del Sitio Web (migración 20270122). RLS: solo el titular; crear y editar exige
 // plan Élite en el servidor.
@@ -23,14 +24,13 @@ const run = async (query) => {
 
 /** Productos que se venden en la web, con lo necesario para elegir precio y avisar de pérdidas. */
 export async function listOfferProducts(businessId) {
-  return await run(supabase
+  const rows = await fetchAllRows(() => supabase
     .from('products')
     .select('id, name, unit_price, currency, avg_cost, stock_unit')
     .eq('user_id', businessId)
     .eq('is_for_sale', true)
-    .in('sale_channel', ['all', 'store'])
-    .order('name')
-    .limit(1000)) || []
+    .in('sale_channel', ['all', 'store']))
+  return rows.sort((a, b) => (a.name || '').localeCompare(b.name || '', 'es', { sensitivity: 'base' }))
 }
 
 export async function listStoreOffers(businessId) {
