@@ -77,6 +77,48 @@ export function posStatsSheets(stats, { period, days }) {
   ]
 }
 
+/** Hojas del Excel de Ganancia (`buildProfitStats`). Canal y reposición solo van con Élite. */
+export function profitStatsSheets(stats, { period, isElite = false, replacement = null }) {
+  const warn = (list, reason) => list.map((p) => ({
+    Producto: p.name, Aviso: reason, Cantidad: p.qty, Precio: p.price, Costo: p.cost || '', Moneda: p.currency,
+  }))
+  const money = (t) => ({ Vendido: t.revenue, Costo: t.cost, Ganancia: t.profit, 'Margen (%)': pct(t.margin), Moneda: t.currency })
+  return [
+    {
+      name: 'Resumen',
+      rows: summaryRows([
+        ['Periodo', periodLabel(period)],
+        ...stats.totals.flatMap((t) => [
+          ['Ganancia', t.profit, t.currency],
+          ['Vendido', t.revenue, t.currency],
+          ['Costo de la mercancía', t.cost, t.currency],
+          ['Margen (%)', pct(t.margin), t.currency],
+        ]),
+        ...stats.excluded.map((e) => ['Vendido sin contar (falta costo o es dudoso)', e.value, e.currency]),
+        ...(isElite && replacement ? [['Ganancia si repones hoy', replacement.profit, replacement.currency]] : []),
+      ]),
+    },
+    {
+      name: 'Por producto',
+      rows: stats.totals.flatMap((t) => t.products.map((p) => ({
+        Producto: p.name, Cantidad: p.qty, ...money({ ...p, currency: t.currency }),
+      }))),
+    },
+    ...(isElite ? [{
+      name: 'Por canal',
+      rows: stats.channels.flatMap((c) => c.totals.map((t) => ({ Canal: c.label, ...money(t) }))),
+    }] : []),
+    {
+      name: 'Avisos',
+      rows: [
+        ...warn(stats.belowCost, 'Vendido por debajo del costo'),
+        ...warn(stats.doubtful, 'Revisa el costo: parece de otra moneda'),
+        ...warn(stats.missingCost, 'Sin costo registrado'),
+      ],
+    },
+  ]
+}
+
 /** Nombre de archivo: estadisticas-sitio-web-30-dias-2026-12-13 (o …-mes-actual-…) */
 export function statsFilename(kind, period, now = new Date()) {
   const span = period === MONTH_PERIOD ? 'mes-actual' : `${period}-dias`

@@ -187,8 +187,9 @@ describe('PlansPanel', () => {
     expect(items[1]).toMatch(/^Ofertas y cupones/)
     expect(items[2]).toMatch(/^Clientes/)
     expect(items[3]).toMatch(/^Qué comprar/)
-    expect(items[4]).toMatch(/reposición/)
-    expect(items.slice(5)).toEqual([
+    expect(items[4]).toMatch(/^Ganancia por canal/)
+    expect(items[5]).toMatch(/reposición/)
+    expect(items.slice(6)).toEqual([
       'Movimientos de caja sin límite mensual',
       'Productos de Almacén sin límite',
       'Áreas de Inventario sin límite',

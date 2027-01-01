@@ -21,6 +21,8 @@ vi.mock('@/components/tienda/StoreStatsPanel', () => ({
 }))
 vi.mock('@/components/mostrador/PosStatsPanel', () => ({ default: () => <div>panel-mostrador</div> }))
 
+vi.mock('@/components/stats/ProfitStatsPanel', () => ({ default: ({ isElite }) => <div>panel-ganancia elite={String(isElite)}</div> }))
+
 import EstadisticasPage from './EstadisticasPage'
 
 function renderAt(url = '/estadisticas') {
@@ -37,7 +39,7 @@ function renderAt(url = '/estadisticas') {
 describe('EstadisticasPage', () => {
   beforeEach(() => { Object.assign(perms, { isOwner: false, codes: [], loading: false }); sub.plan = 'premium' })
 
-  it('el titular Élite ve las dos pestañas y puede cambiar a Mostrador', async () => {
+  it('el titular Élite ve las tres pestañas y puede cambiar a Mostrador', async () => {
     perms.isOwner = true
     sub.plan = 'ultra'
     renderAt()
@@ -46,30 +48,36 @@ describe('EstadisticasPage', () => {
     expect(await screen.findByText('panel-mostrador')).toBeInTheDocument()
   })
 
-  it('el titular Negocio no ve «Sitio Web»: solo Mostrador, sin barra de pestañas', () => {
+  it('el titular Negocio no ve «Sitio Web»: Mostrador y Ganancia', async () => {
     perms.isOwner = true
     sub.plan = 'premium'
     renderAt()
-    expect(screen.queryAllByRole('tab')).toHaveLength(0)
+    expect(screen.getAllByRole('tab').map((t) => t.textContent)).toEqual(['Mostrador', 'Ganancia'])
     expect(screen.getByText('panel-mostrador')).toBeInTheDocument()
     expect(screen.queryByText(/panel-sitio/)).not.toBeInTheDocument()
   })
 
-  it('un administrador Élite (team.manage + finanzas.view) ve las dos y Sitio Web va por la función segura', () => {
+  it('un administrador Élite (team.manage + finanzas.view) ve las tres y Sitio Web va por la función segura', () => {
     perms.codes = ['team.manage', 'finanzas.view']
     sub.plan = 'ultra'
     renderAt()
-    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
     expect(screen.getByText(/panel-sitio owner=false/)).toBeInTheDocument()
   })
 
-  it('team.manage con finanzas.view en Negocio: solo Mostrador', () => {
+  it('team.manage con finanzas.view en Inicial: solo Mostrador, sin barra de pestañas ni Ganancia', () => {
     perms.codes = ['team.manage', 'finanzas.view']
-    sub.plan = 'premium'
+    sub.plan = 'free'
     renderAt()
     expect(screen.queryAllByRole('tab')).toHaveLength(0)
     expect(screen.getByText('panel-mostrador')).toBeInTheDocument()
     expect(screen.queryByText(/panel-sitio/)).not.toBeInTheDocument()
+  })
+
+  it('«Ganancia» se abre por su enlace y sabe si el negocio es Élite', () => {
+    perms.isOwner = true
+    renderAt('/estadisticas?tab=profit')
+    expect(screen.getByText('panel-ganancia elite=false')).toBeInTheDocument()
   })
 
   it('sin team.manage redirige al inicio', () => {

@@ -260,7 +260,15 @@
 - **Totales de movimientos:** `fetchTransactionSums` (`services/finanzas.js`) → RPC `get_transaction_sums` (una fila por mes/tipo/moneda/categoría/estado, sin anulados). La usan panel, resúmenes, distribución, `getFilteredTotals` y presupuestos. **Saldos de cajas:** RPC `get_account_movement_totals`. Devuelven `jsonb` (sin tope) y, sin `finanzas.view`, `[]`.
 - **Si hacen falta las filas:** `fetchAllRows(() => consulta)` (`services/fetchAllRows.js`): avanza por `id`, que debe ir en el select. Páginas con `.range()`: añadir siempre `id` como desempate del orden. No pasar miles de ids a `.in()`.
 - **Saldo inicial:** `updateBalanceConfig` → RPC `set_initial_balances` (exige `config.edit`), que recalcula la caja con `paid_amount`, igual que el trigger. Antes el cliente sumaba `amount` y metía lo pendiente de cobro en «Caja cobrada».
-- Regresión: `src/services/rowLimit.test.js` simula el corte de 1.000. Topes que siguen a propósito: historial del Mostrador (300, avisa), pedidos web (200), catálogo de Sitio Web (200) y elaborados (300).
+- Regresión: `src/services/rowLimit.test.js` simula el corte de 1.000. Topes que siguen a propósito: historial del Mostrador (300, avisa), pedidos web (200), elaborados (300).
+
+## 5.28 Ganancia real (Negocio y Élite, 2027-01-01; sin migración)
+- **Estadísticas → Ganancia** (`/estadisticas?tab=profit`, `ProfitStatsPanel`): vendido − `sale_items.unit_cost` (el costo sellado en la venta). Entra el titular, o `team.manage` + `finanzas.view`, con plan de pago (`statsTabsFor`, `isPaid`). Cuenta Mostrador, Sitio Web y ventas de producto de Finanzas, también por cobrar; no anuladas. Siempre por moneda. No resta sueldos ni alquiler, y la pantalla lo dice.
+- **Negocio:** ganancia, margen (ganancia ÷ vendido), por producto, Excel y avisos. **Élite:** además por canal y «Si repones hoy».
+- **Una línea sin costo, o con precio y costo que difieren más de 20×** (costo escrito en otra moneda), NO entra en la ganancia: se avisa (`costStatus` en `utils/profitStats.js`). Corregir el costo no cambia las ventas ya hechas.
+- **«Si repones hoy»** solo ajusta lo vendido en CUP: costo × tasa actual ÷ tasa de la última entrada (la sellada, o la registrada para ese día). Las tasas pueden estar guardadas en los dos sentidos (970 o 0,00103) según la moneda principal: pasar siempre por `cupPerUnit`.
+- `transactions.date` de las ventas es un día sin hora: leerlo con `soldOn`, no con `new Date` (en Cuba se corre al día anterior).
+- **Catálogo y Ofertas del Sitio Web** leen todos los productos con `fetchAllRows` (antes topes de 200 y 1.000); el Catálogo pinta de 50 en 50.
 
 ## 6. Supabase
 - Cliente: `src/config/supabase.jsx` usa `import.meta.env.VITE_SUPABASE_URL` y `VITE_SUPABASE_ANON_KEY`. ⚠️ No se pasan opciones de auth (`persistSession`, `autoRefreshToken`, `detectSessionInUrl`) — revisar.

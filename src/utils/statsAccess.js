@@ -13,11 +13,13 @@ export function canAccessStats({ isOwner, hasPermission }) {
  * - «Sitio Web» (store): solo si el negocio tiene web, es decir plan Élite (`isElite`).
  *   El plan Negocio no tiene Sitio Web, así que no ve esa pestaña.
  * - «Mostrador» (pos): titular o `finanzas.view` (sus cifras salen de Finanzas).
+ * - «Ganancia» (profit): igual que Mostrador, y solo con un plan de pago (`isPaid`).
  */
-export function statsTabsFor({ isOwner, hasPermission, isElite = false }) {
+export function statsTabsFor({ isOwner, hasPermission, isElite = false, isPaid = isElite }) {
   if (!canAccessStats({ isOwner, hasPermission })) return []
   const tabs = []
   if (isElite) tabs.push('store')
   if (isOwner || hasPermission('finanzas.view')) tabs.push('pos')
+  if (isPaid && tabs.includes('pos')) tabs.push('profit')
   return tabs
 }

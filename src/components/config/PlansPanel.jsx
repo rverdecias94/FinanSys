@@ -159,6 +159,7 @@ export function PlansPanel() {
           { text: 'Exportar a Excel y Word, e informes con tu marca y sin marca de agua' },
           { text: 'Historial de cambios: quién hizo qué' },
           { text: 'Mostrador: punto de venta, también sin conexión' },
+          { text: 'Ganancia real: cuánto ganas y con qué productos' },
         ],
       },
       {
@@ -173,6 +174,7 @@ export function PlansPanel() {
           { text: 'Ofertas y cupones de descuento en tu Sitio Web' },
           { text: 'Clientes: quién te compra más y quién dejó de venir' },
           { text: 'Qué comprar: qué reponer y cuánto, según lo que vendes' },
+          { text: 'Ganancia por canal, y cuánto te queda si repones con el dólar de hoy' },
           { text: 'Precios de reposición de muchos productos a la vez, y pruebas de «¿y si el dólar sube?»' },
         ],
         moreTitle: 'Y con más capacidad',

@@ -58,7 +58,7 @@ export const NAV_GROUPS = [
       // Solo titular Élite: reúne datos personales de compradores (Privacidad 3.8).
       { to: '/clientes', label: 'Clientes', icon: UserRoundCheck, ownerOnly: true, eliteOnly: true, hint: 'Quién compra más y quién dejó de venir' },
       // Titular o quien administra (team.manage); la pestaña del Mostrador exige además finanzas.view.
-      { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Cómo se vende: Sitio Web y Mostrador' },
+      { to: '/estadisticas', label: 'Estadísticas', icon: BarChart3, permission: 'team.manage', hint: 'Cómo se vende y cuánto ganas' },
     ],
   },
   {
