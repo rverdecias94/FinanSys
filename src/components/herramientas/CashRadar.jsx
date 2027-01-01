@@ -9,6 +9,7 @@ import {
   CalendarRange,
   Package,
   Radar,
+  Target,
   TrendingDown,
   Wallet,
 } from 'lucide-react'
@@ -16,6 +17,7 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Legend,
   ResponsiveContainer,
   Tooltip as RechartsTooltip,
   XAxis,
@@ -86,14 +88,20 @@ export function CashRadar({ isElite = false }) {
 
   const radar = radarQuery.data
   const chartData = radar?.series || []
-  const dip = Boolean(radar?.firstNegativeDay)
+  const hasIncome = Boolean(radar?.hasIncomeSignal)
+  // Con ventas típicas, la cifra realista es el "esperado"; el comprometido queda de referencia.
+  const endValue = radar ? (hasIncome ? radar.expectedEndBalance : radar.endBalance) : 0
+  const dip = Boolean(radar?.firstNegativeDay) && !(hasIncome && (radar?.expectedMinBalance ?? 0) >= 0)
   const endTone = !radar
     ? 'text-foreground'
-    : radar.endBalance < 0
+    : endValue < 0
       ? 'text-destructive'
-      : radar.endBalance < radar.startBalance
+      : endValue < radar.startBalance
         ? 'text-warning'
         : 'text-success'
+  // Meta de ventas: ¿tus entradas típicas cubren la bajada del comprometido?
+  const breakEven = radar?.breakEvenPerDay || 0
+  const coversBreakEven = hasIncome && radar && radar.dailyIncome >= breakEven
 
   return (
     <div className="space-y-4">
@@ -228,11 +236,16 @@ export function CashRadar({ isElite = false }) {
                 </div>
                 <div className="rounded-xl border bg-muted/20 p-3">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    En {horizonDays} días
+                    En {horizonDays} días{hasIncome ? ' (esperado)' : ''}
                   </p>
                   <p className={cn('mt-1 text-lg font-semibold tabular-nums', endTone)}>
-                    {formatCurrency(radar.endBalance, baseCurrency)}
+                    {formatCurrency(endValue, baseCurrency)}
                   </p>
+                  {hasIncome && (
+                    <p className="mt-1 text-[11px] text-muted-foreground leading-snug">
+                      Solo compromisos: {formatCurrency(radar.endBalance, baseCurrency)}
+                    </p>
+                  )}
                 </div>
                 <div className="rounded-xl border bg-muted/20 p-3">
                   <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
@@ -274,6 +287,10 @@ export function CashRadar({ isElite = false }) {
                         <stop offset="0%" stopColor="hsl(var(--primary))" stopOpacity={0.35} />
                         <stop offset="100%" stopColor="hsl(var(--primary))" stopOpacity={0.02} />
                       </linearGradient>
+                      <linearGradient id="radarFillExpected" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="hsl(var(--success))" stopOpacity={0.32} />
+                        <stop offset="100%" stopColor="hsl(var(--success))" stopOpacity={0.02} />
+                      </linearGradient>
                     </defs>
                     <CartesianGrid strokeDasharray="3 3" className="stroke-border" />
                     <XAxis
@@ -286,8 +303,11 @@ export function CashRadar({ isElite = false }) {
                       tick={{ fontSize: 11 }}
                       width={56}
                       domain={[
-                        (dataMin) => Math.max(0, Math.floor(Number(dataMin) * 0.97)),
-                        (dataMax) => Math.ceil(Number(dataMax) * 1.01),
+                        (dataMin) => {
+                          const n = Number(dataMin)
+                          return n >= 0 ? Math.floor(n * 0.97) : Math.floor(n * 1.05)
+                        },
+                        (dataMax) => Math.ceil(Number(dataMax) * 1.02),
                       ]}
                       tickFormatter={(v) => {
                         const n = Number(v)
@@ -302,21 +322,93 @@ export function CashRadar({ isElite = false }) {
                         background: 'hsl(var(--card))',
                         fontSize: 12,
                       }}
-                      formatter={(value) => [formatCurrency(Number(value) || 0, baseCurrency), 'Saldo']}
+                      formatter={(value, name) => [formatCurrency(Number(value) || 0, baseCurrency), name]}
                       labelFormatter={(label, payload) => payload?.[0]?.payload?.date || label}
                     />
-                    <Area
-                      type="monotone"
-                      dataKey="balance"
-                      stroke="hsl(var(--primary))"
-                      fill="url(#radarFill)"
-                      strokeWidth={2}
-                      isAnimationActive
-                      animationDuration={700}
-                    />
+                    {hasIncome && (
+                      <Legend
+                        verticalAlign="top"
+                        height={24}
+                        iconType="plainline"
+                        wrapperStyle={{ fontSize: 11 }}
+                      />
+                    )}
+                    {hasIncome ? (
+                      <>
+                        <Area
+                          type="monotone"
+                          dataKey="committed"
+                          name="Comprometido"
+                          stroke="hsl(var(--muted-foreground))"
+                          fill="transparent"
+                          strokeWidth={1.5}
+                          strokeDasharray="4 4"
+                          dot={false}
+                          isAnimationActive
+                          animationDuration={700}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="expected"
+                          name="Esperado"
+                          stroke="hsl(var(--success))"
+                          fill="url(#radarFillExpected)"
+                          strokeWidth={2}
+                          dot={false}
+                          isAnimationActive
+                          animationDuration={700}
+                        />
+                      </>
+                    ) : (
+                      <Area
+                        type="monotone"
+                        dataKey="committed"
+                        name="Comprometido"
+                        stroke="hsl(var(--primary))"
+                        fill="url(#radarFill)"
+                        strokeWidth={2}
+                        dot={false}
+                        isAnimationActive
+                        animationDuration={700}
+                      />
+                    )}
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
+
+              {hasIncome ? (
+                <div className={cn(
+                  'flex items-start gap-2 rounded-lg border px-3 py-2.5 text-sm',
+                  coversBreakEven ? 'border-success/40 bg-success/5' : 'border-warning/40 bg-warning/5'
+                )}>
+                  <Target className={cn('mt-0.5 h-4 w-4 shrink-0', coversBreakEven ? 'text-success' : 'text-warning')} />
+                  <div className="min-w-0">
+                    {breakEven > 0 ? (
+                      <>
+                        <p className="font-medium text-foreground">
+                          Vendes ~{formatCurrency(radar.dailyIncome, baseCurrency)} al día.
+                          Para no bajar la caja necesitas ~{formatCurrency(breakEven, baseCurrency)} al día.
+                        </p>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {coversBreakEven
+                            ? 'Tus ventas típicas cubren tus salidas en este plazo.'
+                            : 'Tus ventas típicas no alcanzan a cubrir las salidas: prioriza cobros o ventas.'}
+                        </p>
+                      </>
+                    ) : (
+                      <p className="font-medium text-foreground">
+                        Tus entradas típicas (~{formatCurrency(radar.dailyIncome, baseCurrency)} al día)
+                        cubren tus salidas en este plazo.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <p className="rounded-lg border bg-muted/20 px-3 py-2.5 text-xs text-muted-foreground">
+                  Aún no hay suficiente historial de ventas para estimar tus entradas típicas.
+                  La línea muestra solo tus compromisos; registra tus ventas para afinar la proyección.
+                </p>
+              )}
 
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="rounded-lg border px-3 py-2">
@@ -368,7 +460,10 @@ export function CashRadar({ isElite = false }) {
               <p className="text-[11px] text-muted-foreground leading-relaxed">
                 Gráfica en {baseCurrency}, tu moneda principal. Si hay pagos en otra moneda, entran
                 convertidos con la tasa de hoy ({radar.eventCount} movimientos programados).
-                Sirve para orientarte; no es un presupuesto ni un consejo fiscal.
+                {hasIncome
+                  ? ' «Esperado» usa tus entradas típicas de las últimas 4 semanas: es un estimado, no ventas garantizadas.'
+                  : ''}
+                {' '}Sirve para orientarte; no es un presupuesto ni un consejo fiscal.
               </p>
             </>
           )}

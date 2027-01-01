@@ -150,6 +150,24 @@ export function buildCashRadar(input) {
     ...payEvents,
   ].map(toBase).filter(Boolean)
 
+  // Entradas típicas por día (promedio del historial), convertidas a la moneda base.
+  // Es un estimado para la línea "esperado"; NO entra en el comprometido.
+  const dailyIncomeByCurrency = input.dailyIncomeByCurrency || {}
+  let dailyIncomeBase = 0
+  for (const [cur, amt] of Object.entries(dailyIncomeByCurrency)) {
+    const val = Number(amt)
+    if (!Number.isFinite(val) || val <= 0) continue
+    const c = String(cur).toUpperCase()
+    if (c === baseCurrency) { dailyIncomeBase += val; continue }
+    const raw = ratesMap?.[c]
+    const rate = Number(raw?.units_per_base ?? raw)
+    if (!Number.isFinite(rate) || rate <= 0) { unconvertedCurrencies.add(c); continue }
+    convertedCurrencies.add(c)
+    dailyIncomeBase += val / rate
+  }
+  dailyIncomeBase = roundMoney(dailyIncomeBase)
+  const hasIncomeSignal = dailyIncomeBase > 0
+
   // Agregar por día
   const byDay = new Map()
   for (let i = 0; i <= horizonDays; i++) {
@@ -179,6 +197,7 @@ export function buildCashRadar(input) {
   let firstNegativeDay = null
   let totalIn = 0
   let totalOut = 0
+  let expectedMin = startBalance
 
   for (let i = 0; i <= horizonDays; i++) {
     const d = addDays(today, i)
@@ -192,10 +211,16 @@ export function buildCashRadar(input) {
       minBalanceDay = key
     }
     if (firstNegativeDay == null && balance < 0) firstNegativeDay = key
+    // "Esperado" = comprometido + las entradas típicas acumuladas hasta ese día
+    // (el día 0 aún no sumó ninguna venta completa).
+    const expected = roundMoney(balance + dailyIncomeBase * i)
+    if (expected < expectedMin) expectedMin = expected
     series.push({
       date: key,
       label: i === 0 ? 'Hoy' : `${d.getDate()}/${d.getMonth() + 1}`,
       balance,
+      committed: balance,
+      expected,
       inflow: bucket.inflow,
       outflow: bucket.outflow,
       dayIndex: i,
@@ -203,6 +228,11 @@ export function buildCashRadar(input) {
   }
 
   const endBalance = series[series.length - 1]?.balance ?? startBalance
+  const expectedEndBalance = roundMoney(endBalance + dailyIncomeBase * horizonDays)
+  // Meta diaria: cuánto hay que ingresar al día para que la caja no baje respecto a hoy.
+  const breakEvenPerDay = endBalance < startBalance
+    ? roundMoney((startBalance - endBalance) / horizonDays)
+    : 0
 
   // Acciones priorizadas
   const actions = []
@@ -255,7 +285,12 @@ export function buildCashRadar(input) {
     })
   }
 
-  if (firstNegativeDay) {
+  // Con ventas típicas que sostienen la caja, no gritamos "negativo"/"baja":
+  // el esperado manda. Sin señal de ingresos, se mantiene el aviso del comprometido.
+  const expectedHolds = hasIncomeSignal && expectedMin >= 0
+  const expectedStaysUp = hasIncomeSignal && expectedEndBalance >= startBalance
+
+  if (firstNegativeDay && !expectedHolds) {
     actions.unshift({
       id: 'cash-dip',
       kind: 'cash',
@@ -264,7 +299,7 @@ export function buildCashRadar(input) {
       detail: `Primera fecha crítica: ${firstNegativeDay}. Revisa cobros o aplaza pagos.`,
       href: '/finanzas',
     })
-  } else if (endBalance < startBalance) {
+  } else if (endBalance < startBalance && !expectedStaysUp) {
     const drop = roundMoney(startBalance - endBalance)
     actions.unshift({
       id: 'cash-down',
@@ -282,6 +317,11 @@ export function buildCashRadar(input) {
     horizonDays,
     startBalance,
     endBalance,
+    expectedEndBalance,
+    expectedMinBalance: roundMoney(expectedMin),
+    dailyIncome: dailyIncomeBase,
+    hasIncomeSignal,
+    breakEvenPerDay,
     minBalance,
     minBalanceDay,
     firstNegativeDay,

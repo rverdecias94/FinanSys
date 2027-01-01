@@ -30,7 +30,9 @@ export const queryPersister = createAsyncStoragePersister({
 //     (cupo de venta al cliente `sale_quota`; `stock` del Mostrador = stock ofrecido).
 // v9: se purga un `['prepared-support']` = false que quedó guardado antes de aplicar la
 //     migración de elaborados (ese «no» se rehidrataba y ocultaba la función para siempre).
-export const CACHE_BUSTER = 'gestia-rq-v11'
+// v12: el Radar de caja (['cash-radar']) cambia de forma: la serie ahora lleva
+//      `committed`/`expected` y campos de ventas típicas/meta; invalida la caché vieja.
+export const CACHE_BUSTER = 'gestia-rq-v12'
 
 // Queries que se vuelven a consultar siempre al abrir la app (nunca rehidratar su valor).
 // 'store-quote': cotización de la tienda con cupón; 'purchase-rows': páginas de «Qué comprar»

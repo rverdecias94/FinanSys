@@ -124,6 +124,85 @@ describe('cashRadar', () => {
     expect(short.firstNegativeDay).toBeNull()
   })
 
+  it('suma entradas típicas en la línea esperado y calcula la meta de equilibrio', () => {
+    const radar = buildCashRadar({
+      today,
+      baseCurrency: 'USD',
+      horizonDays: 30,
+      balances: { USD: 300 },
+      recurring: [{
+        id: 1,
+        is_active: true,
+        type: 'expense',
+        amount: 200,
+        currency: 'USD',
+        description: 'Nómina',
+        frequency: 'monthly',
+        next_run: '2026-10-30',
+      }],
+      receivables: [],
+      payables: [],
+      dailyIncomeByCurrency: { USD: 10 },
+    })
+
+    expect(radar.hasIncomeSignal).toBe(true)
+    expect(radar.dailyIncome).toBe(10)
+    // Comprometido: 300 − 200 = 100. Baja 200 en 30 días → 200/30 = 6,67/día.
+    expect(radar.series.at(-1).committed).toBe(100)
+    expect(radar.series.at(-1).expected).toBe(400) // 100 + 10×30
+    expect(radar.series.at(-1).balance).toBe(100)  // compat: balance = comprometido
+    expect(radar.breakEvenPerDay).toBe(6.67)
+    expect(radar.expectedEndBalance).toBe(400)
+    // Con ventas típicas el esperado queda por encima de hoy → sin alarma de "la caja baja".
+    expect(radar.actions.some((a) => a.id === 'cash-down')).toBe(false)
+  })
+
+  it('sin ingresos, hasIncomeSignal es false y esperado = comprometido', () => {
+    const radar = buildCashRadar({
+      today,
+      baseCurrency: 'USD',
+      horizonDays: 15,
+      balances: { USD: 500 },
+      recurring: [],
+      receivables: [],
+      payables: [],
+    })
+    expect(radar.hasIncomeSignal).toBe(false)
+    expect(radar.dailyIncome).toBe(0)
+    expect(radar.series.every((s) => s.expected === s.committed)).toBe(true)
+  })
+
+  it('convierte las entradas típicas de otra moneda a la base', () => {
+    const radar = buildCashRadar({
+      today,
+      baseCurrency: 'USD',
+      horizonDays: 30,
+      balances: { USD: 1000 },
+      recurring: [],
+      receivables: [],
+      payables: [],
+      rates: { CUP: { units_per_base: 980 } },
+      dailyIncomeByCurrency: { CUP: 9800 },
+    })
+    expect(radar.dailyIncome).toBe(10) // 9800 / 980
+    expect(radar.hasIncomeSignal).toBe(true)
+  })
+
+  it('la meta de equilibrio es 0 cuando la caja no baja', () => {
+    const radar = buildCashRadar({
+      today,
+      baseCurrency: 'USD',
+      horizonDays: 30,
+      balances: { USD: 1000 },
+      recurring: [],
+      receivables: [],
+      payables: [],
+      dailyIncomeByCurrency: { USD: 5 },
+    })
+    expect(radar.breakEvenPerDay).toBe(0)
+    expect(radar.expectedEndBalance).toBe(1150) // 1000 + 5×30
+  })
+
   it('no cuenta dos veces CxC pendiente ya metida en el ledger', () => {
     // Ledger 1000 incluye CxC pendiente 800; caja usable = 200
     const radar = buildCashRadar({
