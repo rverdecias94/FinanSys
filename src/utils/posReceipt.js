@@ -7,10 +7,14 @@ import { formatLineQty } from '@/utils/posTicket'
 // `paid` = { [moneda]: { received, change } }.
 export function buildReceipt({
   folio, lines, totals, paid, method, label, customer, note, businessName, storeWhatsapp = '', date = new Date(), cross = null,
-  pending = false, payments = null, changeGiven = null,
+  pending = false, payments = null, changeGiven = null, loyalty = null,
 }) {
   return {
     folio,
+    // Fidelización (Élite): { groupName, pct, discount: [{currency, amount}] } o null.
+    loyalty: loyalty && Number(loyalty.pct) > 0
+      ? { groupName: loyalty.groupName || '', pct: Number(loyalty.pct), discount: Array.isArray(loyalty.discount) ? loyalty.discount : [] }
+      : null,
     // Cobrado sin conexión: sin folio ni confirmación del servidor hasta que se sincronice.
     pending: Boolean(pending),
     date,
@@ -65,6 +69,12 @@ export function receiptText(r) {
   ]
   if (r.pending) out.push(`⚠ ${PENDING_NOTE}`)
   if (r.customerName) out.push(`Cliente: ${r.customerName}`)
+  if (r.loyalty) {
+    out.push(`${r.loyalty.groupName ? `Cliente ${r.loyalty.groupName}` : 'Cliente'} (−${r.loyalty.pct} %)`)
+    if (r.loyalty.discount.length) {
+      out.push(`Descuento: ${r.loyalty.discount.map((d) => formatCatalogPrice(d.amount, d.currency)).join(' · ')}`)
+    }
+  }
   out.push('')
   for (const l of r.lines) {
     out.push(`${formatLineQty(l)} × ${l.name} — ${formatCatalogPrice(l.amount, l.currency)}`)
@@ -115,7 +125,7 @@ export async function downloadPosReceiptPdf(r) {
   const pendingLines = r.pending ? wrap(PENDING_NOTE, W - 2 * M) : []
   const height = 38 + (pendingLines.length ? pendingLines.length * 4 + 3 : 0)
     + rows.reduce((h, row) => h + row.name.length * 4 + 5, 0)
-    + r.totals.length * 14 + (r.cross ? 18 : 0) + (r.payments ? (r.payments.length + (r.changeGiven ? 1 : 0)) * 4 : 0) + (r.customerName ? 5 : 0) + (r.note ? 10 : 0) + 18
+    + r.totals.length * 14 + (r.cross ? 18 : 0) + (r.payments ? (r.payments.length + (r.changeGiven ? 1 : 0)) * 4 : 0) + (r.customerName ? 5 : 0) + (r.loyalty ? 5 : 0) + (r.note ? 10 : 0) + 18
 
   const doc = new jsPDF({ unit: 'mm', format: [W, Math.max(height, 90)] })
   let y = 9
@@ -135,6 +145,9 @@ export async function downloadPosReceiptPdf(r) {
     doc.setFont(undefined, 'normal')
   }
   if (r.customerName) { center(`Cliente: ${r.customerName}`, 8); y += 4 }
+  if (r.loyalty) {
+    center(`${r.loyalty.groupName ? `Cliente ${r.loyalty.groupName}` : 'Cliente'} (-${r.loyalty.pct} %)`, 8); y += 4
+  }
   y += 1; rule()
 
   doc.setFontSize(8)

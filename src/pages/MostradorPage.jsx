@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { BarcodeScannerDialog } from '@/components/barcode/BarcodeScannerDialog'
 import { onlineManager, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
-  AlertTriangle, Banknote, Camera, CheckCircle2, ChevronUp, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
+  AlertTriangle, BadgePercent, Banknote, Camera, CheckCircle2, ChevronUp, ClipboardList, CloudOff, Crown, FileDown, Loader2, MessageCircle, Minus, Plus, Receipt, ScanBarcode,
   Pencil, Search, Settings, ShoppingCart, Trash2, UserRound, WifiOff, X, XCircle,
 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -50,6 +50,8 @@ import {
 } from '@/utils/posReceipt'
 import { formatCatalogPrice } from '@/utils/publicCatalog'
 import { stockUnitShort } from '@/utils/stockUnit'
+import { listGroups } from '@/services/loyalty'
+import { applyLoyaltyToLines, discountPctOf, loyaltyDiscountTotals, recognitionLabel, resolveGroup } from '@/utils/loyalty'
 
 // Por debajo de este stock se avisa «Quedan N» (igual que la tienda pública).
 const LOW_STOCK_THRESHOLD = 5
@@ -198,7 +200,7 @@ function Stepper({ quantity, max, onChange, ariaName }) {
 /* ── Ticket ───────────────────────────────────────────────────────────── */
 
 function TicketPanel({
-  lines, totals, onQty, onWeight, onClear, businessId,
+  lines, totals, loyalty, onQty, onWeight, onClear, businessId,
   customer, onCustomer, canPickCustomer, canCreateCustomer, note, onNote,
   onCheckout, inSheet = false,
 }) {
@@ -279,6 +281,19 @@ function TicketPanel({
             </ul>
 
             <div className="space-y-1.5 rounded-xl bg-muted/40 px-3 py-2.5">
+              {loyalty && loyalty.pct > 0 && (
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border/60 pb-2">
+                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-success">
+                    <BadgePercent className="h-4 w-4" aria-hidden="true" />
+                    {loyalty.groupName ? `Cliente ${loyalty.groupName}` : 'Cliente'} · −{Number(loyalty.pct)} %
+                  </span>
+                  {loyalty.discount?.length > 0 && (
+                    <span className="text-xs font-medium text-success tabular-nums">
+                      −{loyalty.discount.map((d) => formatCatalogPrice(d.amount, d.currency)).join(' · ')}
+                    </span>
+                  )}
+                </div>
+              )}
               {totals.map(({ currency, amount }) => (
                 <div key={currency} className="flex items-baseline justify-between gap-3 text-base font-extrabold tabular-nums">
                   <span className="text-sm font-medium text-muted-foreground">Subtotal {currency}</span>
@@ -855,6 +870,19 @@ function ReceiptDialog({ receipt, onClose }) {
         </ul>
 
         <div className="space-y-2 rounded-xl bg-muted/40 px-3 py-2.5">
+          {receipt.loyalty && (
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-border/60 pb-2">
+              <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-success">
+                <BadgePercent className="h-4 w-4" aria-hidden="true" />
+                {receipt.loyalty.groupName ? `Cliente ${receipt.loyalty.groupName}` : 'Cliente'} · −{receipt.loyalty.pct} %
+              </span>
+              {receipt.loyalty.discount?.length > 0 && (
+                <span className="text-xs font-medium text-success tabular-nums">
+                  −{receipt.loyalty.discount.map((d) => formatCatalogPrice(d.amount, d.currency)).join(' · ')}
+                </span>
+              )}
+            </div>
+          )}
           {receipt.totals.map((t) => (
             <div key={t.currency} className="space-y-1">
               <div className="flex items-baseline justify-between gap-3 font-extrabold tabular-nums">
@@ -980,8 +1008,30 @@ export default function MostradorPage() {
     ))
   }, [products, search])
 
-  const lines = useMemo(() => buildLines(cart, products), [cart, products])
+  // Fidelización (solo Élite): el cliente elegido puede tener un grupo con % de descuento. Los grupos
+  // se leen una vez (se cachean, así el descuento también funciona sin conexión para el ticket abierto).
+  const isElite = subscription?.plan_id === 'ultra'
+  const groupsQuery = useQuery({
+    queryKey: ['loyalty-groups', businessId],
+    queryFn: () => listGroups(businessId),
+    enabled: Boolean(businessId && canUsePos && isElite),
+    staleTime: 60_000,
+    retry: false,
+    meta: { silent: true },
+  })
+  const loyaltyGroup = useMemo(
+    () => (isElite && customer?.loyalty_group_id ? resolveGroup(customer.loyalty_group_id, groupsQuery.data || []) : null),
+    [isElite, customer, groupsQuery.data],
+  )
+  const loyaltyPct = discountPctOf(loyaltyGroup)
+
+  const lines = useMemo(() => applyLoyaltyToLines(buildLines(cart, products), loyaltyPct), [cart, products, loyaltyPct])
   const totals = useMemo(() => totalsByCurrency(lines), [lines])
+  const loyaltyDiscount = useMemo(() => loyaltyDiscountTotals(lines), [lines])
+  // Info de fidelización para ticket y comprobante (solo si hay descuento aplicado).
+  const loyalty = loyaltyGroup
+    ? { groupName: recognitionLabel(loyaltyGroup), pct: loyaltyPct, discount: loyaltyDiscount }
+    : null
   const qtyById = useMemo(() => Object.fromEntries(lines.map((l) => [l.productId, l.quantity])), [lines])
 
   // Caja de cualquier moneda (también la de pago y la del vuelto, que pueden no estar en el ticket).
@@ -1178,6 +1228,7 @@ export default function MostradorPage() {
         method,
         label,
         customer,
+        loyalty,
         note,
         businessName: contextQuery.data?.business_name,
         storeWhatsapp: contextQuery.data?.store_whatsapp,
@@ -1233,6 +1284,7 @@ export default function MostradorPage() {
   const ticketProps = {
     lines,
     totals,
+    loyalty,
     onQty: setQty,
     onWeight: setWeightFor,
     onClear: clearTicket,

@@ -16,7 +16,7 @@ const MAX_RESULTS = 6
 const onlyDigits = (v) => String(v || '').replace(/\D/g, '')
 // «5555 1234» o «+53 5555…» busca por teléfono; cualquier letra, por nombre.
 const isPhoneSearch = (term) => /^[\d\s()+-]+$/.test(term) && onlyDigits(term).length >= 4
-const toCustomer = (c) => ({ id: c.id, name: c.name, phone: c.phone || '' })
+const toCustomer = (c) => ({ id: c.id, name: c.name, phone: c.phone || '', loyalty_group_id: c.loyalty_group_id || null })
 
 async function searchByPhone({ businessId, term, kind }) {
   const { data } = await listContacts({ userId: businessId, businessId, phone: term, kind, pageSize: 50 })

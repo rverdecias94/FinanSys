@@ -39,7 +39,7 @@ describe('CustomerPicker', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Ana Prueba' }))
     expect(screen.queryByRole('button', { name: 'Otro' })).not.toBeInTheDocument()
     expect(listContacts).toHaveBeenLastCalledWith(expect.objectContaining({ phone: '5000 00', kind: 'cliente' }))
-    expect(onChange).toHaveBeenCalledWith({ id: 1, name: 'Ana Prueba', phone: '+53 5000 0001' })
+    expect(onChange).toHaveBeenCalledWith({ id: 1, name: 'Ana Prueba', phone: '+53 5000 0001', loyalty_group_id: null })
   })
 
   it('encuentra a quien compró en la tienda y precarga «Nuevo cliente» al elegirlo', async () => {
@@ -71,7 +71,7 @@ describe('CustomerPicker', () => {
     expect(screen.getByLabelText('Nombre')).toHaveValue('Ana Prueba')
     await userEvent.type(screen.getByLabelText(/Teléfono/), '50000001')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ id: 5, name: 'Ana Prueba', phone: '+5350000001' }))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ id: 5, name: 'Ana Prueba', phone: '+5350000001', loyalty_group_id: null }))
     expect(createContact).toHaveBeenCalledWith({ name: 'Ana Prueba', kind: 'cliente', phone: '+5350000001' }, 'b1', 'b1')
   })
 
@@ -82,7 +82,7 @@ describe('CustomerPicker', () => {
     await userEvent.type(screen.getByLabelText('Nombre'), 'Ana')
     await userEvent.type(screen.getByLabelText(/Teléfono/), '50000001')
     await userEvent.click(screen.getByRole('button', { name: 'Guardar' }))
-    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ id: 3, name: 'Ana Vieja', phone: '5000 0001' }))
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith({ id: 3, name: 'Ana Vieja', phone: '5000 0001', loyalty_group_id: null }))
     expect(createContact).not.toHaveBeenCalled()
   })
 

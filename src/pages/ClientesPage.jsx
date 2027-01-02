@@ -9,6 +9,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog'
 import { ResponsiveListing } from '@/components/common/ResponsiveListing'
 import { ContactModal } from '@/components/contactos/ContactModal'
 import CustomerSheet from '@/components/clientes/CustomerSheet'
+import LoyaltyTab from '@/components/clientes/LoyaltyTab'
 import { MoneyList, StatusBadge, WhatsappButton } from '@/components/clientes/CustomerParts'
 import { useBusiness } from '@/context/BusinessContext'
 import { useSubscription } from '@/context/SubscriptionContext'
@@ -69,6 +70,7 @@ export default function ClientesPage() {
   const isElite = subscription?.plan_id === 'ultra'
   const today = todayLocalIso()
 
+  const [tab, setTab] = useState('list')
   const [filter, setFilter] = useState('all')
   const [search, setSearch] = useState('')
   const [chosenCurrency, setCurrency] = useState(null)
@@ -184,7 +186,28 @@ export default function ClientesPage() {
         </p>
       </div>
 
-      {!query.data && query.fetchStatus === 'paused' ? (
+      <div role="tablist" aria-label="Secciones de clientes" className="flex flex-wrap gap-2">
+        {[{ key: 'list', label: 'Lista' }, { key: 'loyalty', label: 'Fidelización' }].map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={cn(
+              'inline-flex h-10 items-center rounded-full border px-4 text-sm font-medium transition-colors coarse:h-11',
+              'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+              tab === t.key ? 'border-primary bg-primary text-primary-foreground' : 'bg-card text-foreground hover:bg-muted',
+            )}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'loyalty' ? (
+        <LoyaltyTab businessId={businessId} />
+      ) : !query.data && query.fetchStatus === 'paused' ? (
         <Notice icon={WifiOff}>Clientes necesita conexión. Por seguridad, la lista no se guarda en este dispositivo.</Notice>
       ) : query.isLoading ? (
         <div className="flex h-40 items-center justify-center" role="status" aria-label="Cargando clientes">

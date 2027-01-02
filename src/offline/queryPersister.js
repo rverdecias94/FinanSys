@@ -39,7 +39,7 @@ export const CACHE_BUSTER = 'gestia-rq-v12'
 // (ambas se recalculan). 'customers': datos personales de compradores, no se dejan en el dispositivo.
 // 'my-sessions'/'security-settings'/'admin-sessions'…: estado de sesiones y cupos, siempre fresco.
 const NEVER_PERSIST = new Set([
-  'prepared-support', 'store-quote', 'purchase-rows', 'customers', 'profit-stats', 'profit-rates',
+  'prepared-support', 'store-quote', 'purchase-rows', 'customers', 'loyalty-customers', 'profit-stats', 'profit-rates',
   'my-sessions', 'my-sessions-list', 'security-settings',
   'admin-security-settings', 'admin-sessions', 'admin-sessions-list',
 ])
